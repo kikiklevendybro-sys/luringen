@@ -75,6 +75,17 @@ after(() => {
 test("the build has the front page, the games and the pages about rusj", () => {
   assert.ok(spillIder.length >= 40, `bare ${spillIder.length} spill i bygget`);
   for (const sti of ["/", "/luringen/", "/om/", "/personvern/", "/merker/"]) assert.ok(sider.some((s) => s.sti === sti), `mangler ${sti}`);
+  // Luringen in Danish (test/sprak.test.mjs checks the page): on the Danish front page and in the
+  // sitemap, both addresses with each other as hreflang.
+  assert.ok(existsSync(join(WEB, "da/snyderen/index.html")), "mangler /da/snyderen/");
+  assert.ok(readFileSync(join(WEB, "felles/spilliste.da.js"), "utf8").includes('"url":"/da/snyderen/"'), "Snyderen står ikke i den danske spillista");
+  assert.ok(!readFileSync(join(WEB, "felles/spilliste.en.js"), "utf8").includes('"id":"luringen"'), "Luringen står i den engelske spillista");
+  const kart = readFileSync(join(WEB, "sitemap.xml"), "utf8");
+  for (const sti of ["/luringen/", "/da/snyderen/"]) {
+    const url = new RegExp(`<url><loc>https://rusj\\.no${sti}</loc>.*?</url>`).exec(kart);
+    assert.ok(url, `${sti} mangler i sitemap.xml`);
+    for (const l of ['hreflang="nb" href="https://rusj.no/luringen/"', 'hreflang="da" href="https://rusj.no/da/snyderen/"', 'hreflang="x-default" href="https://rusj.no/luringen/"']) assert.ok(url[0].includes(l), `${sti}: ${l}`);
+  }
   // + the collection pages (rusj/samlinger/*.json), one page each.
   const samlinger = readdirSync(join(ROT, "rusj/samlinger")).filter((f) => f.endsWith(".json")).length;
   assert.equal(sider.length, spillIder.length + 4 + samlinger, "andre sider enn forsiden, spillene, /om/, /personvern/, /merker/ og samlingene – legg dem til i testen");
@@ -802,12 +813,13 @@ test("«Prøv også»: the groups of games that are alike are sound, and each ga
   }
   assert.ok(medListe >= 80, `bare ${medListe} spillsider har «Prøv også»`);
   // A few by name (Norwegian): the explain-the-word family, «Jeg har aldri» and its 18+ twin, the two
-  // games about the one who does not know – and Luringen is Norwegian only.
+  // games about the one who does not know (Luringen is Snyderen in Danish, and not in English yet).
   const prov = (sti) => [...((/<ul class="om-prov">([\s\S]*?)<\/ul>/.exec(readFileSync(join(WEB, sti, "index.html"), "utf8")) || [])[1] || "").matchAll(/<a href="([^"]+)">/g)].map((m) => m[1]);
   assert.deepEqual(prov("skravla"), ["/hatten/", "/panna/", "/mimen/"]);
   assert.ok(!prov("sladrehanken").includes("/torsten/") && prov("sladrehanken").length === 4, "Sladrehanken lenker til 18+-utgaven");
   assert.equal(prov("torsten")[0], "/sladrehanken/");
   assert.deepEqual(prov("spionen"), ["/luringen/"]);
+  assert.deepEqual(prov("da/spionen"), ["/da/snyderen/"]);
   assert.deepEqual(prov("en/spy"), []);
   assert.deepEqual(prov("ringen"), ["/hjulet/", "/sjefen/"]);
 });

@@ -1,8 +1,9 @@
 // End-to-end check in headless Google Chrome, without dependencies (Chrome DevTools Protocol).
 // Plays full rounds on a phone-sized screen, saves screenshots and fails on page errors or sideways scrolling.
-// Usage: node test/e2e.mjs [screenshot-dir]
+// Usage: node test/e2e.mjs [--sprak da] [screenshot-dir]
+//   --sprak da: the same rounds on the Danish page (/da/snyderen/), with the Danish word bank and texts.
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -12,9 +13,11 @@ import { createServer } from "node:http";
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const K = require(join(ROT, "src/kjerne.js"));
-const DATA = JSON.parse(readFileSync(join(ROT, "build/ord.json"), "utf8"));
+const args = process.argv.slice(2);
+const sprakArg = args.indexOf("--sprak");
+const SPRAK = sprakArg >= 0 ? args.splice(sprakArg, 2)[1] : "nb";
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const BILDER = process.argv[2] || join(tmpdir(), "luringen-e2e");
+const BILDER = args[0] || join(tmpdir(), SPRAK === "nb" ? "luringen-e2e" : `luringen-e2e-${SPRAK}`);
 mkdirSync(BILDER, { recursive: true });
 
 // Serve dist/web over http, like a real website (enables the share link and the QR code).
@@ -33,8 +36,16 @@ const tjener = createServer((req, res) => {
   res.end(readFileSync(fil));
 });
 await new Promise((r) => tjener.listen(0, "127.0.0.1", r));
-// Luringen lives at /luringen/ on rusj.no.
-const SIDE = `http://127.0.0.1:${tjener.address().port}/luringen/`;
+// Luringen lives at /luringen/ on rusj.no; another edition under its own name (/da/snyderen/), the
+// folder with its own luringen.js. Its words: the bank in that script, the texts in src/tekst.<lang>.json.
+const MAPPE = SPRAK === "nb" ? "luringen" : (readdirSync(join(WEB, SPRAK)).find((d) => existsSync(join(WEB, SPRAK, d, "luringen.js"))) || "").replace(/^(?=.)/, `${SPRAK}/`);
+if (!MAPPE) throw new Error(`Fant ikke Luringen i ${WEB}/${SPRAK} (bygg med node scripts/bygg.mjs)`);
+const SIDE = `http://127.0.0.1:${tjener.address().port}/${MAPPE}/`;
+const DATA = SPRAK === "nb" ? JSON.parse(readFileSync(join(ROT, "build/ord.json"), "utf8")) : JSON.parse(/window\.LURINGEN_DATA=(\{.*?\});\n/.exec(readFileSync(join(WEB, MAPPE, "luringen.js"), "utf8"))[1]);
+const TABELL = SPRAK === "nb" ? {} : JSON.parse(readFileSync(join(ROT, `src/tekst.${SPRAK}.json`), "utf8"));
+const T = (k) => (typeof TABELL[k] === "string" ? TABELL[k] : k);
+const NOKKEL = SPRAK === "nb" ? "luringen.v1" : `luringen.${SPRAK}.v1`;
+const ROLLE = T("Luringen"); // the role's name on the card
 
 const sov = (ms) => new Promise((r) => setTimeout(r, ms));
 const port = 9300 + Math.floor(Math.random() * 500);
@@ -132,7 +143,7 @@ async function tast(key, vk, ms = 30) {
   await sov(120);
 }
 
-const tilstand = () => js(`JSON.parse(localStorage.getItem("luringen.v1"))`);
+const tilstand = () => js(`JSON.parse(localStorage.getItem(${JSON.stringify(NOKKEL)}))`);
 const tekst = (sel) => js(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ""`);
 
 async function lastSide(url) {
@@ -184,7 +195,8 @@ try {
   await klikk('[data-h="niva"][data-v="0"]');
   await bilde("oppsett", true);
   const potten = await tekst(".seksjon-hode .tall");
-  if (!/ord i potten/.test(potten)) feil.push(`Mangler ordtelling: ${potten}`);
+  if (!potten.includes(T("{n} ord i potten").replace("{n} ", ""))) feil.push(`Mangler ordtelling: ${potten}`);
+  sjekk((await js("document.documentElement.lang")) === SPRAK, `<html lang> er ikke ${SPRAK}`);
 
   await klikk('[data-h="start"]');
   await vent(`!document.querySelector("#s-del").hidden`);
@@ -199,7 +211,7 @@ try {
   // is never in the button's name, and is gone from the announcement when the card is hidden.
   {
     const KORT = ".skjerm:not([hidden]) .mappe";
-    const hemmelig = (runde1.luringer.includes(0) ? "luringen" : runde1.ord).toLowerCase();
+    const hemmelig = (runde1.luringer.includes(0) ? ROLLE : runde1.ord).toLowerCase();
     const kort = () =>
       js(`(() => { const m = document.querySelector(${JSON.stringify(KORT)}); return { apen: m.classList.contains("apen"), utvidet: m.getAttribute("aria-expanded"), navn: (m.getAttribute("aria-label") || "").toLowerCase(), si: document.querySelector("#si").textContent.toLowerCase(), bak: m.querySelector(".mappe-bakside").getAttribute("aria-hidden"), neste: !document.querySelector("#neste-spiller").disabled, fokus: document.activeElement === m }; })()`);
     let k = await kort();
@@ -209,7 +221,7 @@ try {
     sjekk(k.apen && k.utvidet === "true", "Et vanlig klikk (skjermleser, bryter) viser ikke kortet");
     sjekk(k.si.includes(hemmelig), `Kortet leses ikke opp mens det vises (#si: «${k.si}»)`);
     // (The label's own words — «Sak 1234, hemmelig. Hold inne for å se kortet ditt» — prove nothing.)
-    const egneOrd = ["sak", "hemmelig", "hold", "inne", "for", "å", "se", "kortet", "ditt"];
+    const egneOrd = T("Sak {n}, hemmelig. Hold inne for å se kortet ditt").toLowerCase().split(/[^a-zæøå]+/).filter(Boolean);
     sjekk(k.bak === "true" && (egneOrd.includes(hemmelig) || !k.navn.split(/[^a-zæøå0-9]+/).includes(hemmelig)), "Det hemmelige er en del av knappen for en skjermleser");
     sjekk(k.fokus, "Kortet har ikke fokus mens det vises etter et klikk");
     await klikk(KORT);
@@ -236,7 +248,7 @@ try {
     const slipp = await hold(".skjerm:not([hidden]) .mappe");
     const kort = await tekst(".skjerm:not([hidden]) .mappe-bakside");
     const erLuring = runde1.luringer.includes(i);
-    if (erLuring && !/Luringen/i.test(kort)) feil.push(`Spiller ${i + 1} skulle sett luring-kortet: ${kort}`);
+    if (erLuring && !kort.toLowerCase().includes(ROLLE.toLowerCase())) feil.push(`Spiller ${i + 1} skulle sett luring-kortet: ${kort}`);
     if (erLuring && !kort.includes(runde1.hint)) feil.push(`Luringen skulle fått hintet «${runde1.hint}» på Lett`);
     if (!erLuring && !kort.includes(runde1.ord)) feil.push(`Spiller ${i + 1} skulle sett ordet «${runde1.ord}»: ${kort}`);
     if (i === 0 || erLuring) await bilde(erLuring ? "kort-luringen" : "kort-vanlig");
@@ -276,7 +288,7 @@ try {
   if (runde2.runde !== 2) feil.push("Rundenummeret økte ikke");
 
   // "Forgot the word": the sheet shows a card that can be held
-  await js(`(() => { const s = JSON.parse(localStorage.getItem("luringen.v1")); return s; })()`);
+  await tilstand();
   for (let i = 0; i < 4; i++) {
     const slipp = await hold(".skjerm:not([hidden]) .mappe", 400);
     await slipp();
@@ -306,7 +318,7 @@ try {
   // A game is in progress: «Fortsett» is the main button, and «Nytt spill» asks before the points go.
   sjekk(await js(`!!document.querySelector('.hjem-knapper .knapp[data-h="fortsett"]') && !!document.querySelector('.hjem-knapper .knapp-2[data-h="nytt"]')`), "Hjem viser ikke «Fortsett» først og «Nytt spill» som nummer to mens et spill pågår");
   await klikk('[data-h="nytt"]');
-  sjekk(/Starte nytt spill/.test(await js(`document.querySelector("#ark-tittel")?.textContent || ""`)), "«Nytt spill» spør ikke før poengene slettes");
+  sjekk((await js(`document.querySelector("#ark-tittel")?.textContent || ""`)) === T("Starte nytt spill?"), "«Nytt spill» spør ikke før poengene slettes");
   await klikk('[data-h="ark-svar"][data-v="ja"]');
   await klikk('[data-h="modus"][data-v="hver"]');
   // Every change on the set-up screen draws it again: focus must stay on the control that was pressed.

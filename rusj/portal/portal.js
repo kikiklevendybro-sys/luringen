@@ -704,7 +704,7 @@
       if (s.id === "luringen") {
         // Luringen keeps its own state (with the time it was saved): in progress for 12 hours,
         // like the rest. No time stamp = saved by an older version, long ago.
-        const l = les("luringen.v1", null);
+        const l = les(T.sprak === "nb" ? "luringen.v1" : `luringen.${T.sprak}.v1`, null); // (src/ui.js: one per edition)
         if (l && l.spill && l._tid && na - l._tid < 12 * 3600 * 1000) aktive.set(s.id, l._tid);
         continue;
       }

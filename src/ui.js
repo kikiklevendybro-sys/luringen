@@ -1,5 +1,8 @@
 /* Luringen – user interface.
-   Depends on window.LURINGEN_DATA (word list), LuringenKjerne (game core) and LuringenQr. */
+   Depends on window.LURINGEN_DATA (word list), LuringenKjerne (game core), LuringenQr and
+   RusjTekst (rusj/kit/tekst.js). The edition: window.LURINGEN_SPRAK ("nb" when left out) with its
+   table window.LURINGEN_TEKST (src/tekst.<lang>.json), both set by scripts/bygg.mjs. Every text is
+   t("the Norwegian text"), so Norwegian needs no table; scripts/sprak.mjs checks the keys. */
 (function () {
   "use strict";
 
@@ -7,8 +10,11 @@
   const Q = window.LuringenQr;
   const DATA = window.LURINGEN_DATA;
   const NETTSIDE = !!window.LURINGEN_WEB;
+  const SPRAK = window.LURINGEN_SPRAK || "nb";
+  const T = window.RusjTekst.lag(SPRAK, () => [window.LURINGEN_TEKST]);
+  const t = T.t;
 
-  document.documentElement.lang = "nb";
+  document.documentElement.lang = SPRAK;
 
   // ---------- Helpers ----------
 
@@ -16,7 +22,7 @@
   const $$ = (sel, rot) => Array.from((rot || document).querySelectorAll(sel));
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const tall = (n) => n.toLocaleString("nb-NO");
+  const tall = (n) => T.tall(n);
   const vent = (ms) => new Promise((r) => setTimeout(r, ms));
   const rolig = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const iRamme = (() => {
@@ -32,16 +38,18 @@
   const DYR = ["🦊", "🐸", "🐼", "🐙", "🦄", "🐯", "🐧", "🦉", "🐢", "🐳"];
   const ANTALL_ORD = DATA.kategorier.reduce((sum, k) => sum + k.ord.length, 0);
   const NIVA_TEKST = [
-    { navn: "Lett", kort: "Luringen får kategori og et hint." },
-    { navn: "Middels", kort: "Luringen får bare et hint, ikke kategorien." },
-    { navn: "Vanskelig", kort: "Luringen får ingenting. Vanskeligere ord." },
-    { navn: "Kaos", kort: "Luringen får et nesten-likt ord – og vet ikke at hen er luringen." },
+    { navn: t("Lett"), kort: t("Luringen får kategori og et hint.") },
+    { navn: t("Middels"), kort: t("Luringen får bare et hint, ikke kategorien.") },
+    { navn: t("Vanskelig"), kort: t("Luringen får ingenting. Vanskeligere ord.") },
+    { navn: t("Kaos"), kort: t("Luringen får et nesten-likt ord – og vet ikke at hen er luringen.") },
   ];
   const TIDER = [0, 120, 180, 300];
 
   // ---------- Storage (this device only) ----------
 
-  const LAGRING = "luringen.v1";
+  // Each edition keeps its own (another word bank: a saved round from one is never resumed in the
+  // other). The front page reads the same key to offer «Fortsett» (rusj/portal/portal.js).
+  const LAGRING = SPRAK === "nb" ? "luringen.v1" : `luringen.${SPRAK}.v1`;
   function lesLagret() {
     try {
       return JSON.parse(localStorage.getItem(LAGRING) || "{}") || {};
@@ -116,8 +124,8 @@
     if (lagret.skjerm && SKJERMER[lagret.skjerm]) S.skjerm = lagret.skjerm;
   }
 
-  const navn = (i) => (S.navn[i] || "").trim() || `Spiller ${i + 1}`;
-  const plassNavn = (i) => `Plass ${i + 1}`;
+  const navn = (i) => (S.navn[i] || "").trim() || t("Spiller {n}", { n: i + 1 });
+  const plassNavn = (i) => t("Plass {n}", { n: i + 1 });
 
   // ---------- Sound (synthesised, no files) ----------
 
@@ -246,17 +254,22 @@
 
   // ---------- Graphics ----------
 
+  // The letters of the game's name, drawn as strokes: [path, width]. Every name the editions use
+  // ("LURINGEN", "SNYDEREN") is made from these.
+  const BOKSTAVER = {
+    L: ["M0 0V56H34", 34],
+    U: ["M0 0V37A19 19 0 0 0 38 37V0", 38],
+    R: ["M0 56V0H18A14 14 0 0 1 18 28H0M16 28L36 56", 36],
+    I: ["M0 0V56", 0],
+    N: ["M0 56V0L34 56V0", 34],
+    G: ["M34 8A20 28 0 1 0 40 28H22", 40],
+    E: ["M34 0H0V56H34M0 28H28", 34],
+    S: ["M33 9C29 3 23 0 17 0C8 0 2 5 2 13C2 21 9 24 17 27C26 30 34 34 34 43C34 51 27 56 17 56C9 56 3 52 0 46", 34],
+    Y: ["M0 0L18 28L36 0M18 28V56", 36],
+    D: ["M0 0V56H12C28 56 36 44 36 28C36 12 28 0 12 0Z", 36],
+  };
   function logoSvg() {
-    const bokstaver = [
-      ["M0 0V56H34", 34],
-      ["M0 0V37A19 19 0 0 0 38 37V0", 38],
-      ["M0 56V0H18A14 14 0 0 1 18 28H0M16 28L36 56", 36],
-      ["M0 0V56", 0],
-      ["M0 56V0L34 56V0", 34],
-      ["M34 8A20 28 0 1 0 40 28H22", 40],
-      ["M34 0H0V56H34M0 28H28", 34],
-      ["M0 56V0L34 56V0", 34],
-    ];
+    const bokstaver = Array.from(t("Luringen").toLocaleUpperCase(T.lokale), (b) => BOKSTAVER[b]).filter(Boolean);
     let x = 0;
     let stier = "";
     for (const [d, bredde] of bokstaver) {
@@ -317,17 +330,17 @@
 
   const TITLER = {
     hjem: "",
-    oppsett: "Nytt spill",
-    del: "Send mobilen rundt",
-    kode: "Hver sin mobil",
-    diskusjon: "Snakk sammen",
-    pek: "Avstemning",
-    avslor: "Avsløring",
-    resultat: "Resultat",
-    "bli-med": "Bli med",
-    plass: "Velg plass",
-    gjest: "Ditt kort",
-    regler: "Slik spiller du",
+    oppsett: t("Nytt spill"),
+    del: t("Send mobilen rundt"),
+    kode: t("Hver sin mobil"),
+    diskusjon: t("Snakk sammen"),
+    pek: t("Avstemning"),
+    avslor: t("Avsløring"),
+    resultat: t("Resultat"),
+    "bli-med": t("Bli med"),
+    plass: t("Velg plass"),
+    gjest: t("Ditt kort"),
+    regler: t("Slik spiller du"),
   };
   const SPILLSKJERMER = ["del", "kode", "diskusjon", "pek", "avslor", "resultat"];
 
@@ -393,7 +406,7 @@
     if (portal) portal.hidden = !(NETTSIDE && hjem);
     $("#topp-tittel").textContent = TITLER[S.skjerm] || "";
     $("#lydknapp").setAttribute("aria-pressed", S.lyd ? "true" : "false");
-    $("#lydknapp").setAttribute("aria-label", S.lyd ? "Skru av lyd" : "Skru på lyd");
+    $("#lydknapp").setAttribute("aria-label", S.lyd ? t("Skru av lyd") : t("Skru på lyd"));
   }
 
   function tilbake() {
@@ -409,28 +422,28 @@
 
   function visHjem() {
     const pagaende = S.spill
-      ? `<button class="knapp-2" data-h="nytt">Nytt spill</button>`
+      ? `<button class="knapp-2" data-h="nytt">${t("Nytt spill")}</button>`
       : S.gjest && S.gjest.plass != null
-        ? `<button class="knapp-2" data-h="fortsett-gjest">Tilbake til kortet ditt</button>`
+        ? `<button class="knapp-2" data-h="fortsett-gjest">${t("Tilbake til kortet ditt")}</button>`
         : "";
     $("#s-hjem").innerHTML = `
       <div class="hjem-scene">
         <div class="maskot-stor">${maskotSvg()}</div>
-        <h1 class="logo" id="t-hjem"><span class="vh">Luringen</span>${logoSvg()}</h1>
-        <p class="slagord">Alle får det hemmelige ordet.<br><em>Nesten alle.</em></p>
+        <h1 class="logo" id="t-hjem"><span class="vh">${t("Luringen")}</span>${logoSvg()}</h1>
+        <p class="slagord">${t("Alle får det hemmelige ordet.")}<br><em>${t("Nesten alle.")}</em></p>
       </div>
       <div class="hjem-knapper">
-        ${S.spill ? `<button class="knapp" data-h="fortsett">Fortsett spillet · runde ${S.spill.runde}</button>` : `<button class="knapp" data-h="nytt">Start spill</button>`}
+        ${S.spill ? `<button class="knapp" data-h="fortsett">${t("Fortsett spillet · runde {n}", { n: S.spill.runde })}</button>` : `<button class="knapp" data-h="nytt">${t("Start spill")}</button>`}
         ${pagaende}
-        <button class="knapp-2" data-h="bli-med">Bli med i et spill</button>
-        <button class="lenke" data-h="regler">Slik spiller du</button>
-        ${NETTSIDE ? '<a class="lenke" href="/">Flere spill på rusj.no</a>' : ""}
+        <button class="knapp-2" data-h="bli-med">${t("Bli med i et spill")}</button>
+        <button class="lenke" data-h="regler">${t("Slik spiller du")}</button>
+        ${NETTSIDE ? `<a class="lenke" href="${T.forside}">${t("Flere spill på rusj.no")}</a>` : ""}
       </div>
-      <ul class="merker" aria-label="Om spillet">
-        <li><b>3–10</b> spillere</li>
-        <li><b>${tall(ANTALL_ORD)}</b> norske ord</li>
-        <li><b>${DATA.kategorier.length}</b> kategorier</li>
-        <li><b>0</b> reklame</li>
+      <ul class="merker" aria-label="${t("Om spillet")}">
+        <li><b>3–10</b> ${t("spillere")}</li>
+        <li><b>${tall(ANTALL_ORD)}</b> ${t("norske ord")}</li>
+        <li><b>${DATA.kategorier.length}</b> ${t("kategorier")}</li>
+        <li><b>0</b> ${t("reklame")}</li>
       </ul>`;
   }
 
@@ -444,8 +457,8 @@
     const velgSelv = S.velgKategorier || !alle;
 
     const spillere = Array.from({ length: o.spillere }, (_, i) => `
-      <label class="spiller">${avatar(i)}<span class="vh">Navn på spiller ${i + 1}</span>
-        <input id="navn-${i}" data-navn="${i}" value="${esc(S.navn[i])}" placeholder="Spiller ${i + 1}" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next" spellcheck="false">
+      <label class="spiller">${avatar(i)}<span class="vh">${t("Navn på spiller {n}", { n: i + 1 })}</span>
+        <input id="navn-${i}" data-navn="${i}" value="${esc(S.navn[i])}" placeholder="${t("Spiller {n}", { n: i + 1 })}" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next" spellcheck="false">
       </label>`).join("");
 
     const nivaer = NIVA_TEKST.map((n, i) => `
@@ -458,51 +471,51 @@
       <button class="brikke" data-h="kat" data-id="${k.id}" aria-pressed="${valgt.has(k.id)}"><span aria-hidden="true">${k.ikon}</span>${esc(k.navn)}</button>`).join("");
 
     $("#s-oppsett").innerHTML = `
-      <h1>Nytt spill</h1>
+      <h1>${t("Nytt spill")}</h1>
       <div class="seksjon">
-        <h2 class="etikett">Hvordan spiller dere?</h2>
+        <h2 class="etikett">${t("Hvordan spiller dere?")}</h2>
         <div class="modusvalg">
-          <button class="modus" data-h="modus" data-v="en" aria-pressed="${o.modus === "en"}">${ETT_TELEFON}<b>Én mobil</b><span>Send den rundt bordet</span></button>
-          <button class="modus" data-h="modus" data-v="hver" aria-pressed="${o.modus === "hver"}">${MANGE_TELEFONER}<b>Hver sin mobil</b><span>Bli med med en kode</span></button>
+          <button class="modus" data-h="modus" data-v="en" aria-pressed="${o.modus === "en"}">${ETT_TELEFON}<b>${t("Én mobil")}</b><span>${t("Send den rundt bordet")}</span></button>
+          <button class="modus" data-h="modus" data-v="hver" aria-pressed="${o.modus === "hver"}">${MANGE_TELEFONER}<b>${t("Hver sin mobil")}</b><span>${t("Bli med med en kode")}</span></button>
         </div>
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Spillere</h2>
+        <h2 class="etikett">${t("Spillere")}</h2>
         <div class="teller">
-          <button data-h="spillere" data-d="-1" aria-label="Færre spillere" ${o.spillere <= K.MIN_SPILLERE ? "disabled" : ""}>−</button>
-          <output aria-live="off">${o.spillere} <small>spillere</small></output>
-          <button data-h="spillere" data-d="1" aria-label="Flere spillere" ${o.spillere >= K.MAKS_SPILLERE ? "disabled" : ""}>+</button>
+          <button data-h="spillere" data-d="-1" aria-label="${t("Færre spillere")}" ${o.spillere <= K.MIN_SPILLERE ? "disabled" : ""}>−</button>
+          <output aria-live="off">${o.spillere} <small>${t("spillere")}</small></output>
+          <button data-h="spillere" data-d="1" aria-label="${t("Flere spillere")}" ${o.spillere >= K.MAKS_SPILLERE ? "disabled" : ""}>+</button>
         </div>
         <div class="spillere">${spillere}</div>
-        <p class="hjelp">Skriv navn hvis dere vil – ellers heter dere Spiller 1, 2, 3 …</p>
+        <p class="hjelp">${t("Skriv navn hvis dere vil – ellers heter dere Spiller 1, 2, 3 …")}</p>
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Nivå</h2>
+        <h2 class="etikett">${t("Nivå")}</h2>
         <div class="nivaer">${nivaer}</div>
       </div>
       <div class="seksjon">
-        <div class="seksjon-hode"><h2 class="etikett">Kategorier</h2><span class="tall">${tall(antall)} ord i potten</span></div>
-        <div class="seg" role="group" aria-label="Kategorier">
-          <button data-h="kat-alle" aria-pressed="${!velgSelv}">Alle ${DATA.kategorier.length}</button>
-          <button data-h="kat-velg" aria-pressed="${velgSelv}">Velg selv${alle ? "" : ` (${valgt.size})`}</button>
+        <div class="seksjon-hode"><h2 class="etikett">${t("Kategorier")}</h2><span class="tall">${t("{n} ord i potten", { n: tall(antall) })}</span></div>
+        <div class="seg" role="group" aria-label="${t("Kategorier")}">
+          <button data-h="kat-alle" aria-pressed="${!velgSelv}">${t("Alle {n}", { n: DATA.kategorier.length })}</button>
+          <button data-h="kat-velg" aria-pressed="${velgSelv}">${t("Velg selv")}${alle ? "" : ` (${valgt.size})`}</button>
         </div>
-        ${velgSelv ? `<div class="kategorier">${kategorier}</div>${alle ? '<p class="hjelp">Trykk på kategoriene dere vil ha med.</p>' : ""}` : ""}
+        ${velgSelv ? `<div class="kategorier">${kategorier}</div>${alle ? `<p class="hjelp">${t("Trykk på kategoriene dere vil ha med.")}</p>` : ""}` : ""}
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Antall luringer</h2>
-        <div class="seg" role="group" aria-label="Antall luringer">
+        <h2 class="etikett">${t("Antall luringer")}</h2>
+        <div class="seg" role="group" aria-label="${t("Antall luringer")}">
           ${[1, 2, 3].map((n) => `<button data-h="luringer" data-v="${n}" aria-pressed="${o.luringer === n}" ${n > maks ? "disabled" : ""}>${n}</button>`).join("")}
         </div>
-        ${maks < 3 ? `<p class="hjelp">${maks === 1 ? "6 spillere eller flere gir mulighet for 2 luringer." : "9 spillere eller flere gir mulighet for 3 luringer."}</p>` : ""}
+        ${maks < 3 ? `<p class="hjelp">${maks === 1 ? t("6 spillere eller flere gir mulighet for 2 luringer.") : t("9 spillere eller flere gir mulighet for 3 luringer.")}</p>` : ""}
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Tid til å diskutere</h2>
-        <div class="seg" role="group" aria-label="Tid til å diskutere">
-          ${TIDER.map((t) => `<button data-h="tid" data-v="${t}" aria-pressed="${o.tid === t}">${t === 0 ? "Av" : t / 60 + " min"}</button>`).join("")}
+        <h2 class="etikett">${t("Tid til å diskutere")}</h2>
+        <div class="seg" role="group" aria-label="${t("Tid til å diskutere")}">
+          ${TIDER.map((s) => `<button data-h="tid" data-v="${s}" aria-pressed="${o.tid === s}">${s === 0 ? t("Av") : t("{n} min", { n: s / 60 })}</button>`).join("")}
         </div>
       </div>
       <div class="dokk">
-        <button class="knapp" data-h="start">${o.modus === "hver" ? "Lag kode og start" : "Start runde"}</button>
+        <button class="knapp" data-h="start">${o.modus === "hver" ? t("Lag kode og start") : t("Start runde")}</button>
       </div>`;
   }
 
@@ -513,22 +526,23 @@
     lagre();
   }
 
+  const MAPPE_HJELP = "mappe-hjelp mappe-trykk"; // sprak-ok (the ids of the card's help texts)
   function mappeHtml(plass) {
     const sak = String(((S.spill && S.spill.oppsett.seed) || (S.gjest && S.gjest.oppsett.seed) || 0) % 9000 + 1000);
     // A finger holds the card; a keyboard, a screen reader or a switch shows it with one press and
     // hides it with the next (see «Dossier card»). The back is never part of the button for a
     // screen reader: what is on it is read out through #si, only while it shows.
     return `
-      <button class="mappe" data-mappe="${plass}" aria-expanded="false" aria-describedby="mappe-hjelp mappe-trykk" aria-label="Sak ${sak}, hemmelig. Hold inne for å se kortet ditt">
+      <button class="mappe" data-mappe="${plass}" aria-expanded="false" aria-describedby="${MAPPE_HJELP}" aria-label="${t("Sak {n}, hemmelig. Hold inne for å se kortet ditt", { n: sak })}">
         <span class="mappe-indre">
           <span class="mappe-forside" aria-hidden="true">
-            <span class="mappe-fane">Sak ${sak}</span>
-            <span class="mappe-stempel">Hemmelig</span>
+            <span class="mappe-fane">${t("Sak {n}", { n: sak })}</span>
+            <span class="mappe-stempel">${t("Hemmelig")}</span>
             <span class="sladd" style="--b: 74%"></span>
             <span class="sladd" style="--b: 56%"></span>
             <span class="sladd" style="--b: 88%"></span>
             <span class="sladd" style="--b: 40%"></span>
-            <span class="mappe-finger">${FINGER}<span>Hold inne</span></span>
+            <span class="mappe-finger">${FINGER}<span>${t("Hold inne")}</span></span>
           </span>
           <span class="mappe-bakside" aria-hidden="true"></span>
         </span>
@@ -537,28 +551,33 @@
 
   // The card as a screen reader says it (the same facts as kortHtml).
   function kortTekst(kort) {
-    if (kort.type === "ord") return `Det hemmelige ordet er ${kort.ord}. Kategori: ${kort.kategori.navn}. Ikke si ordet høyt!`;
-    return `Du er luringen.${kort.kategori ? ` Kategori: ${kort.kategori.navn}.` : ""}${kort.hint ? ` Hint: ${kort.hint}.` : ""}${kort.kategori || kort.hint ? "" : " Ingen hint denne gangen."} Lytt godt, og bløff deg gjennom!`;
+    if (kort.type === "ord") return t("Det hemmelige ordet er {ord}. Kategori: {kategori}. Ikke si ordet høyt!", { ord: kort.ord, kategori: kort.kategori.navn });
+    const deler = [t("Du er luringen.")];
+    if (kort.kategori) deler.push(t("Kategori: {kategori}.", { kategori: kort.kategori.navn }));
+    if (kort.hint) deler.push(t("Hint: {hint}.", { hint: kort.hint }));
+    if (!kort.kategori && !kort.hint) deler.push(t("Ingen hint denne gangen."));
+    deler.push(t("Lytt godt, og bløff deg gjennom!"));
+    return deler.join(" ");
   }
 
   function kortHtml(kort) {
     if (kort.type === "ord") {
       return `
-        <span class="kort-etikett">Det hemmelige ordet er</span>
-        <span class="kort-ord ${lengdeKlasse(kort.ord)}" lang="nb">${esc(kort.ord)}</span>
+        <span class="kort-etikett">${t("Det hemmelige ordet er")}</span>
+        <span class="kort-ord ${lengdeKlasse(kort.ord)}" lang="${SPRAK}">${esc(kort.ord)}</span>
         <span class="kort-kat">${kort.kategori.ikon} ${esc(kort.kategori.navn)}</span>
-        <span class="kort-fot">Ikke si ordet høyt!</span>`;
+        <span class="kort-fot">${t("Ikke si ordet høyt!")}</span>`;
     }
     const linjer = [];
-    if (kort.kategori) linjer.push(`<span class="kort-linje"><b>Kategori</b>${kort.kategori.ikon} ${esc(kort.kategori.navn)}</span>`);
-    if (kort.hint) linjer.push(`<span class="kort-linje"><b>Hint</b>${esc(kort.hint)}</span>`);
-    if (!kort.kategori && !kort.hint) linjer.push('<span class="kort-linje">Ingen hint denne gangen</span>');
+    if (kort.kategori) linjer.push(`<span class="kort-linje"><b>${t("Kategori")}</b>${kort.kategori.ikon} ${esc(kort.kategori.navn)}</span>`);
+    if (kort.hint) linjer.push(`<span class="kort-linje"><b>${t("Hint")}</b>${esc(kort.hint)}</span>`);
+    if (!kort.kategori && !kort.hint) linjer.push(`<span class="kort-linje">${t("Ingen hint denne gangen")}</span>`);
     return `
-      <span class="kort-etikett">Du er</span>
-      <span class="kort-luring">Luringen</span>
+      <span class="kort-etikett">${t("Du er")}</span>
+      <span class="kort-luring">${t("Luringen")}</span>
       <span class="kort-maskot">${maskotSvg()}</span>
       <span class="kort-linjer">${linjer.join("")}</span>
-      <span class="kort-fot">Lytt godt, og bløff deg gjennom!</span>`;
+      <span class="kort-fot">${t("Lytt godt, og bløff deg gjennom!")}</span>`;
   }
 
   function kortForPlass(plass) {
@@ -579,16 +598,16 @@
       (_, j) => `<span class="prikk ${j < i ? "ferdig" : ""} ${j === i ? "na" : ""}" style="--pf: var(--p${j + 1})"></span>`,
     ).join("");
     $("#s-del").innerHTML = `
-      <div class="fremdrift" role="img" aria-label="Spiller ${i + 1} av ${n}">${prikker}</div>
+      <div class="fremdrift" role="img" aria-label="${t("Spiller {n} av {av}", { n: i + 1, av: n })}">${prikker}</div>
       <div class="gi-til">
-        <p class="etikett">Gi mobilen til</p>
+        <p class="etikett">${t("Gi mobilen til")}</p>
         <h1 class="spillernavn">${avatar(i, "stor")}<span>${esc(navn(i))}</span></h1>
       </div>
       ${mappeHtml(i)}
-      <p class="hjelp" id="mappe-hjelp">Hold inne for å se. Slipp for å skjule. Bare ${esc(navn(i))} skal se skjermen.</p>
+      <p class="hjelp" id="mappe-hjelp">${t("Hold inne for å se. Slipp for å skjule. Bare {navn} skal se skjermen.", { navn: esc(navn(i)) })}</p>
       <div class="dokk">
         <button class="knapp" id="neste-spiller" data-h="neste-spiller" ${sp.visning.sett ? "" : "disabled"}>
-          ${siste ? "Alle har sett – start!" : `Ferdig – gi til ${esc(navn(i + 1))}`}
+          ${siste ? t("Alle har sett – start!") : t("Ferdig – gi til {navn}", { navn: esc(navn(i + 1)) })}
         </button>
       </div>`;
   }
@@ -604,7 +623,7 @@
     let qr = "";
     if (kanDeleLenke) {
       try {
-        qr = `<div class="qr">${Q.qrSvg(Q.lagQr(delLenke(kode), "M"), { mork: "var(--blekk)", lys: "var(--papir)", etikett: "QR-kode som åpner spillet med koden" })}</div>`;
+        qr = `<div class="qr">${Q.qrSvg(Q.lagQr(delLenke(kode), "M"), { mork: "var(--blekk)", lys: "var(--papir)", etikett: t("QR-kode som åpner spillet med koden") })}</div>`;
       } catch (e) {
         qr = "";
       }
@@ -612,27 +631,27 @@
     const plasser = Array.from({ length: sp.oppsett.spillere }, (_, i) => `
       <button class="plass" data-h="vert-plass" data-v="${i}" aria-pressed="${sp.vertPlass === i}" ${sp.vertLaast && sp.vertPlass !== i ? "disabled" : ""}>${avatar(i)}<span>${i + 1} · ${esc(navn(i))}</span></button>`).join("");
     $("#s-kode").innerHTML = `
-      <div class="piller"><span class="pille">Runde ${sp.runde}</span><span class="pille">${sp.oppsett.spillere} spillere</span><span class="pille">${NIVA_TEKST[sp.oppsett.niva].navn}</span></div>
-      <h1>${sp.runde === 1 ? "Del koden med de andre" : `Runde ${sp.runde}: alle trykker «Neste runde»`}</h1>
+      <div class="piller"><span class="pille">${t("Runde {n}", { n: sp.runde })}</span><span class="pille">${t("{n} spillere", { n: sp.oppsett.spillere })}</span><span class="pille">${NIVA_TEKST[sp.oppsett.niva].navn}</span></div>
+      <h1>${sp.runde === 1 ? t("Del koden med de andre") : t("Runde {n}: alle trykker «Neste runde»", { n: sp.runde })}</h1>
       <div class="kodekort">
-        <span class="etikett">Koden til spillet</span>
+        <span class="etikett">${t("Koden til spillet")}</span>
         <span class="kode ${lang ? "lang" : ""}" id="spillkode">${K.formaterKode(kode)}</span>
         ${qr}
         ${kanDeleLenke
-          ? '<div class="knapprad"><button class="knapp-2 liten" data-h="kopier-kode">Kopier kode</button><button class="knapp-2 liten" data-h="del-lenke">Del lenke</button></div>'
-          : '<button class="knapp-2 liten" data-h="kopier-kode">Kopier kode</button>'}
+          ? `<div class="knapprad"><button class="knapp-2 liten" data-h="kopier-kode">${t("Kopier kode")}</button><button class="knapp-2 liten" data-h="del-lenke">${t("Del lenke")}</button></div>`
+          : `<button class="knapp-2 liten" data-h="kopier-kode">${t("Kopier kode")}</button>`}
       </div>
       <div class="seksjon" id="vertsplass">
-        <h2 class="etikett">1 · Hvilken plass har du?</h2>
+        <h2 class="etikett">${t("1 · Hvilken plass har du?")}</h2>
         <div class="plasser">${plasser}</div>
       </div>
       ${sp.vertPlass != null
-        ? `<div class="seksjon" id="vertskort"><h2 class="etikett">2 · Se ordet ditt</h2>${mappeHtml(sp.vertPlass)}<p class="hjelp" id="mappe-hjelp">Hold inne for å se. De andre ser sitt ord på sin egen mobil.</p></div>`
+        ? `<div class="seksjon" id="vertskort"><h2 class="etikett">${t("2 · Se ordet ditt")}</h2>${mappeHtml(sp.vertPlass)}<p class="hjelp" id="mappe-hjelp">${t("Hold inne for å se. De andre ser sitt ord på sin egen mobil.")}</p></div>`
         : ""}
       <ol class="steg">
-        <li><b>De andre åpner Luringen</b><span>og trykker «Bli med i et spill».</span></li>
-        <li><b>De skriver koden${kanDeleLenke ? " eller skanner QR-koden" : ""}</b><span>Alle må bruke samme versjon av siden.</span></li>
-        <li><b>Alle velger sin plass</b><span>Én plass per person – samme nummer som her.</span></li>
+        <li><b>${t("De andre åpner Luringen")}</b><span>${t("og trykker «Bli med i et spill».")}</span></li>
+        <li><b>${kanDeleLenke ? t("De skriver koden eller skanner QR-koden") : t("De skriver koden")}</b><span>${t("Alle må bruke samme versjon av siden.")}</span></li>
+        <li><b>${t("Alle velger sin plass")}</b><span>${t("Én plass per person – samme nummer som her.")}</span></li>
       </ol>
       <div class="dokk">
         <button class="knapp" id="vert-start" data-h="til-diskusjon" ${sp.visning.sett ? "" : "disabled"}>${vertKnappTekst()}</button>
@@ -641,9 +660,9 @@
 
   function vertKnappTekst() {
     const sp = S.spill;
-    if (sp.vertPlass == null) return "Velg plassen din først";
-    if (!sp.visning.sett) return "Hold inne på kortet for å se ordet";
-    return "Alle har sett ordet – start";
+    if (sp.vertPlass == null) return t("Velg plassen din først");
+    if (!sp.visning.sett) return t("Hold inne på kortet for å se ordet");
+    return t("Alle har sett ordet – start");
   }
 
   // ---------- Discussion and timer ----------
@@ -664,28 +683,28 @@
               <span class="timer-tid" id="timer-tid" role="timer" aria-live="off">0:00</span>
             </div>
             <div class="timer-kontroll">
-              <span class="etikett">Tid til å snakke</span>
-              <button class="knapp-2 liten" data-h="timer-pause" id="timer-pause">Pause</button>
-              <button class="knapp-2 liten" data-h="timer-pluss">+30 sek</button>
+              <span class="etikett">${t("Tid til å snakke")}</span>
+              <button class="knapp-2 liten" data-h="timer-pause" id="timer-pause">${t("Pause")}</button>
+              <button class="knapp-2 liten" data-h="timer-pluss">${t("+30 sek")}</button>
             </div>
           </div>`
         : "";
     $("#s-diskusjon").innerHTML = `
       <div class="piller">
-        <span class="pille">Runde ${sp.runde}</span>
-        <span class="pille rosa">${antall === 1 ? "1 luring" : antall + " luringer"} blant dere</span>
+        <span class="pille">${t("Runde {n}", { n: sp.runde })}</span>
+        <span class="pille rosa">${t("1 luring blant dere|{n} luringer blant dere", { n: antall })}</span>
         <span class="pille">${NIVA_TEKST[sp.oppsett.niva].navn}</span>
       </div>
-      <div class="starter">${avatar(s, "stor")}<h1>${esc(spillerEllerPlass(s))} starter!</h1></div>
+      <div class="starter">${avatar(s, "stor")}<h1>${t("{navn} starter!", { navn: esc(spillerEllerPlass(s)) })}</h1></div>
       ${timer}
       <ol class="steg">
-        <li><b>Si ett ord hver om det hemmelige ordet</b><span>Gå med klokka. Ta gjerne to runder.</span></li>
-        <li><b>Ikke for tydelig, ikke for vagt</b><span>For tydelig: luringen skjønner ordet. For vagt: du blir mistenkt.</span></li>
-        <li><b>Snakk sammen</b><span>Hvem virket usikre? Hvem kopierte de andre?</span></li>
+        <li><b>${t("Si ett ord hver om det hemmelige ordet")}</b><span>${t("Gå med klokka. Ta gjerne to runder.")}</span></li>
+        <li><b>${t("Ikke for tydelig, ikke for vagt")}</b><span>${t("For tydelig: luringen skjønner ordet. For vagt: du blir mistenkt.")}</span></li>
+        <li><b>${t("Snakk sammen")}</b><span>${t("Hvem virket usikre? Hvem kopierte de andre?")}</span></li>
       </ol>
-      ${sp.modus === "en" || sp.vertPlass != null ? '<button class="lenke" data-h="se-igjen">Glemt ordet? Se kortet ditt igjen</button>' : ""}
+      ${sp.modus === "en" || sp.vertPlass != null ? `<button class="lenke" data-h="se-igjen">${t("Glemt ordet? Se kortet ditt igjen")}</button>` : ""}
       <div class="dokk">
-        <button class="knapp rosa" data-h="til-pek">Klare til å peke</button>
+        <button class="knapp rosa" data-h="til-pek">${t("Klare til å peke")}</button>
       </div>`;
     if (sp.timer) startTimer();
   }
@@ -714,14 +733,14 @@
     $("#timer-tid").textContent = formaterTid(igjen);
     $("#timer-fyll").setAttribute("stroke-dashoffset", (RING * (1 - igjen / total)).toFixed(1));
     el.classList.toggle("lite", igjen <= 30000);
-    $("#timer-pause").textContent = sp.timer.pauset ? "Fortsett" : "Pause";
+    $("#timer-pause").textContent = sp.timer.pauset ? t("Fortsett") : t("Pause");
     if (igjen <= 0 && !sp.timer.ferdig) {
       sp.timer.ferdig = true;
       el.classList.add("ferdig");
-      $("#timer-tid").textContent = "Tid!";
+      $("#timer-tid").textContent = t("Tid!");
       Lyd.alarm();
       vibrer([200, 100, 200, 100, 400]);
-      visToast("Tiden er ute – tell ned og pek!");
+      visToast(t("Tiden er ute – tell ned og pek!"));
       lagre();
     }
   }
@@ -748,17 +767,17 @@
       </button>`).join("");
     const valgt = sp.mistenkt != null && sp.mistenkt >= 0;
     $("#s-pek").innerHTML = `
-      <h1>Tell ned og pek!</h1>
-      <p class="ingress">Alle peker samtidig på den de tror er luringen.</p>
-      <button class="knapp-2" data-h="nedtelling">3 · 2 · 1 · Pek!</button>
+      <h1>${t("Tell ned og pek!")}</h1>
+      <p class="ingress">${t("Alle peker samtidig på den de tror er luringen.")}</p>
+      <button class="knapp-2" data-h="nedtelling">${t("3 · 2 · 1 · Pek!")}</button>
       <div class="seksjon">
-        <h2 class="etikett">Hvem fikk flest pekefingre?</h2>
+        <h2 class="etikett">${t("Hvem fikk flest pekefingre?")}</h2>
         <div class="rekke">${rekke}</div>
       </div>
-      <button class="lenke" data-h="ingen-enighet">Uavgjort eller uenige? Da slipper luringen unna</button>
+      <button class="lenke" data-h="ingen-enighet">${t("Uavgjort eller uenige? Da slipper luringen unna")}</button>
       <div class="dokk">
         <button class="knapp rosa" id="avslor-knapp" data-h="avslor" ${valgt ? "" : "disabled"}>
-          ${valgt ? `Avslør ${esc(navn(sp.mistenkt))}` : "Velg en mistenkt"}
+          ${valgt ? t("Avslør {navn}", { navn: esc(navn(sp.mistenkt)) }) : t("Velg en mistenkt")}
         </button>
       </div>`;
   }
@@ -776,7 +795,7 @@
       vibrer(30);
       await vent(800);
     }
-    el.innerHTML = '<span class="pek">PEK!</span>';
+    el.innerHTML = `<span class="pek">${t("PEK!")}</span>`;
     Lyd.pek();
     vibrer([80, 40, 160]);
     await vent(1100);
@@ -805,13 +824,14 @@
     if (m == null || m < 0) {
       el.innerHTML = `
         <div class="spotlys">
-          <h1>Ingen ble tatt</h1>
-          <div class="stempel-sted"><span class="stempel">Slapp unna!</span></div>
+          <h1>${t("Ingen ble tatt")}</h1>
+          <div class="stempel-sted"><span class="stempel">${t("Slapp unna!")}</span></div>
         </div>
-        <div class="avslor-tekst"><p>${flere ? "Luringene var:" : "Luringen var:"}</p>${luringerHtml()}</div>
-        <div class="dokk"><button class="knapp" data-h="ferdig" data-v="luring">Se resultatet</button></div>`;
+        <div class="avslor-tekst"><p>${flere ? t("Luringene var:") : t("Luringen var:")}</p>${luringerHtml()}</div>
+        <div class="dokk"><button class="knapp" data-h="ferdig" data-v="luring">${t("Se resultatet")}</button></div>`;
       Lyd.latter();
-      si(`Slapp unna! ${flere ? "Luringene" : "Luringen"} var ${sp.r.luringer.map((i) => navn(i)).join(" og ")}.`);
+      const hvem = sp.r.luringer.map((i) => navn(i)).join(" " + t("og") + " ");
+      si(flere ? t("Slapp unna! Luringene var {navn}.", { navn: hvem }) : t("Slapp unna! Luringen var {navn}.", { navn: hvem }));
       return;
     }
 
@@ -819,7 +839,7 @@
     el.innerHTML = `
       <div class="spotlys">
         ${avatar(m, "gigant skjelv")}
-        <h1>Er ${esc(navn(m))} ${flere ? "en luring" : "luringen"} …?</h1>
+        <h1>${flere ? t("Er {navn} en luring …?", { navn: esc(navn(m)) }) : t("Er {navn} luringen …?", { navn: esc(navn(m)) })}</h1>
         <div class="stempel-sted" id="stempel-sted"></div>
       </div>
       <div class="avslor-tekst" id="avslor-tekst"></div>
@@ -830,7 +850,7 @@
 
     $(".spotlys .avatar").classList.remove("skjelv");
     const sted = $("#stempel-sted");
-    sted.innerHTML = erLuring ? '<span class="stempel">Avslørt!</span>' : '<span class="stempel mynte">Uskyldig!</span>';
+    sted.innerHTML = erLuring ? `<span class="stempel">${t("Avslørt!")}</span>` : `<span class="stempel mynte">${t("Uskyldig!")}</span>`;
     el.classList.remove("risting");
     void el.offsetWidth;
     el.classList.add("risting");
@@ -840,38 +860,38 @@
     const dokk = $("#avslor-dokk");
     if (erLuring && erKaos()) {
       Lyd.fanfare();
-      tekst.innerHTML = `<p>${esc(navn(m))} hadde ordet <b>«${esc(sp.r.lignende)}»</b> og ante ingenting.</p>`;
-      dokk.innerHTML = '<button class="knapp mynte" data-h="ferdig" data-v="gruppa">Se resultatet</button>';
+      tekst.innerHTML = `<p>${t("{navn} hadde ordet {ord} og ante ingenting.", { navn: esc(navn(m)), ord: `<b>${t("«{ord}»", { ord: esc(sp.r.lignende) })}</b>` })}</p>`;
+      dokk.innerHTML = `<button class="knapp mynte" data-h="ferdig" data-v="gruppa">${t("Se resultatet")}</button>`;
     } else if (erLuring) {
       Lyd.fanfare();
       tekst.innerHTML = `
-        <p><b>Men vent …</b> ${flere ? "Luringene" : "Luringen"} kan fortsatt vinne!</p>
-        <p>${esc(navn(m))} får ett forsøk på å gjette det hemmelige ordet. Si det høyt – nå.</p>`;
-      dokk.innerHTML = '<button class="knapp" data-h="vis-ordet">Vis det hemmelige ordet</button>';
+        <p><b>${t("Men vent …")}</b> ${flere ? t("Luringene kan fortsatt vinne!") : t("Luringen kan fortsatt vinne!")}</p>
+        <p>${t("{navn} får ett forsøk på å gjette det hemmelige ordet. Si det høyt – nå.", { navn: esc(navn(m)) })}</p>`;
+      dokk.innerHTML = `<button class="knapp" data-h="vis-ordet">${t("Vis det hemmelige ordet")}</button>`;
     } else {
       Lyd.buu();
-      tekst.innerHTML = `<p>${esc(navn(m))} var uskyldig. ${flere ? "Luringene" : "Luringen"} var:</p>${luringerHtml()}`;
-      dokk.innerHTML = '<button class="knapp rosa" data-h="ferdig" data-v="luring">Se resultatet</button>';
+      tekst.innerHTML = `<p>${flere ? t("{navn} var uskyldig. Luringene var:", { navn: esc(navn(m)) }) : t("{navn} var uskyldig. Luringen var:", { navn: esc(navn(m)) })}</p>${luringerHtml()}`;
+      dokk.innerHTML = `<button class="knapp rosa" data-h="ferdig" data-v="luring">${t("Se resultatet")}</button>`;
     }
     // The moment of the round, also for the one who listens to the screen.
-    si((erLuring ? "Avslørt! " : "Uskyldig! ") + tekst.textContent.replace(/\s+/g, " ").trim());
+    si((erLuring ? t("Avslørt!") : t("Uskyldig!")) + " " + tekst.textContent.replace(/\s+/g, " ").trim());
   }
 
   function visOrdetForGjetting() {
     const sp = S.spill;
     $("#avslor-tekst").innerHTML = `
       <div class="ordboks">
-        <span class="etikett">Det hemmelige ordet var</span>
-        <span class="kort-ord ${lengdeKlasse(sp.r.ord)}" lang="nb">${esc(sp.r.ord)}</span>
+        <span class="etikett">${t("Det hemmelige ordet var")}</span>
+        <span class="kort-ord ${lengdeKlasse(sp.r.ord)}" lang="${SPRAK}">${esc(sp.r.ord)}</span>
       </div>
-      <p>Gjettet ${esc(navn(sp.mistenkt))} riktig?</p>`;
+      <p>${t("Gjettet {navn} riktig?", { navn: esc(navn(sp.mistenkt)) })}</p>`;
     $("#avslor-dokk").innerHTML = `
       <div class="knapprad">
-        <button class="knapp rosa" data-h="ferdig" data-v="luring">Ja, riktig</button>
-        <button class="knapp mynte" data-h="ferdig" data-v="gruppa">Nei, feil</button>
+        <button class="knapp rosa" data-h="ferdig" data-v="luring">${t("Ja, riktig")}</button>
+        <button class="knapp mynte" data-h="ferdig" data-v="gruppa">${t("Nei, feil")}</button>
       </div>`;
     Lyd.snu();
-    si(`Det hemmelige ordet var ${sp.r.ord}. Gjettet ${navn(sp.mistenkt)} riktig?`);
+    si(t("Det hemmelige ordet var {ord}. Gjettet {navn} riktig?", { ord: sp.r.ord, navn: navn(sp.mistenkt) }));
   }
 
   function ferdigRunde(luringVant) {
@@ -896,57 +916,57 @@
     const flere = sp.r.luringer.length > 1;
     const rekkefolge = sp.poeng.map((p, i) => i).sort((a, b) => sp.poeng[b] - sp.poeng[a] || a - b);
     const ekstra = [];
-    if (erKaos()) ekstra.push(`<span class="liten">${flere ? "Luringene" : "Luringen"} hadde ordet «${esc(sp.r.lignende)}».</span>`);
-    else if (["hint", "bare-hint"].includes(K.NIVAER[sp.oppsett.niva].luringFar)) ekstra.push(`<span class="liten">Hintet var «${esc(sp.r.hint)}».</span>`);
+    if (erKaos()) ekstra.push(`<span class="liten">${flere ? t("Luringene hadde ordet «{ord}».", { ord: esc(sp.r.lignende) }) : t("Luringen hadde ordet «{ord}».", { ord: esc(sp.r.lignende) })}</span>`);
+    else if (["hint", "bare-hint"].includes(K.NIVAER[sp.oppsett.niva].luringFar)) ekstra.push(`<span class="liten">${t("Hintet var «{hint}».", { hint: esc(sp.r.hint) })}</span>`);
     $("#s-resultat").innerHTML = `
       <div class="banner ${luringVant ? "luringen" : "gruppa"}">
         ${maskotSvg(luringVant ? "glad" : "tatt")}
-        <h1>${luringVant ? (flere ? "Luringene lurte dere!" : "Luringen lurte dere!") : flere ? "Dere tok luringene!" : "Dere tok luringen!"}</h1>
+        <h1>${luringVant ? (flere ? t("Luringene lurte dere!") : t("Luringen lurte dere!")) : flere ? t("Dere tok luringene!") : t("Dere tok luringen!")}</h1>
       </div>
       <div class="fakta">
-        <div class="fakta-rad"><span class="etikett">Ordet var</span><strong lang="nb">${esc(sp.r.ord)}</strong><span class="liten">${sp.r.kategori.ikon} ${esc(sp.r.kategori.navn)}</span></div>
-        <div class="fakta-rad"><span class="etikett">${flere ? "Luringene var" : "Luringen var"}</span>
+        <div class="fakta-rad"><span class="etikett">${t("Ordet var")}</span><strong lang="${SPRAK}">${esc(sp.r.ord)}</strong><span class="liten">${sp.r.kategori.ikon} ${esc(sp.r.kategori.navn)}</span></div>
+        <div class="fakta-rad"><span class="etikett">${flere ? t("Luringene var") : t("Luringen var")}</span>
           <span class="navnerad">${sp.r.luringer.map((i) => `<span>${avatar(i)}${esc(navn(i))}</span>`).join("")}</span>
           ${ekstra.join("")}
         </div>
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Poeng etter ${sp.runde} ${sp.runde === 1 ? "runde" : "runder"}</h2>
+        <h2 class="etikett">${t("Poeng etter {n} runde|Poeng etter {n} runder", { n: sp.runde })}</h2>
         <ol class="poengliste">
           ${rekkefolge.map((i) => `<li>${avatar(i)}<span class="navn">${esc(navn(i))}</span>${pluss[i] ? `<span class="pluss ${sp.r.luringer.includes(i) ? "rosa" : ""}">+${pluss[i]}</span>` : ""}<span class="sum">${sp.poeng[i]}</span></li>`).join("")}
         </ol>
-        <p class="hjelp">Gruppa vinner: +1 hver. Luringen vinner: +2.</p>
+        <p class="hjelp">${t("Gruppa vinner: +1 hver. Luringen vinner: +2.")}</p>
       </div>
       <div class="lenkerad">
-        <button class="lenke" data-h="endre-oppsett">Endre oppsett</button>
-        <button class="lenke" data-h="nullstill">Nullstill poengene</button>
-        <button class="lenke" data-h="avslutt-spill">Avslutt spillet</button>
+        <button class="lenke" data-h="endre-oppsett">${t("Endre oppsett")}</button>
+        <button class="lenke" data-h="nullstill">${t("Nullstill poengene")}</button>
+        <button class="lenke" data-h="avslutt-spill">${t("Avslutt spillet")}</button>
       </div>
       <div class="dokk">
-        <button class="knapp" data-h="ny-runde">Ny runde</button>
+        <button class="knapp" data-h="ny-runde">${t("Ny runde")}</button>
       </div>`;
   }
 
   // ---------- Join with a code ----------
 
   const KODEFEIL = {
-    tom: "Skriv inn koden først.",
-    kort: "Koden er for kort. Den har 8 tegn (eller 15 hvis dere har valgt kategorier).",
-    lang: "Koden er for lang. Den har 8 tegn (eller 15 hvis dere har valgt kategorier).",
-    ugyldig: "Koden stemmer ikke. Sjekk at den er skrevet riktig.",
-    sjekksum: "Koden stemmer ikke. Sjekk skrivefeil – og at dere bruker samme versjon av siden (last inn på nytt).",
-    versjon: "Koden er fra en nyere versjon av spillet. Last inn siden på nytt.",
+    tom: t("Skriv inn koden først."),
+    kort: t("Koden er for kort. Den har 8 tegn (eller 15 hvis dere har valgt kategorier)."),
+    lang: t("Koden er for lang. Den har 8 tegn (eller 15 hvis dere har valgt kategorier)."),
+    ugyldig: t("Koden stemmer ikke. Sjekk at den er skrevet riktig."),
+    sjekksum: t("Koden stemmer ikke. Sjekk skrivefeil – og at dere bruker samme versjon av siden (last inn på nytt)."),
+    versjon: t("Koden er fra en nyere versjon av spillet. Last inn siden på nytt."),
   };
 
   function visBliMed(forhand) {
     $("#s-bli-med").innerHTML = `
-      <h1>Bli med i et spill</h1>
-      <p class="ingress">Skriv koden fra mobilen til den som startet spillet.</p>
+      <h1>${t("Bli med i et spill")}</h1>
+      <p class="ingress">${t("Skriv koden fra mobilen til den som startet spillet.")}</p>
       <form id="kodeskjema" class="seksjon" autocomplete="off" novalidate>
-        <label class="vh" for="kodefelt">Spillkode</label>
+        <label class="vh" for="kodefelt">${t("Spillkode")}</label>
         <input class="kodefelt" id="kodefelt" name="kode" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="22" placeholder="ABCD-1234" value="${esc(forhand || "")}">
         <p class="feil" id="kodefeil" role="alert"></p>
-        <div class="dokk"><button class="knapp" type="submit">Bli med</button></div>
+        <div class="dokk"><button class="knapp" type="submit">${t("Bli med")}</button></div>
       </form>`;
   }
 
@@ -972,11 +992,11 @@
     if (!g) return gaTil("bli-med");
     if (g.sett && g.plass != null) return gaTil("gjest"); // seat locked once the card was seen
     const o = g.oppsett;
-    const kat = o.kategorier ? `${o.kategorier.length} ${o.kategorier.length === 1 ? "kategori" : "kategorier"}` : "Alle kategorier";
+    const kat = o.kategorier ? t("{n} kategori|{n} kategorier", { n: o.kategorier.length }) : t("Alle kategorier");
     $("#s-plass").innerHTML = `
-      <h1>Hvilken plass er din?</h1>
-      <p class="ingress">Velg samme plass som verten har gitt deg. Plassen låses når du har sett kortet ditt.</p>
-      <div class="piller"><span class="pille">${o.spillere} spillere</span><span class="pille">${NIVA_TEKST[o.niva].navn}</span><span class="pille">${kat}</span><span class="pille rosa">${o.luringer === 1 ? "1 luring" : o.luringer + " luringer"}</span></div>
+      <h1>${t("Hvilken plass er din?")}</h1>
+      <p class="ingress">${t("Velg samme plass som verten har gitt deg. Plassen låses når du har sett kortet ditt.")}</p>
+      <div class="piller"><span class="pille">${t("{n} spillere", { n: o.spillere })}</span><span class="pille">${NIVA_TEKST[o.niva].navn}</span><span class="pille">${kat}</span><span class="pille rosa">${t("1 luring|{n} luringer", { n: o.luringer })}</span></div>
       <div class="plasser">${Array.from({ length: o.spillere }, (_, i) => `<button class="plass" data-h="gjest-plass" data-v="${i}" aria-pressed="${g.plass === i}">${avatar(i)}<span>${plassNavn(i)}</span></button>`).join("")}</div>`;
   }
 
@@ -985,18 +1005,18 @@
     if (!g || g.plass == null) return gaTil("plass");
     const r = K.lagRunde(DATA, g.oppsett, g.runde);
     $("#s-gjest").innerHTML = `
-      <div class="piller"><span class="pille">Runde ${g.runde}</span><span class="pille">${NIVA_TEKST[g.oppsett.niva].navn}</span></div>
-      <div class="gi-til"><p class="etikett">Du er</p><h1 class="spillernavn">${avatar(g.plass, "stor")}<span>${plassNavn(g.plass)}</span></h1></div>
+      <div class="piller"><span class="pille">${t("Runde {n}", { n: g.runde })}</span><span class="pille">${NIVA_TEKST[g.oppsett.niva].navn}</span></div>
+      <div class="gi-til"><p class="etikett">${t("Du er")}</p><h1 class="spillernavn">${avatar(g.plass, "stor")}<span>${plassNavn(g.plass)}</span></h1></div>
       ${mappeHtml(g.plass)}
-      <p class="hjelp" id="mappe-hjelp">Hold inne for å se. ${esc(plassNavn(r.starter))} begynner å si ord. Verten styrer pekingen og avsløringen.</p>
-      <div class="rundevelger" aria-label="Velg runde">
-        <button data-h="gjest-runde" data-d="-1" aria-label="Forrige runde" ${g.runde <= 1 ? "disabled" : ""}>−</button>
-        <span>Runde ${g.runde}</span>
-        <button data-h="gjest-runde" data-d="1" aria-label="Neste runde">+</button>
+      <p class="hjelp" id="mappe-hjelp">${t("Hold inne for å se. {navn} begynner å si ord. Verten styrer pekingen og avsløringen.", { navn: esc(plassNavn(r.starter)) })}</p>
+      <div class="rundevelger" aria-label="${t("Velg runde")}">
+        <button data-h="gjest-runde" data-d="-1" aria-label="${t("Forrige runde")}" ${g.runde <= 1 ? "disabled" : ""}>−</button>
+        <span>${t("Runde {n}", { n: g.runde })}</span>
+        <button data-h="gjest-runde" data-d="1" aria-label="${t("Neste runde")}">+</button>
       </div>
-      <button class="lenke" data-h="forlat">Forlat spillet</button>
+      <button class="lenke" data-h="forlat">${t("Forlat spillet")}</button>
       <div class="dokk">
-        <button class="knapp" data-h="gjest-runde" data-d="1">Neste runde</button>
+        <button class="knapp" data-h="gjest-runde" data-d="1">${t("Neste runde")}</button>
       </div>`;
   }
 
@@ -1004,32 +1024,32 @@
 
   function visRegler() {
     $("#s-regler").innerHTML = `
-      <h1>Slik spiller du</h1>
+      <h1>${t("Slik spiller du")}</h1>
       <ol class="steg">
-        <li><b>Alle får samme hemmelige ord</b><span>Bortsett fra luringen. Hen må late som hen vet det.</span></li>
-        <li><b>Si ett ord hver</b><span>Vis at du kan ordet uten å avsløre det for luringen.</span></li>
-        <li><b>Snakk sammen, tell ned og pek</b><span>Den som får flest pekefingre, blir avslørt.</span></li>
-        <li><b>Luringen får en siste sjanse</b><span>Blir luringen tatt, kan hen fortsatt vinne ved å gjette ordet.</span></li>
+        <li><b>${t("Alle får samme hemmelige ord")}</b><span>${t("Bortsett fra luringen. Hen må late som hen vet det.")}</span></li>
+        <li><b>${t("Si ett ord hver")}</b><span>${t("Vis at du kan ordet uten å avsløre det for luringen.")}</span></li>
+        <li><b>${t("Snakk sammen, tell ned og pek")}</b><span>${t("Den som får flest pekefingre, blir avslørt.")}</span></li>
+        <li><b>${t("Luringen får en siste sjanse")}</b><span>${t("Blir luringen tatt, kan hen fortsatt vinne ved å gjette ordet.")}</span></li>
       </ol>
       <div class="seksjon">
-        <h2 class="etikett">Poeng</h2>
-        <p class="ingress">Gruppa vinner: +1 til hver. Luringen vinner: +2 til hver luring.</p>
+        <h2 class="etikett">${t("Poeng")}</h2>
+        <p class="ingress">${t("Gruppa vinner: +1 til hver. Luringen vinner: +2 til hver luring.")}</p>
       </div>
       <div class="seksjon">
-        <h2 class="etikett">Nivåene</h2>
+        <h2 class="etikett">${t("Nivåene")}</h2>
         <div class="regel-nivaer">
           ${NIVA_TEKST.map((n) => `<div><b>${n.navn}</b><p>${n.kort}</p></div>`).join("")}
         </div>
       </div>
       <div class="seksjon">
-        <h2 class="etikett">To måter å spille på</h2>
+        <h2 class="etikett">${t("To måter å spille på")}</h2>
         <div class="regel-nivaer">
-          <div><b>Én mobil</b><p>Send mobilen rundt. Hver person holder inne for å se sitt kort.</p></div>
-          <div><b>Hver sin mobil</b><p>Én starter spillet og får en kode. De andre trykker «Bli med», skriver koden og velger plass. Det trengs ingen innlogging, og ingenting sendes over nettet – koden inneholder alt.</p></div>
+          <div><b>${t("Én mobil")}</b><p>${t("Send mobilen rundt. Hver person holder inne for å se sitt kort.")}</p></div>
+          <div><b>${t("Hver sin mobil")}</b><p>${t("Én starter spillet og får en kode. De andre trykker «Bli med», skriver koden og velger plass. Det trengs ingen innlogging, og ingenting sendes over nettet – koden inneholder alt.")}</p></div>
         </div>
       </div>
-      <p class="personvern">Luringen har ingen reklame og ingen innlogging. Navn og innstillinger lagres bare på denne enheten.</p>
-      <div class="dokk"><button class="knapp" data-h="nytt">Start et spill</button></div>`;
+      <p class="personvern">${t("Luringen har ingen reklame og ingen innlogging. Navn og innstillinger lagres bare på denne enheten.")}</p>
+      <div class="dokk"><button class="knapp" data-h="nytt">${t("Start et spill")}</button></div>`;
   }
 
   const SKJERMER = {
@@ -1113,7 +1133,7 @@
   let mappePeker = null; // the pointer that went down on a card: { id, tid, brukt }
   let mappeSlipp = -1e9; // when it was lifted: the click that follows belongs to it
   let mappeTast = -1e9; // when a key press on a card was handled: likewise
-  const SKJUL_HINT = "Trykk en gang til for å skjule kortet.";
+  const SKJUL_HINT = t("Trykk en gang til for å skjule kortet.");
 
   // A line for the screen reader in #si. varig: it stays until the caller removes it.
   function si(tekst, varig) {
@@ -1177,7 +1197,7 @@
     }, 450);
     if (stille === true) return;
     if (holdt < 350) {
-      visToast("Hold litt lenger for å lese");
+      visToast(t("Hold litt lenger for å lese"));
       return;
     }
     if ((S.skjerm === "del" || S.skjerm === "kode") && S.spill && !S.spill.visning.sett && !m.closest("#ark")) {
@@ -1434,8 +1454,8 @@
         <h2 id="ark-tittel">${esc(tittel)}</h2>
         <p class="ingress">${esc(tekst)}</p>
         <div class="knapprad">
-          <button class="knapp-2" data-h="ark-svar" data-v="nei">${esc(nei || "Avbryt")}</button>
-          <button class="knapp rosa" data-h="ark-svar" data-v="ja">${esc(ja || "Ja")}</button>
+          <button class="knapp-2" data-h="ark-svar" data-v="nei">${esc(nei || t("Avbryt"))}</button>
+          <button class="knapp rosa" data-h="ark-svar" data-v="ja">${esc(ja || t("Ja"))}</button>
         </div>`);
       arkSvar = resolve;
     });
@@ -1444,14 +1464,14 @@
   function seIgjen() {
     const sp = S.spill;
     if (sp.modus === "hver") {
-      apneArk(`<h2 id="ark-tittel">Ditt kort</h2>${mappeHtml(sp.vertPlass)}<p class="hjelp" id="mappe-hjelp">Hold inne for å se.</p><button class="knapp-2" data-h="lukk-ark">Lukk</button>`);
+      apneArk(`<h2 id="ark-tittel">${t("Ditt kort")}</h2>${mappeHtml(sp.vertPlass)}<p class="hjelp" id="mappe-hjelp">${t("Hold inne for å se.")}</p><button class="knapp-2" data-h="lukk-ark">${t("Lukk")}</button>`);
       return;
     }
     apneArk(`
-      <h2 id="ark-tittel">Hvem vil se kortet sitt?</h2>
-      <p class="ingress">Bare den som velges, skal se på skjermen.</p>
+      <h2 id="ark-tittel">${t("Hvem vil se kortet sitt?")}</h2>
+      <p class="ingress">${t("Bare den som velges, skal se på skjermen.")}</p>
       <div class="plasser">${Array.from({ length: sp.oppsett.spillere }, (_, i) => `<button class="plass" data-h="se-igjen-velg" data-v="${i}">${avatar(i)}<span>${esc(navn(i))}</span></button>`).join("")}</div>
-      <button class="knapp-2" data-h="lukk-ark">Lukk</button>`);
+      <button class="knapp-2" data-h="lukk-ark">${t("Lukk")}</button>`);
   }
 
   // A toast stays long enough to be read: 2.2 s for a word or two, longer for a sentence (about
@@ -1469,7 +1489,7 @@
   async function kopier(tekst) {
     try {
       await navigator.clipboard.writeText(tekst);
-      visToast("Kopiert!");
+      visToast(t("Kopiert!"));
     } catch (e) {
       const el = $("#spillkode");
       if (el) {
@@ -1479,7 +1499,7 @@
         valg.removeAllRanges();
         valg.addRange(omrade);
       }
-      visToast("Marker og kopier koden");
+      visToast(t("Marker og kopier koden"));
     }
   }
 
@@ -1546,7 +1566,7 @@
     },
     nytt: async () => {
       if (S.spill) {
-        const ok = await bekreft("Starte nytt spill?", "Poengene i spillet som pågår, slettes. Navn og innstillinger beholdes.", "Nytt spill", "Avbryt");
+        const ok = await bekreft(t("Starte nytt spill?"), t("Poengene i spillet som pågår, slettes. Navn og innstillinger beholdes."), t("Nytt spill"), t("Avbryt"));
         if (!ok) return;
         S.spill = null;
         lagre();
@@ -1569,7 +1589,7 @@
       o.spillere = Math.min(K.MAKS_SPILLERE, Math.max(K.MIN_SPILLERE, o.spillere + Number(el.dataset.d)));
       o.luringer = Math.min(o.luringer, K.maksLuringer(o.spillere));
       oppfriskOppsett();
-      si(`${o.spillere} spillere`); // (the number on the screen is drawn anew, so it says nothing by itself)
+      si(t("{n} spillere", { n: o.spillere })); // (the number on the screen is drawn anew, so it says nothing by itself)
     },
     niva: (el) => {
       S.oppsett.niva = Number(el.dataset.v);
@@ -1613,7 +1633,7 @@
     },
     "vert-plass": (el) => {
       const ny = Number(el.dataset.v);
-      if (S.spill.vertLaast && S.spill.vertPlass !== ny) return visToast("Plassen er låst når du har sett kortet");
+      if (S.spill.vertLaast && S.spill.vertPlass !== ny) return visToast(t("Plassen er låst når du har sett kortet"));
       if (S.spill.vertPlass !== ny) S.spill.visning.sett = false;
       S.spill.vertPlass = ny;
       visKode();
@@ -1626,7 +1646,7 @@
       const lenke = delLenke(S.spill.kode);
       if (navigator.share) {
         try {
-          await navigator.share({ title: "Luringen", text: `Bli med i Luringen! Koden er ${K.formaterKode(S.spill.kode)}`, url: lenke });
+          await navigator.share({ title: t("Luringen"), text: t("Bli med i Luringen! Koden er {kode}", { kode: K.formaterKode(S.spill.kode) }), url: lenke });
           return;
         } catch (e) {
           if (e && e.name === "AbortError") return;
@@ -1664,7 +1684,7 @@
     "se-igjen": () => seIgjen(),
     "se-igjen-velg": (el) => {
       const i = Number(el.dataset.v);
-      apneArk(`<h2 id="ark-tittel">${esc(navn(i))}</h2>${mappeHtml(i)}<p class="hjelp" id="mappe-hjelp">Hold inne for å se.</p><button class="knapp-2" data-h="lukk-ark">Lukk</button>`);
+      apneArk(`<h2 id="ark-tittel">${esc(navn(i))}</h2>${mappeHtml(i)}<p class="hjelp" id="mappe-hjelp">${t("Hold inne for å se.")}</p><button class="knapp-2" data-h="lukk-ark">${t("Lukk")}</button>`);
     },
     "lukk-ark": () => lukkArk(),
     "ark-svar": (el) => {
@@ -1682,7 +1702,7 @@
       $$(".mistenkt").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === sp.mistenkt)));
       const knapp = $("#avslor-knapp");
       knapp.disabled = sp.mistenkt == null;
-      knapp.textContent = sp.mistenkt == null ? "Velg en mistenkt" : `Avslør ${navn(sp.mistenkt)}`;
+      knapp.textContent = sp.mistenkt == null ? t("Velg en mistenkt") : t("Avslør {navn}", { navn: navn(sp.mistenkt) });
       Lyd.klikk();
       lagre();
     },
@@ -1691,7 +1711,7 @@
       gaTil("avslor");
     },
     "ingen-enighet": async () => {
-      const ok = await bekreft("Slipper luringen unna?", "Hvis dere ikke blir enige, vinner luringen runden.", "Ja, avslør", "Pek en gang til");
+      const ok = await bekreft(t("Slipper luringen unna?"), t("Hvis dere ikke blir enige, vinner luringen runden."), t("Ja, avslør"), t("Pek en gang til"));
       if (!ok) return;
       S.spill.mistenkt = -1;
       gaTil("avslor");
@@ -1701,20 +1721,20 @@
     "ny-runde": () => nyRunde(),
     "endre-oppsett": () => gaTil("oppsett"),
     nullstill: async () => {
-      const ok = await bekreft("Nullstille poengene?", "Alle poeng i dette spillet settes til 0.", "Nullstill", "Avbryt");
+      const ok = await bekreft(t("Nullstille poengene?"), t("Alle poeng i dette spillet settes til 0."), t("Nullstill"), t("Avbryt"));
       if (!ok) return;
       S.spill.poeng = S.spill.poeng.map(() => 0);
       gaTil("resultat");
     },
     "avslutt-spill": async () => {
-      const ok = await bekreft("Avslutte spillet?", "Runden og poengene slettes. Navn og innstillinger beholdes.", "Avslutt", "Avbryt");
+      const ok = await bekreft(t("Avslutte spillet?"), t("Runden og poengene slettes. Navn og innstillinger beholdes."), t("Avslutt"), t("Avbryt"));
       if (!ok) return;
       S.spill = null;
       gaTil("oppsett");
     },
     "gjest-plass": (el) => {
       const g = S.gjest;
-      if (g.sett && g.plass != null && g.plass !== Number(el.dataset.v)) return visToast("Plassen er låst når du har sett kortet");
+      if (g.sett && g.plass != null && g.plass !== Number(el.dataset.v)) return visToast(t("Plassen er låst når du har sett kortet"));
       g.plass = Number(el.dataset.v);
       gaTil("gjest");
     },
@@ -1724,7 +1744,7 @@
       gaTil("gjest");
     },
     forlat: async () => {
-      const ok = await bekreft("Forlate spillet?", "Du kan bli med igjen med samme kode.", "Forlat", "Bli");
+      const ok = await bekreft(t("Forlate spillet?"), t("Du kan bli med igjen med samme kode."), t("Forlat"), t("Bli"));
       if (!ok) return;
       S.gjest = null;
       gaTil("hjem");

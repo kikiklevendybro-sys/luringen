@@ -679,7 +679,7 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
   // Norwegian at the root, every other edition under /<lang>/, from the same templates: every text
   // goes through t() (the key is the Norwegian text, so Norwegian is unchanged). The tables are
   // checked first: a missing or unused key stops the build (node scripts/sprak.mjs says the same).
-  const sjekk = sjekkSprak({ rot: ROT, spill: utvalg ? utvalg.filter((id) => id !== "luringen") : null, bygg: true });
+  const sjekk = sjekkSprak({ rot: ROT, spill: utvalg ? utvalg.filter((id) => id !== "luringen") : null, luringen: !!luringen, bygg: true });
   if (sjekk.feil.length) throw new Error("Språktabellene har feil (node scripts/sprak.mjs viser dem):\n  " + sjekk.feil.join("\n  "));
   for (const v of sjekk.varsler) console.warn("  ⚠ " + v);
   const kitTabell = Object.fromEntries(SPRAK.map((s) => [s, lesTabell(join(ROT, `rusj/kit/tekst.${s}.json`)) || {}]));
@@ -753,7 +753,7 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
   const iUtgave = (liste, U) => (U.sprak === "nb" ? liste : liste.filter((m) => (sjekk.publisert[U.sprak] || []).includes(m.id))).map((m) => lokal(m, U));
   for (const U of Object.values(UTGAVE)) {
     U.spill = iUtgave(spill, U); // built here
-    U.alle = U.sprak === "nb" ? alleSpillKort.map((m) => lokal(m, U)) : iUtgave(lesSpill(ROT, null), U); // every game of the edition
+    U.alle = U.sprak === "nb" ? alleSpillKort.map((m) => lokal(m, U)) : iUtgave(alleSpillKort, U); // every game of the edition (Luringen too, where it is published)
   }
   // The same page in every edition that has it: [[hreflang, path]] with x-default (Norwegian), or []
   // when only Norwegian has it. finn(U) → the path in that edition, or null.
@@ -810,7 +810,7 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
   if (new Set(merkeKatalog.merker.map((mk) => mk.id)).size !== merkeKatalog.merker.length) throw new Error("rusj/merker.json: to merker har samme id");
   const RusjMerkerTegn = (mk) => require(join(ROT, "rusj/kit/merker.js")).tegn(mk, G);
   for (const U of Object.values(UTGAVE)) {
-    const merkeSpill = (U.sprak === "nb" ? lesSpill(ROT, null) : U.alle).filter((g) => !g.alder18);
+    const merkeSpill = (U.sprak === "nb" ? lesSpill(ROT, null) : U.alle.filter((g) => g.id !== "luringen")).filter((g) => !g.alder18);
     const t = U.t;
     const kat =
       U.sprak === "nb"
@@ -1017,7 +1017,17 @@ ${STEMPEL_FILTER}
   alleKort.push(...spill);
   alleKort.sort((a, b) => a.rekkefolge - b.rekkefolge);
   NB.kort = alleKort.map((m) => lokal(m, NB));
-  for (const U of Object.values(UTGAVE)) if (U.sprak !== "nb") U.kort = U.spill.slice().sort((a, b) => a.rekkefolge - b.rekkefolge);
+  for (const U of Object.values(UTGAVE)) {
+    if (U.sprak === "nb") continue;
+    // Luringen's page is written by scripts/bygg.mjs; here it is a card like the rest.
+    const lur = U.alle.find((m) => m.id === "luringen");
+    U.kort = [...U.spill, ...(lur ? [lur] : [])].sort((a, b) => a.rekkefolge - b.rekkefolge);
+    const slugs = new Map();
+    for (const m of U.kort) {
+      if (slugs.has(m.slug)) throw new Error(`${m.id} og ${slugs.get(m.slug)} har samme adresse på ${U.sprak}: ${m.url}`);
+      slugs.set(m.slug, m.id);
+    }
+  }
 
   // One player against the phone? The game's own spill.json decides; until the games say it
   // themselves, rusj/seo.json does. (It cannot be read from the number of players: a quiz or a
@@ -1774,10 +1784,11 @@ ${album}
   const nyeste = (...d) => d.filter(Boolean).sort().pop() || iDag;
   const spillDato = (m) => (m.id === "luringen" ? nyeste(datoer.get("src"), datoer.get("data")) : nyeste(datoer.get(`rusj/spill/${m.id}`)));
   const sprakDato = (U) => (U.sprak === "nb" ? null : nyeste(datoer.get(`rusj/kit`), datoer.get(`rusj/seo.${U.sprak}.json`)));
+  const luringenSti = (U) => (U.kort.find((m) => m.id === "luringen") || {}).url || null;
   const sider = []; // [path, date, alternatives]
   for (const U of Object.values(UTGAVE)) {
     sider.push([U.forside, nyeste(datoer.get("rusj/portal"), datoer.get("rusj/seo.json"), sprakDato(U), ...U.kort.map(spillDato)), alternativer((V) => V.forside)]);
-    for (const m of U.kort) sider.push([m.url, nyeste(spillDato(m), sprakDato(U)), m.id === "luringen" ? [] : alternativer(spillSti(m.id))]);
+    for (const m of U.kort) sider.push([m.url, nyeste(spillDato(m), sprakDato(U)), alternativer(m.id === "luringen" ? luringenSti : spillSti(m.id))]);
     sider.push([U.side("om"), nyeste(SIDER_OPPDATERT, sprakDato(U)), alternativer(sideSti("om"))]);
     sider.push([U.side("personvern"), nyeste(SIDER_OPPDATERT, sprakDato(U)), alternativer(sideSti("personvern"))]);
     sider.push([U.side("merker"), nyeste(datoer.get("rusj/merker.json"), sprakDato(U)), alternativer(sideSti("merker"))]);

@@ -59,16 +59,25 @@ same page in the other edition, or to its front page when the game is not there 
   `test/sok.test.mjs` checks all three editions on the real games.
 - **Anonymous counting** (`rusj/kit/stat.js`): a page of another edition is counted under its game id (data-spill), the front page as «forside»
   (the first part of its address); «start» and «ferdig» carry the game id as before.
-- **Only Norwegian for now:** collection pages (`rusj/samlinger`), alias addresses, Luringen, the
+- **Luringen** (`src/`, not on the kit) is Snyderen in Danish, at `/da/snyderen/`; not in English
+  yet. It has its own `t()` (`RusjTekst.lag` in `src/ui.js`, the same rules) and its own table
+  `src/tekst.<lang>.json`; the texts of `src/page.html` are written `[[key]]` (`[[/]]` is the
+  edition's front page). The build (`scripts/bygg.mjs`) writes the page when `LURINGEN_KORT` has
+  `i18n.<lang>` and the table is complete, with the edition's word bank inlined, so join codes and
+  saved rounds (`luringen.<lang>.v1`) never cross editions. `node scripts/sprak.mjs` checks the
+  table like a game's (a missing or unused key, or Norwegian text not wrapped in `t()`, stops the
+  build). Old `rusj.no/#CODE` links still go to the Norwegian page only.
+- **Only Norwegian for now:** collection pages (`rusj/samlinger`), alias addresses, the
   examples in «Slik spiller dere» (they need translated data and titles), the share images (the build
   uses `rusj/bilder/deling.<lang>.png` and `deling-<id>.<lang>.png` when they exist, and no picture
-  until then), the 404 page (it has the language switch).
+  until then; Luringen has `deling-luringen.da.png`), the 404 page (it has the language switch).
 
 ## The word banks
 
 Games with `"ordbank": true` in spill.json play with `window.RUSJ_ORD`. Each edition has its own bank,
 written for the country, not translated: `data/kategorier/` (Norwegian, also Luringen's and
-`build/ord.json`), `data/kategorier.en/` (British English) and `data/kategorier.da/` (rigsdansk). The
+`build/ord.json`), `data/kategorier.en/` (British English) and `data/kategorier.da/` (rigsdansk, also
+Snyderen's). The
 same 32 category ids and file names in the same order (`REKKEFOLGE` in `scripts/bygg.mjs`), entries
 `{ o: word, n: level 1–3, h: hint, l: lure }`, about 100 per category with the Norwegian spread of
 levels. The id `norge` is «Typically British» / «Typisk dansk» and `steder` is places in Britain /
@@ -202,7 +211,7 @@ results» / «Kåringen». «Avslutt» always opens the same sheet: «Quit» / �
 - **Privacy pages** say the same facts in every language: anonymous daily counts (Cloudflare, EU),
   GitHub Pages outside the EU/EEA, the delete button, contact rusj@odkdigital.no – never a postal address.
 
-## The games still to convert (57 in `rusj/spill` + Luringen)
+## The games still to convert (57 in `rusj/spill` + Luringen in English)
 
 **A – the rules are language-free** (35–100 strings each; converting is wrapping + tables):
 Tallknuseren, Sjakkhesten, Kortkongen, ~~Fireren~~ (done), Bonden, Minesveiperen, Dobleren, Slangen,
@@ -218,8 +227,9 @@ Femmeren, Hatten.
 
 **C – the language or the country is the game** (new word lists, facts and songs per country):
 Ordugla, Blyanten, Ballongen, Skravla, Hviskeren, Kodeknekkeren, Bokstavtrollet, Bedreviteren,
-Tidsmaskinen, Tieren, Nynneren, Firkløveren, Skrønemakeren, Julekalenderen, and Luringen (`src/`,
-not on the kit; the 3 189-word bank).
+Tidsmaskinen, Tieren, Nynneren, Firkløveren, Skrønemakeren, Julekalenderen, and Luringen in English
+(`src/`, not on the kit: a `src/tekst.en.json` and `i18n.en` on `LURINGEN_KORT`; the English bank
+exists. Danish is done: Snyderen).
 
 ## Word lists and their sources
 

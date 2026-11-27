@@ -56,6 +56,8 @@ const norskOrd = (tekst) => {
 const UTGAVE = new Map();
 if (SPRAK && existsSync(join(WEB, SPRAK)))
   for (const d of readdirSync(join(WEB, SPRAK))) {
+    // Luringen (not on the kit) under its name in the edition: the folder with its own script.
+    if (existsSync(join(WEB, SPRAK, d, "luringen.js"))) UTGAVE.set("luringen", `/${SPRAK}/${d}/`);
     const fil = join(WEB, SPRAK, d, "data.js");
     if (!existsSync(fil)) continue;
     const m = /window\.RUSJ_SPILL=(\{.*?\});\n/.exec(readFileSync(fil, "utf8"));
@@ -693,10 +695,11 @@ async function forsideTur(t, c) {
   await t.bilde("forside-fortsett");
   await c.klikk("#kveld-alle");
   t.sjekk((await tavle()).length === 7, "«Vis alle» viser ikke hele Kveldens gjeng");
-  if (!SPRAK && side.alle.some((s) => s.id === "luringen")) {
-    // Luringen keeps its own saved state: «in progress» for 12 hours, and only with the time it was saved.
+  if (side.alle.some((s) => s.id === "luringen")) {
+    // Luringen keeps its own saved state (one per edition): «in progress» for 12 hours, and only with the time it was saved.
+    const lurNokkel = SPRAK ? `luringen.${SPRAK}.v1` : "luringen.v1";
     const lurRad = async (tid) => {
-      await c.js(`localStorage.setItem("luringen.v1", JSON.stringify({ spill: { skjerm: "diskusjon" }${tid ? `, _tid: ${tid}` : ""} }))`);
+      await c.js(`localStorage.setItem("${lurNokkel}", JSON.stringify({ spill: { skjerm: "diskusjon" }${tid ? `, _tid: ${tid}` : ""} }))`);
       await c.js(`window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
       await c.sov(100);
       return c.finnes('#fortsett-rad li[data-id="luringen"] .flis-merke.fortsett');
@@ -704,7 +707,15 @@ async function forsideTur(t, c) {
     t.sjekk(await lurRad("Date.now() - 60 * 1000"), "Luringen vises ikke under «Fortsett» med et spill fra i sted");
     t.sjekk(!(await lurRad("Date.now() - 13 * 3600 * 1000")), "Luringen står under «Fortsett» 13 timer etter siste runde");
     t.sjekk(!(await lurRad(null)), "Luringen står under «Fortsett» uten tidspunkt for lagringen");
-    await c.js(`localStorage.removeItem("luringen.v1")`);
+    if (SPRAK) {
+      // A Norwegian round is not a Danish one.
+      await c.js(`localStorage.setItem("luringen.v1", JSON.stringify({ spill: { skjerm: "diskusjon" }, _tid: Date.now() }))`);
+      await c.js(`window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
+      await c.sov(100);
+      t.sjekk(!(await c.finnes('#fortsett-rad li[data-id="luringen"] .flis-merke.fortsett')), `En norsk Luringen-runde står under «Fortsett» på ${SPRAK}`);
+      await c.js(`localStorage.removeItem("luringen.v1")`);
+    }
+    await c.js(`localStorage.removeItem("${lurNokkel}")`);
   }
   // The old page kept { antall, tagg, finn }: the type becomes its room, the player count an answer.
   await c.js(`localStorage.setItem(${JSON.stringify(t.nokkel("portal"))}, JSON.stringify({ antall: 6, tagg: "kort", finn: { antall: "", yngst: "voksen", lyst: "alt" } }))`);
@@ -1035,7 +1046,7 @@ for (const id of valgt) {
       await c.js("localStorage.clear()");
       await c.lastSide(t.side, "document.querySelector('#s-hjem h1')");
       await t.bilde("luringen-hjem");
-      t.sjekk(await c.finnes('a[href="/"]'), "Luringen mangler lenke tilbake til rusj.no");
+      t.sjekk(await c.finnes(`a[href="${FORSIDE}"]`), "Luringen mangler lenke tilbake til rusj.no");
       await c.klikk('[data-h="nytt"]');
       await t.bilde("luringen-oppsett");
       // With --a11y: the rest of Luringen's screens (its own play-through is test/e2e.mjs). What

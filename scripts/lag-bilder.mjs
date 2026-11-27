@@ -119,13 +119,27 @@ for (const sp of !bare.length || bare.includes("forside") ? ["nb", "en", "da"] :
 }
 
 const spill = lesSpill(ROT, null);
-const luringen = { id: "luringen", navn: "Luringen", undertittel: "Finn bløfferen", kort: "Alle får det hemmelige ordet. Nesten alle.", farge: "#ff4f8b", spillere: [3, 10] };
-for (const m of [luringen, ...spill]) {
+// (The same words as LURINGEN_KORT in scripts/bygg.mjs; i18n: Luringen in another edition, «Snyderen».)
+const luringen = {
+  id: "luringen",
+  navn: "Luringen",
+  undertittel: "Finn bløfferen",
+  kort: "Alle får det hemmelige ordet. Nesten alle.",
+  farge: "#ff4f8b",
+  spillere: [3, 10],
+  i18n: { da: { navn: "Snyderen", undertittel: "Find snyderen", kort: "Alle får det hemmelige ord. Næsten alle." } },
+};
+// The Norwegian image of every game, and deling-luringen.<lang>.png for each edition Luringen is in.
+const bilder = [luringen, ...spill].flatMap((m) => [
+  { m, fil: `deling-${m.id}.png` },
+  ...(m.id === "luringen" ? Object.entries(m.i18n).map(([sp, i]) => ({ m: { ...m, ...i }, sprak: sp, fil: `deling-${m.id}.${sp}.png` })) : []),
+]);
+for (const { m, sprak: sp, fil } of bilder) {
   if (bare.length && !bare.includes(m.id)) continue;
   await render(
     side(
       `<div style="width:1200px;height:630px;${scene};display:grid;grid-template-columns:470px 1fr;align-items:center;gap:40px;padding:0 70px;box-sizing:border-box;font-family:${FONT};color:#fff1dd">
-        <div style="width:440px;filter:drop-shadow(0 30px 40px rgba(0,0,0,.5))">${G.svg(m.id)}</div>
+        <div style="width:440px;filter:drop-shadow(0 30px 40px rgba(0,0,0,.5))">${G.svg(m.id, sp ? { sprak: sp } : undefined)}</div>
         <div style="display:flex;flex-direction:column;align-items:flex-start;gap:20px">
           <div style="background:${m.farge};color:#170e2b;font-weight:900;font-size:34px;padding:10px 22px;border-radius:999px;transform:rotate(-2deg)">${esc(m.undertittel)}</div>
           <div style="font-weight:900;font-size:${Math.min(116, Math.floor(560 / (m.navn.length * 0.6)))}px;line-height:.95;letter-spacing:-2px;white-space:nowrap">${esc(m.navn)}</div>
@@ -138,7 +152,7 @@ for (const m of [luringen, ...spill]) {
     ),
     1200,
     630,
-    join(UT, `deling-${m.id}.png`),
+    join(UT, fil),
   );
 }
 

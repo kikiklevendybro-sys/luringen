@@ -1,9 +1,11 @@
 // Luringen (src/) only has its first two screens in the shared runner. For the accessibility pass
 // this plays one round on one phone and walks through the "each on their own phone" screens, with a
 // t.bilde() — and so an a11y check — on every screen. The steps follow test/e2e.mjs.
-// Called by test/rusj-e2e.mjs (only with --a11y) when the set-up screen is showing.
+// Called by test/rusj-e2e.mjs (only with --a11y) when the set-up screen is showing, on /luringen/
+// and on the page of another edition (node test/rusj-e2e.mjs --sprak da --a11y <dir> luringen).
 export default async function (t) {
-  const tilstand = () => t.js(`JSON.parse(localStorage.getItem("luringen.v1"))`);
+  // (Each edition saves under its own key: luringen.v1, luringen.da.v1 – src/ui.js.)
+  const tilstand = () => t.js(`(() => { const l = document.documentElement.lang; return JSON.parse(localStorage.getItem(l === "nb" ? "luringen.v1" : "luringen." + l + ".v1")); })()`);
   const apen = (id) => t.vent(`!document.querySelector("#s-${id}").hidden`);
   const kort = ".skjerm:not([hidden]) .mappe";
 

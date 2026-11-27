@@ -722,7 +722,7 @@ test("the build: every page names files that exist, and every script and style c
   const sider = JSON.parse(sw.match(/const SIDER = (\[.*?\]); \/\//)[1]);
   const ekstra = JSON.parse(sw.match(/const EKSTRA = (\[.*?\]); \/\//)[1]);
   assert.ok(sider.length >= 45 && sider[0][0] === "/", "forsiden skal stå først i SIDER");
-  for (const sti of ["/om/", "/personvern/", "/luringen/", "/ordugla/"]) assert.ok(sider.some((s) => s[0] === sti), `SIDER mangler ${sti}`);
+  for (const sti of ["/om/", "/personvern/", "/luringen/", "/da/snyderen/", "/ordugla/"]) assert.ok(sider.some((s) => s[0] === sti), `SIDER mangler ${sti}`);
   assert.deepEqual(ekstra.map((e) => e[0]), ["/manifest.webmanifest", "/en/manifest.webmanifest", "/da/manifest.webmanifest", "/luringen/ikon.svg", "/luringen/ikon-180.png"]);
   const sett = new Set();
   for (const [sti, hash] of [...sider, ...ekstra]) {

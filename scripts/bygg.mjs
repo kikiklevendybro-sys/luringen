@@ -2,7 +2,7 @@
 // Builds rusj.no without any dependencies:
 //   build/ord.json        merged Norwegian word list (used by the tests and several games); the
 //                         English and Danish banks (data/kategorier.en, .da) go to the website only
-//   dist/web/             the website: front page, /luringen/, one folder per rusj game, offline support
+//   dist/web/             the website: front page, /luringen/ (and /da/snyderen/), one folder per rusj game, offline support
 //   dist/luringen.html    Luringen as one page without <html>/<head> (for the Claude artifact)
 // Options: --ut <dir> (build somewhere else), --spill id1,id2 (only these games),
 //          --topp <file> (another «Mest spilt nå» list than rusj/topp.json; for tests),
@@ -10,7 +10,7 @@
 //          when the file rusj/SW-AV exists, so the brake can be pulled with a commit – rusj/DRIFT.md)
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, rmSync, readdirSync } from "node:fs";
 import { byggRusj, esc, hode as lagHode, lesSeo, seoFor, spillJsonLd, DOMENE } from "./rusj.mjs";
-import { ALLE_SPRAK, SPRAK_INFO, lagSprak, lesTabell } from "./sprak.mjs";
+import { ALLE_SPRAK, SPRAK_INFO, lagSprak, lesTabell, sjekkLuringen } from "./sprak.mjs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -84,14 +84,32 @@ const side = kilde("page.html").replace("<!--RUSJLOGO-->", RusjGjengen.logo());
 const [hode, kropp] = side.split("<!--KROPP-->");
 if (!kropp) throw new Error("src/page.html mangler <!--KROPP-->");
 
-const dataJs = "window.LURINGEN_DATA=" + JSON.stringify(data).replace(/</g, "\\u003c") + ";";
-function skript(nettside) {
-  const deler = [nettside ? "window.LURINGEN_WEB=true;" : "", dataJs, kilde("kjerne.js"), kilde("qr.js"), kilde("ui.js")];
-  const js = deler.join("\n");
+// Luringen in another edition (rusj/SPRAK.md): its own table (src/tekst.<lang>.json) and the
+// edition's word bank. Norwegian needs neither: every key is the Norwegian text.
+const lurTabell = (sprak) => (sprak === "nb" ? null : lesTabell(join(ROT, `src/tekst.${sprak}.json`)) || {});
+const lurBank = (sprak) => (sprak === "nb" ? data : ordbanker[sprak].data);
+// The texts of src/page.html are written [[key]]: the edition's words; [[/]] is its front page.
+const iSide = (html, sprak) => {
+  const t = lagSprak(sprak, lurTabell(sprak) || {}).t;
+  return html.replace(/\[\[([^\]]+)\]\]/g, (hele, k) => (k === "/" ? SPRAK_INFO[sprak].forside : esc(t(k))));
+};
+
+const somData = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+function skript(nettside, sprak = "nb") {
+  const deler = [
+    nettside ? "window.LURINGEN_WEB=true;" : "",
+    sprak === "nb" ? "" : `window.LURINGEN_SPRAK=${JSON.stringify(sprak)};\nwindow.LURINGEN_TEKST=${somData(lurTabell(sprak))};`,
+    "window.LURINGEN_DATA=" + somData(lurBank(sprak)) + ";",
+    kilde("../rusj/kit/tekst.js"), // t() (RusjTekst.lag), the same rules as the kit's
+    kilde("kjerne.js"),
+    kilde("qr.js"),
+    kilde("ui.js"),
+  ];
+  const js = deler.filter(Boolean).join("\n");
   if (/<\/script/i.test(js)) throw new Error("Skriptet inneholder </script>");
   return js;
 }
-const fyll = (tekst, nettside) => tekst.replace("/*STIL*/", () => kilde("style.css")).replace("/*SKRIPT*/", () => skript(nettside));
+const fyll = (tekst, nettside) => iSide(tekst, "nb").replace("/*STIL*/", () => kilde("style.css")).replace("/*SKRIPT*/", () => skript(nettside));
 
 // Single page for the artifact: content only, the host adds <html>, <head> and <body>.
 mkdirSync(join(ROT, "dist"), { recursive: true });
@@ -116,17 +134,13 @@ mkdirSync(WEB, { recursive: true });
 const LUR = join(WEB, "luringen");
 mkdirSync(LUR, { recursive: true });
 const lurCss = kilde("style.css");
-const lurJs = skript(true);
 const v = (t) => hashTekst(t).toString(36);
 writeFileSync(join(LUR, "luringen.css"), lurCss);
-writeFileSync(join(LUR, "luringen.js"), lurJs);
 for (const fil of ["ikon.svg", "ikon-180.png", "ikon-192.png", "ikon-512.png", "ikon-maskerbar-512.png"]) {
   const fra = join(ROT, "src/ikoner", fil);
   if (existsSync(fra)) copyFileSync(fra, join(LUR, fil));
   else console.warn(`⚠ mangler src/ikoner/${fil} (kjør node scripts/lag-ikoner.mjs)`);
 }
-const lurDeling = join(ROT, "rusj/bilder/deling-luringen.png");
-if (existsSync(lurDeling)) copyFileSync(lurDeling, join(LUR, "deling.png"));
 const LURINGEN_KORT = {
   id: "luringen",
   navn: "Luringen",
@@ -143,6 +157,18 @@ const LURINGEN_KORT = {
   alias: ["imposter"],
   // Words for the front-page search (generic only; rusj/seo.json adds more).
   sok: ["imposter", "impostor", "finn bløfferen", "hemmelig ord", "bløff", "bløffespill", "ordlek", "selskapslek"],
+  // The other editions, as "i18n" in a game's spill.json (rusj/SPRAK.md). Luringen is published in an
+  // edition when it is here and src/tekst.<lang>.json is complete (scripts/sprak.mjs).
+  i18n: {
+    da: {
+      navn: "Snyderen",
+      undertittel: "Find snyderen",
+      kort: "Alle får det hemmelige ord. Næsten alle.",
+      beskrivelse: "Alle får det samme hemmelige ord – undtagen snyderen. Sig ét ord hver, find snyderen, eller bluf dig igennem.",
+      slug: "snyderen",
+      sok: ["imposter", "impostor", "find snyderen", "hemmeligt ord", "bluf", "bluffspil", "ordleg", "selskabsleg"],
+    },
+  },
 };
 // Luringen's page gets the same <head> as every other page (title and description from
 // rusj/seo.json, link preview, icons, structured data), so the two can never drift apart.
@@ -154,36 +180,69 @@ const hodeRest = hode
   .replace("<style>/*STIL*/</style>", "")
   .trim();
 if (hodeRest) throw new Error("src/page.html: <head> har noe nettsiden ikke tar med: " + hodeRest.slice(0, 80));
-const lurSeo = seoFor(lesSeo(ROT), LURINGEN_KORT);
-const lurBilde = existsSync(lurDeling) ? "/luringen/deling.png" : null;
 // Something to read before the script has drawn the home screen (and for those who never run it):
 // the name as a heading and one sentence about the game. The script replaces it at once.
 const tomHjem = '<section class="skjerm" id="s-hjem" aria-labelledby="t-hjem"></section>';
 if (!kropp.includes(tomHjem) || !kropp.includes("<script>/*SKRIPT*/</script>")) throw new Error("Fant ikke plassholderne i src/page.html");
-const webKropp = kropp
-  .replace(tomHjem, () => `<section class="skjerm" id="s-hjem" aria-labelledby="t-hjem"><h1 id="t-hjem">Luringen</h1><p>${esc(lurSeo.beskrivelse)}</p></section>`)
-  .replace("<script>/*SKRIPT*/</script>", ""); // on the website the script is a file, deferred in the <head> (see hode() in rusj.mjs)
-const index = `${lagHode({
-  tittel: lurSeo.tittel,
-  ogTittel: lurSeo.ogTittel,
-  beskrivelse: lurSeo.beskrivelse,
-  sti: "/luringen/",
-  kortnavn: "Luringen",
-  ikon: "/luringen/ikon.svg",
-  pngIkon: "/luringen/ikon-192.png",
-  appleIkon: "/luringen/ikon-180.png",
-  deling: lurBilde,
-  delingAlt: `Luringen – ${lurSeo.frase}. Gratis på rusj.no`,
-  css: [`/luringen/luringen.css?v=${v(lurCss)}`],
-  skript: [`/luringen/luringen.js?v=${v(lurJs)}`],
-  jsonld: spillJsonLd(LURINGEN_KORT, lurSeo, lurBilde),
-})}
+
+// The editions with Luringen: Norwegian, and each other one whose card has i18n.<lang>, whose table
+// is complete and which has its word bank. Anything half done stops the build.
+const lurUtgaver = ["nb"];
+for (const sprak of ALLE_SPRAK.filter((s) => s !== "nb")) {
+  const i = LURINGEN_KORT.i18n[sprak];
+  const sjekk = sjekkLuringen(ROT, sprak);
+  if (sjekk.feil.length) throw new Error(`Luringen (${sprak}):\n  ` + sjekk.feil.join("\n  "));
+  if (!!i !== sjekk.publiseres) throw new Error(i ? `LURINGEN_KORT har i18n.${sprak}, men src/tekst.${sprak}.json mangler` : `src/tekst.${sprak}.json finnes, men LURINGEN_KORT mangler i18n.${sprak}`);
+  if (i && !ordbanker[sprak]) throw new Error(`LURINGEN_KORT har i18n.${sprak}, men data/kategorier.${sprak}/ mangler`);
+  if (i) lurUtgaver.push(sprak);
+}
+const lurSti = (sprak) => (sprak === "nb" ? "/luringen/" : `/${sprak}/${LURINGEN_KORT.i18n[sprak].slug}/`);
+// The same page in the other editions (hreflang), x-default Norwegian.
+const lurAlt = lurUtgaver.length > 1 ? [...lurUtgaver.map((s) => [s, lurSti(s)]), ["x-default", lurSti("nb")]] : [];
+const lurJs = {}; // edition → the script, for the summary below
+for (const sprak of lurUtgaver) {
+  const nb = sprak === "nb";
+  const sti = lurSti(sprak);
+  const mappe = join(WEB, sti.slice(1));
+  mkdirSync(mappe, { recursive: true });
+  const i = nb ? null : LURINGEN_KORT.i18n[sprak];
+  const kort = nb ? LURINGEN_KORT : { ...LURINGEN_KORT, navn: i.navn, undertittel: i.undertittel, kort: i.kort, beskrivelse: i.beskrivelse, sok: i.sok, url: sti };
+  const kitT = lagSprak(sprak, ...(nb ? [] : [lesTabell(join(ROT, `rusj/kit/tekst.${sprak}.json`)) || {}])).t;
+  const js = skript(true, sprak);
+  lurJs[sprak] = js;
+  writeFileSync(join(mappe, "luringen.js"), js);
+  // The share image carries the name: deling-luringen.<lang>.png, else the edition's front-page image.
+  const deling = [nb ? "deling-luringen.png" : `deling-luringen.${sprak}.png`, ...(nb ? [] : [`deling.${sprak}.png`])].map((f) => join(ROT, "rusj/bilder", f)).find((f) => existsSync(f));
+  if (deling) copyFileSync(deling, join(mappe, "deling.png"));
+  const bilde = deling ? `${sti}deling.png` : null;
+  const lurSeo = seoFor(lesSeo(ROT, sprak), kort);
+  const webKropp = iSide(kropp, sprak)
+    .replace(tomHjem, () => `<section class="skjerm" id="s-hjem" aria-labelledby="t-hjem"><h1 id="t-hjem">${esc(kort.navn)}</h1><p>${esc(lurSeo.beskrivelse)}</p></section>`)
+    .replace("<script>/*SKRIPT*/</script>", ""); // on the website the script is a file, deferred in the <head> (see hode() in rusj.mjs)
+  const index = `${lagHode({
+    sprak,
+    alternativer: lurAlt,
+    tittel: lurSeo.tittel,
+    ogTittel: lurSeo.ogTittel,
+    beskrivelse: lurSeo.beskrivelse,
+    sti,
+    kortnavn: kort.navn,
+    ikon: "/luringen/ikon.svg",
+    pngIkon: "/luringen/ikon-192.png",
+    appleIkon: "/luringen/ikon-180.png",
+    deling: bilde,
+    delingAlt: kitT("{navn} – {frase}. Gratis på rusj.no", { navn: kort.navn, frase: lurSeo.frase }),
+    css: [`/luringen/luringen.css?v=${v(lurCss)}`],
+    skript: [`${sti}luringen.js?v=${v(js)}`],
+    jsonld: spillJsonLd(kort, lurSeo, bilde, nb ? null : { sprak, t: kitT }),
+  })}
 <body>
 ${webKropp.trim()}
 </body>
 </html>
 `;
-writeFileSync(join(LUR, "index.html"), index);
+  writeFileSync(join(mappe, "index.html"), index);
+}
 
 const rusj = byggRusj({ ROT, WEB, ordData: data, ordbanker: Object.fromEntries(Object.entries(ordbanker).map(([s, b]) => [s, b.data])), utvalg, luringen: utvalg && !utvalg.includes("luringen") ? null : LURINGEN_KORT, topp: toppFil });
 
@@ -201,7 +260,7 @@ const rusj = byggRusj({ ROT, WEB, ordData: data, ordbanker: Object.fromEntries(O
 // Hashes are FNV-1a over the bytes of the file; the worker computes the same over what it fetched.
 const innholdHash = (sti) => hashTekst(readFileSync(join(WEB, sti.endsWith("/") ? sti + "index.html" : sti)).toString("latin1")).toString(36);
 const medHash = (stier) => stier.filter((sti) => existsSync(join(WEB, sti.endsWith("/") ? sti + "index.html" : sti))).map((sti) => [sti, innholdHash(sti)]);
-const swSider = medHash([...new Set([...rusj.sider, "/luringen/"])]);
+const swSider = medHash([...new Set([...rusj.sider, ...lurUtgaver.map(lurSti)])]);
 const swEkstra = medHash([...new Set(["/manifest.webmanifest", ...(rusj.manifester || []), "/luringen/ikon.svg", "/luringen/ikon-180.png"])]);
 
 // The page the worker shows when a page is neither stored nor reachable. It travels inside sw.js as
@@ -303,5 +362,5 @@ for (const [sprak, b] of Object.entries(ordbanker)) {
   if (b.duplikater.length) console.log(`  ${b.duplikater.length} duplikater fjernet: ${b.duplikater.slice(0, 12).join(", ")}${b.duplikater.length > 12 ? " …" : ""}`);
   if (b.mangler.length) console.log(`  ⚠ mangler kategorier: ${b.mangler.join(", ")}`);
 }
-console.log(`✓ ${rusj.spill.length} rusj-spill + Luringen i ${WEB.replace(ROT + "/", "")} (forside ${kb(join(WEB, "index.html"))} kB, Luringen ${kb(join(LUR, "luringen.js"))} kB)`);
+console.log(`✓ ${rusj.spill.length} rusj-spill + Luringen i ${WEB.replace(ROT + "/", "")} (forside ${kb(join(WEB, "index.html"))} kB, Luringen ${Math.round(lurJs.nb.length / 1024)} kB${lurUtgaver.length > 1 ? ` · også på ${lurUtgaver.slice(1).join(", ")}` : ""})`);
 if (!tilAnnenMappe) console.log(`✓ dist/luringen.html (${kb(join(ROT, "dist/luringen.html"))} kB)`);

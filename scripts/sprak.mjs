@@ -435,8 +435,54 @@ export function sjekkSpill(rot, id, sprak, kilde = null, fellesTabell = undefine
   return { publiseres: !feil.length, feil, varsler, krevd, i18n: i };
 }
 
+// ---------- Luringen (src/, not on the kit) ----------
+// Its own t() (src/ui.js, RusjTekst.lag) and one table per edition: src/tekst.<lang>.json. The page
+// skeleton (src/page.html) marks its texts as [[key]] ([[/]] is the edition's front page, no key).
+// Luringen is published in an edition when that table exists and nothing is wrong; the build also
+// wants i18n.<lang> on its card (LURINGEN_KORT in scripts/bygg.mjs) and an entry in rusj/seo.<lang>.json.
+export const LURINGEN_KILDER = ["src/ui.js"];
+
+// The keys Luringen asks for: Map(key → "file:line"), and errors (a key the checker can't read, a
+// text that looks Norwegian and is not wrapped in t()).
+export function luringenKrav(rot) {
+  const krevd = new Map();
+  const feil = [];
+  for (const rel of LURINGEN_KILDER) {
+    const kilde = readFileSync(join(rot, rel), "utf8");
+    const alle = strenger(kilde);
+    const n = nokler(kilde, alle);
+    for (const [k, l] of n.funnet) if (!krevd.has(k)) krevd.set(k, `${rel}:${l}`);
+    for (const f of n.feil) feil.push(`${rel} ${f}`);
+    for (const u of uoversatt(kilde, alle, n.somNokkel)) feil.push(`${rel}:${u.linje} ikke oversatt: «${u.tekst}» (pakk inn i t(), eller merk linjen // sprak-ok)`);
+  }
+  const side = readFileSync(join(rot, "src/page.html"), "utf8");
+  const kropp = side.slice(side.indexOf("<!--KROPP-->"));
+  for (const m of kropp.matchAll(/\[\[([^\]]+)\]\]/g)) if (m[1] !== "/" && !krevd.has(m[1])) krevd.set(m[1], `src/page.html:${side.slice(0, side.indexOf(m[0])).split("\n").length}`);
+  // What is left between the tags of the page skeleton must be wrapped too.
+  const rest = kropp.replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[[^\]]+\]\]/g, "").replace(/<(script|style|svg)[\s\S]*?<\/\1>/g, "");
+  for (const del of [...rest.matchAll(/>([^<]+)</g)].map((m) => m[1].trim()).filter(Boolean)) if (serNorskUt(del)) feil.push(`src/page.html ikke oversatt: «${del.slice(0, 80)}» (skriv [[${del.slice(0, 20)}…]])`);
+  for (const m of rest.matchAll(/(?:aria-label|title|placeholder|alt)="([^"]+)"/g)) if (serNorskUt(m[1])) feil.push(`src/page.html ikke oversatt: «${m[1]}» (skriv [[…]])`);
+  return { krevd, feil };
+}
+
+// Luringen in one edition: { publiseres, feil }. Not published (and no error) without its table.
+export function sjekkLuringen(rot, sprak, seo = undefined) {
+  const fil = join(rot, `src/tekst.${sprak}.json`);
+  if (!existsSync(fil)) return { publiseres: false, feil: [], grunn: "ingen tabell" };
+  const { krevd, feil } = luringenKrav(rot);
+  feil.push(...sjekkTabell({ navn: `src/tekst.${sprak}.json`, tabell: lesTabell(fil), krevd, sprak }));
+  if (seo === undefined) {
+    const seoFil = join(rot, `rusj/seo.${sprak}.json`);
+    seo = existsSync(seoFil) ? JSON.parse(readFileSync(seoFil, "utf8")) : null;
+  }
+  if (seo && !(seo.spill || {}).luringen) feil.push(`luringen: mangler i rusj/seo.${sprak}.json`);
+  return { publiseres: !feil.length, feil };
+}
+
 // The whole check. o: { rot, spill: [ids] | null, sprak: [langs] | null, alle: show the shared
-// unwrapped strings too, bygg: called from the build (no summary of those) }. Returns { feil, varsler, publisert: { en: [ids], … } }.
+// unwrapped strings too, bygg: called from the build (no summary of those), luringen: check
+// Luringen too (default: when spill is null or names it) }. Returns { feil, varsler, publisert: { en: [ids], … } }
+// (Luringen, when published, last in its list).
 export function sjekkSprak(o = {}) {
   const rot = o.rot || ROT_HER;
   const sprakene = o.sprak || SPRAK;
@@ -446,7 +492,8 @@ export function sjekkSprak(o = {}) {
   const { krevd, varsler: fellesVarsler } = felleskrav(rot);
   if (o.alle) varsler.push(...fellesVarsler);
   else if (fellesVarsler.length && !o.bygg) varsler.push(`${fellesVarsler.length} tekster i kit/forside/maler ser norske ut og er ikke pakket inn (node scripts/sprak.mjs --alle)`);
-  const ider = o.spill || readdirSync(join(rot, "rusj/spill")).filter((d) => existsSync(join(rot, "rusj/spill", d, "spill.json")));
+  const ider = (o.spill || readdirSync(join(rot, "rusj/spill")).filter((d) => existsSync(join(rot, "rusj/spill", d, "spill.json")))).filter((id) => id !== "luringen");
+  const medLuringen = o.luringen ?? (!o.spill || o.spill.includes("luringen"));
   const katalog = katalogNokler(rot);
   for (const sprak of sprakene) {
     const seoFil = join(rot, `rusj/seo.${sprak}.json`);
@@ -472,6 +519,11 @@ export function sjekkSprak(o = {}) {
     });
     const alleKrav = new Map([...krevd, ...[...katalogNokler(rot, utgave)].filter(([k]) => !krevd.has(k))]);
     feil.push(...sjekkTabell({ navn: `rusj/kit/tekst.${sprak}.json`, tabell: lesTabell(join(rot, `rusj/kit/tekst.${sprak}.json`)), krevd: alleKrav, sprak, tillatt: katalog }));
+    if (medLuringen) {
+      const l = sjekkLuringen(rot, sprak, seo);
+      feil.push(...l.feil.map((f) => `[${sprak}] ${f}`));
+      if (l.publiseres) publisert[sprak].push("luringen");
+    }
   }
   return { feil, varsler, publisert };
 }

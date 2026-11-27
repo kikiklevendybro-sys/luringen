@@ -352,7 +352,69 @@ test("the pages about rusj and the manifest exist in every edition, in its words
     assert.equal(m.start_url, `/${s}/`);
     assert.equal(m.id, `/${s}/`);
   }
-  assert.ok(!readdirSync(join(WEB, "en")).includes("luringen"), "Luringen er ikke oversatt");
+  assert.ok(!readdirSync(join(WEB, "en")).some((d) => ["luringen", "snyderen"].includes(d)) && !existsSync(join(ROT, "src/tekst.en.json")), "Luringen er ikke oversatt til engelsk");
   const sw = les("sw.js");
   assert.match(sw, /const FRAKOBLET = \{"\/":/);
+});
+
+// ---------- Luringen (src/, its own t() and src/tekst.<lang>.json) ----------
+
+test("Luringen in Danish: Snyderen at /da/snyderen/, its own words and bank, linked to /luringen/", () => {
+  const nb = les("luringen/index.html");
+  const da = les("da/snyderen/index.html");
+  const alle = ["nb /luringen/", "da /da/snyderen/", "x-default /luringen/"];
+  assert.deepEqual(alternativer(nb), alle);
+  assert.deepEqual(alternativer(da), alle);
+  assert.match(da, /<html lang="da"/);
+  assert.match(da, /<link rel="canonical" href="https:\/\/rusj\.no\/da\/snyderen\/">/);
+  assert.match(da, /<link rel="manifest" href="\/da\/manifest\.webmanifest">/);
+  assert.match(da, /<h1 id="t-hjem">Snyderen<\/h1>/);
+  assert.match(da, /id="tilportal" href="\/da\/" aria-label="Alle spil på rusj\.no"/);
+  assert.match(nb, /id="tilportal" href="\/" aria-label="Alle spill på rusj\.no"/);
+  for (const html of [nb, da]) assert.ok(!html.includes("[["), "en [[nøkkel]] fra src/page.html står igjen");
+  const ld = JSON.parse(da.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(ld["@graph"][0].inLanguage, "da");
+  assert.equal(ld["@graph"][0].name, "Snyderen");
+  // The script: the Danish table and bank on the Danish page, nothing of the kind on the Norwegian one.
+  const js = (sti) => readFileSync(join(WEB, (/src="(\/[^"?]*luringen\.js)\?/.exec(sti) || [])[1].slice(1)), "utf8");
+  const daJs = js(da);
+  const nbJs = js(nb);
+  assert.match(daJs, /window\.LURINGEN_SPRAK="da";/);
+  assert.ok(daJs.includes('"Luringen":"Snyderen"'));
+  const bank = (k) => JSON.parse(/window\.LURINGEN_DATA=(\{.*?\});\n/.exec(k)[1]);
+  assert.ok(bank(daJs).kategorier.some((k) => k.navn === "Typisk dansk"), "den danske siden har ikke den danske ordbanken");
+  assert.notEqual(bank(daJs).hash, bank(nbJs).hash, "samme ordbank-hash gir like bli-med-koder på norsk og dansk");
+  assert.ok(!/window\.LURINGEN_(SPRAK|TEKST)=/.test(nbJs), "den norske siden har en språktabell");
+  // The front page's «Fortsett» reads Luringen's key of its own edition.
+  assert.ok(readFileSync(join(ROT, "rusj/portal/portal.js"), "utf8").includes("`luringen.${T.sprak}.v1`"));
+});
+
+test("Luringen's tables: the checker finds a missing key, an unused one and text that is not wrapped", async () => {
+  const { sjekkLuringen } = await import("../scripts/sprak.mjs");
+  assert.deepEqual(sjekkLuringen(ROT, "da").feil, []);
+  assert.equal(sjekkLuringen(ROT, "da").publiseres, true);
+  assert.equal(sjekkLuringen(ROT, "en").publiseres, false, "uten src/tekst.en.json: ikke publisert");
+  const rot = mkdtempSync(join(tmpdir(), "rusj-luringen-"));
+  try {
+    for (const f of ["src/ui.js", "src/page.html", "src/tekst.da.json", "rusj/seo.da.json"]) {
+      mkdirSync(join(rot, dirname(f)), { recursive: true });
+      writeFileSync(join(rot, f), readFileSync(join(ROT, f)));
+    }
+    const tabell = JSON.parse(readFileSync(join(ROT, "src/tekst.da.json"), "utf8"));
+    const skriv = (t) => writeFileSync(join(rot, "src/tekst.da.json"), JSON.stringify(t));
+    skriv({ ...tabell, "Ikke i bruk": "x" });
+    assert.match(sjekkLuringen(rot, "da").feil.join("\n"), /«Ikke i bruk» brukes ikke lenger/);
+    const uten = { ...tabell };
+    delete uten["Tilbake"]; // a key of src/page.html
+    skriv(uten);
+    assert.match(sjekkLuringen(rot, "da").feil.join("\n"), /mangler «Tilbake» \(src\/page\.html/);
+    skriv(tabell);
+    writeFileSync(join(rot, "src/ui.js"), readFileSync(join(ROT, "src/ui.js"), "utf8") + '\nvisToast("Ferdig med runden");\n');
+    assert.match(sjekkLuringen(rot, "da").feil.join("\n"), /ikke oversatt: «Ferdig med runden»/);
+    const seo = JSON.parse(readFileSync(join(ROT, "rusj/seo.da.json"), "utf8"));
+    delete seo.spill.luringen;
+    assert.match(sjekkLuringen(rot, "da", seo).feil.join("\n"), /luringen: mangler i rusj\/seo\.da\.json/);
+  } finally {
+    rmSync(rot, { recursive: true, force: true });
+  }
 });
