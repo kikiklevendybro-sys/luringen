@@ -20,7 +20,7 @@ Dette er sant fordi tjenesten er bygd slik:
 
 - Rommet lagrer bare de feltene over (`src/rom.js`). Testene i `test/personvern.test.mjs` sjekker selve koden: den leser bare to felt i forespørselen (`Origin` og `Upgrade`), aldri IP-adresse eller nettlesernavn, og skriver ingen logger.
 - Rommene lages alltid i **EU** hos Cloudflare (`jurisdiction("eu")`). Cloudflare skriver rommets tilfeldige ID i sine faktureringslogger, også utenfor EU; ID-en sier ingenting om hvem som spiller.
-- Alt slettes **24 timer etter siste trekk**, og med én gang når alle har gått fra en ferdig kamp. En kode ingen åpnet, slettes etter 10 minutter.
+- Alt slettes **24 timer etter siste aktivitet** (et trekk, eller at noen kommer inn), og med én gang når alle har gått fra en ferdig kamp. En kode ingen åpnet, slettes etter 10 minutter.
 - Bare nettsiden https://rusj.no får lage og åpne rom.
 
 Én ærlig ting: når mobilen kobler til, ser Cloudflare IP-adressen i det øyeblikket (slik alle nettsteder gjør for å kunne svare). Vi lagrer den ikke, og loggene for tjenesten er slått av.

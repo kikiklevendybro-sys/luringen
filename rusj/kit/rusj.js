@@ -239,15 +239,28 @@
   // Shared across all games: sound on/off and the player names (the same friends play several games).
   R.felles = Object.assign({ lyd: true, navn: [] }, R.les("felles", {}));
   if (!Array.isArray(R.felles.navn)) R.felles.navn = [];
+  // «Yes, I am 18» lasts one evening (12 hours, stored as the time it was given: over18Tid), then
+  // the gate asks again: on a phone a family shares, one tap must not show the drinking games for
+  // good. An answer stored without a time (before this rule) counts as not given. The front page
+  // has the same rule (rusj/portal/portal.js).
+  const ALDER_MS = 12 * 60 * 60 * 1000;
+  const alderTid = (f) => {
+    const tid = f && f.over18 === true ? Number(f.over18Tid) : 0;
+    const siden = Date.now() - tid;
+    return tid > 0 && siden >= 0 && siden < ALDER_MS ? tid : 0;
+  };
+  R.felles.over18 = alderTid(R.felles) > 0;
   // over18 is read back from storage unless it is the thing being changed: the front page or
   // another tab may have changed it since this page loaded, and an old copy must not undo that.
   R.lagreFelles = (endring) => {
     const lagret = R.les("felles", {}) || {};
-    R.felles.over18 = endring && "over18" in endring ? !!endring.over18 : !!lagret.over18;
+    const tid = endring && "over18" in endring ? (endring.over18 ? Date.now() : 0) : alderTid(lagret);
+    R.felles.over18 = tid > 0;
     R.skriv("felles", {
       lyd: !!R.felles.lyd,
       navn: R.felles.navn.slice(0, 24).map((n) => R.kutt(n || "", 16)),
       over18: R.felles.over18,
+      ...(tid ? { over18Tid: tid } : {}),
       installTips: Number(R.felles.installTips) || 0,
     });
   };

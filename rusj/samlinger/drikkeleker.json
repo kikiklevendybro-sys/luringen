@@ -5,12 +5,12 @@
   "navn": "Drikkeleker (18+)",
   "h1": "Drikkeleker (18+)",
   "undertittel": "Bare for voksne – alkoholfritt teller like mye",
-  "beskrivelse": "Drikkeleker for voksne over 18: kortringen, pyramiden, bussen, drikkehjulet og en drikkeversjon av «Jeg har aldri». Regler, og drikk med vett.",
+  "beskrivelse": "Drikkeleker for voksne over 18: kortringen, pyramiden, bussen, drikkehjulet, «Jeg har aldri» i drikkeversjon og flere. Regler, og drikk med vett.",
   "ingress": [
-    "Her er de fem drikkelekene på rusj, for voksne over 18 år. Hvert spill spør om alderen før det starter, og reglene står på spillets egen side. Mobilen holder styr på kortene og reglene, så dere slipper å krangle om dem.",
+    "Her er alle drikkelekene på rusj, for voksne over 18 år. Hvert spill spør om alderen før det starter, og reglene står på spillets egen side. Mobilen holder styr på kortene og reglene, så dere slipper å krangle om dem.",
     "Alkoholfritt teller like mye, og ingen skal presses. Vil dere ha det gøy uten noe i glasset i det hele tatt, finner dere mange flere leker blant selskapslekene og festlekene."
   ],
-  "spillTittel": "Fem drikkeleker",
+  "spillTittel": "Drikkelekene",
   "spill": [
     [
       "ringen",
@@ -31,6 +31,22 @@
     [
       "torsten",
       "«Jeg har aldri …» i drikkeversjon: har du gjort det, løfter du glasset."
+    ],
+    [
+      "spakona",
+      "Gjett kortet – Spåkona sier høyere eller lavere."
+    ],
+    [
+      "telleren",
+      "Tell til 21 – og for hver runde kommer en ny regel."
+    ],
+    [
+      "sjefen",
+      "Kortene sier navnene deres – og bestemmer resten."
+    ],
+    [
+      "mistanken",
+      "Et hemmelig spørsmål, et navn – og alle lurer på hvorfor."
     ]
   ],
   "kveldenTittel": "Slik holder dere det hyggelig",
@@ -55,7 +71,7 @@
     ],
     [
       "Hvorfor må jeg bekrefte at jeg er 18?",
-      "Drikkelekene er bare for voksne. Hvert spill spør én gang på enheten, og svaret kan tas tilbake fra forsiden."
+      "Drikkelekene er bare for voksne. Svaret huskes i 12 timer på enheten, så spør spillene igjen. Det kan også tas tilbake fra forsiden."
     ]
   ],
   "naboer": [

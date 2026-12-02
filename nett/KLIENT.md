@@ -158,8 +158,10 @@ While online `R.navn(i)` returns seat i's nickname (or «Spiller i+1»).
 
 The UI is kept small on purpose: one button on the game's home screen (it makes the room at once
 and opens the invite sheet: link, share, QR), one tap to join from a link (the nickname field is
-filled in from the first of the kit's shared names; the host's nickname is that name), the waiting
-room, the title bar as the status line («Din tur», «Venter på Kari …», «Kobler til igjen …»), and a
+empty: a nickname is only what the player types there, never the names on the phone; the host
+sends none), the waiting room (a game for three or more says how many it still needs), the title
+bar as the status line («Din tur», «Venter på Kari …», «Kari er ikke tilkoblet», «Kobler til
+igjen …»), and a
 small 😀 button in the top bar for one row of six reactions. No settings screen: the room's setup is
 the host's own settings in the game.
 

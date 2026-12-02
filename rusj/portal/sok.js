@@ -1,6 +1,6 @@
 /* rusj.no – the front-page search, as pure functions.
    A query in, a ranked list of games out. It knows the names people use (the games' own `sok`
-   words), forgives a typo, reads head counts («2 spillere», «for to», «vi er 5»), occasions and
+   words), forgives a typo, reads head counts («2 spillere», «for to», «vi er 5»), ages («5 år»), occasions and
    facts («på nett», «kjapt», «én mobil», «alene», «mot mobilen») and says so when a well-known game
    simply is not here yet. Variants inside a game (Edderkoppkabal in Kortkongen) are entries of
    their own. No DOM, no storage and no texts here: the front page (portal.js) draws the rows, so the
@@ -54,6 +54,9 @@
   //   to        words that mean the two of us; toAlene: the word «two», when it is all that is typed
   //   kjapt     a quick game (the finder's «Kjapt»: a round can be done in under ten minutes)
   //   min       «5 min»: ten or less is «kjapt», more is «a round fits in that time»
+  //   ar        «5 år», «5 year olds»: the youngest player's age – the games recommended from that
+  //             age or younger. arSammen: the endings that are written in one word («femåring»);
+  //             alderFor: words in front of the number («age 5»)
   //   nett      played online, each on their own phone (games with "nett")
   //   hver      a phone each: online or around the table
   //   enMobil, flere, alene, mot   the facts on the cards, as before
@@ -72,6 +75,9 @@
       toAlene: "to",
       kjapt: "kjapt|kjappe|kjapp|raskt|raske|rask|hurtig|lynraskt|kort tid|liten tid|dårlig tid|korte spill|korte runder",
       min: "min|minutt|minutter|minutters",
+      ar: "år|års|åring|åringer|åringen|åringene|årig|årige",
+      arSammen: "åring|åringer|åringen|åringene|årig|årige",
+      alderFor: "",
       nett: "på nett|på nettet|online|nettspill|over nett|over nettet|på internett|på avstand|nett",
       hver: "hver sin mobil|hver sin telefon|hver vår mobil|hver sin skjerm|egen mobil",
       enMobil: "(?:en|1|samme) mobil",
@@ -94,6 +100,9 @@
       toAlene: "two",
       kjapt: "quick|quickly|fast|short|in a hurry|short on time|little time",
       min: "min|mins|minute|minutes",
+      ar: "years old|year olds|year old|years|year|yrs|yr|yo",
+      arSammen: "",
+      alderFor: "age|ages|aged",
       nett: "online|on the net|over the internet|remote|remotely|long distance",
       hver: "own phones|their own phones|our own phones|own phone|a phone each|phone each|separate phones",
       enMobil: "(?:one|1|same) (?:phone|mobile)",
@@ -116,6 +125,9 @@
       toAlene: "to",
       kjapt: "hurtigt|hurtig|hurtige|lynhurtigt|kort tid|lidt tid|korte spil|korte runder",
       min: "min|minut|minutter|minutters",
+      ar: "år|års|årig|årige|årigt|åring|åringer",
+      arSammen: "årig|årige|årigt|åring|åringer",
+      alderFor: "",
       nett: "online|på nettet|på net|over nettet|på internettet|på afstand",
       hver: "hver sin mobil|hver sin telefon|hver vores mobil|egen mobil",
       enMobil: "(?:en|1|samme) (?:mobil|telefon)",
@@ -316,6 +328,9 @@
       nett: re(R.nett),
       kjapt: re(R.kjapt),
       min: new RegExp(" " + N("") + " " + alt(R.min) + "(?= )"),
+      // («5 år», «5-åring», «femåring», «5 year olds» – and «age 5»: an age, never a head count)
+      ar: new RegExp(" " + N("") + "(?: " + alt(R.ar) + (R.arSammen ? "|" + alt(R.arSammen) : "") + ")(?= )"),
+      alderFor: R.alderFor ? new RegExp(" " + alt(R.alderFor) + " " + N("") + "(?= )") : null,
       omrade: new RegExp(" (\\d{1,2})(?: (?:til|to|eller|or))? (\\d{1,2}) " + alt(R.folk) + "(?= )"),
       vi: new RegExp(" " + alt(R.vi) + " " + N(R.ikkeVi) + "(?: " + alt(R.folk) + ")?(?= )"),
       folk: new RegExp(" " + N("") + " " + alt(R.folk) + "(?= )"),
@@ -364,7 +379,7 @@
     // to look for), krav ([{ passer, myk }]), n (the head count, or 0), antall (the finder's band for
     // it, or ""), kjapt, nett, bareFyll (nothing but little words and «spill» is left to look for) }.
     function tolk(hele) {
-      const ut = { hele, rest: hele, ord: [], krav: [], n: 0, antall: "", kjapt: false, nett: false, bareFyll: false };
+      const ut = { hele, rest: hele, ord: [], krav: [], n: 0, antall: "", alder: 0, kjapt: false, nett: false, bareFyll: false };
       let t = " " + hele + " ";
       const ta = (r) => {
         const m = r.exec(t);
@@ -384,6 +399,16 @@
           if (!ut.kjapt) ut.krav.push(KRAV.kjapt);
           ut.kjapt = true;
         } else ut.krav.push({ passer: (s) => s.minutter[0] <= min });
+      }
+      // The youngest player's age: the games recommended from that age or younger, and never a
+      // drinking game. From 18 up it asks nothing; the words are taken all the same.
+      m = ta(RE.ar) || (RE.alderFor && ta(RE.alderFor));
+      if (m) {
+        const ar = verdi(m[1]);
+        if (ar > 0 && ar < 18) {
+          ut.alder = ar;
+          ut.krav.push({ passer: (s) => !s.alder18 && Number(s.alder) <= ar });
+        }
       }
       // The head count: the games that many can play. («3–4 spillere»: both three and four.)
       // Nought is no head count; the words are taken, and nothing is asked.
@@ -505,13 +530,13 @@
     // «id#variant») – never an 18+ game while the door is closed –, av: Map(n → place), voksne: the
     // 18+ games the closed door has behind it for these words, drikke (the words ask for drinking
     // games as such), tekst (words were looked for, not only facts), n and antall (the head count and
-    // the finder's band for it), kjapt, nett (what the rules read), rettet (the words shown after a
+    // the finder's band for it), alder (the youngest player's age, or 0), kjapt, nett (what the rules read), rettet (the words shown after a
     // typo was put right, or ""), ikkeEnna (null, or { nr, spill, rom } for a known game that is
     // not here) }.
     function sok(q, valg) {
       const over18 = !!(valg && valg.over18);
       const Q = tolk(nordisk(ren(q), over18));
-      const ut = { tom: !Q.hele, treff: [], av: new Map(), voksne: [], drikke: false, tekst: Q.ord.length > 0, n: Q.n, antall: Q.antall, kjapt: Q.kjapt, nett: Q.nett, rettet: "", ikkeEnna: null };
+      const ut = { tom: !Q.hele, treff: [], av: new Map(), voksne: [], drikke: false, tekst: Q.ord.length > 0, n: Q.n, antall: Q.antall, alder: Q.alder, kjapt: Q.kjapt, nett: Q.nett, rettet: "", ikkeEnna: null };
       const med = (e) => over18 || !e.voksen;
       const ferdig = (rader, voksne) => {
         ut.treff = rader.map((e) => ({ s: e.s, v: e.v, n: e.n }));
@@ -548,7 +573,7 @@
         // its genre or one of its search words («quick fire party game»).
         const hele = " " + Q.hele + " ";
         d = del(ranger(oppforinger.filter((e) => e.fraser.some((f) => (" " + f + " ").includes(hele))).map((e) => ({ e, hel: 1, poeng: 0, frase: 0 }))), true);
-        if (fant(d)) Object.assign(ut, { tekst: true, n: 0, antall: "", kjapt: false, nett: false });
+        if (fant(d)) Object.assign(ut, { tekst: true, n: 0, antall: "", alder: 0, kjapt: false, nett: false });
       }
       if (!fant(d) && Q.ord.length) {
         // A typo? Put right the tokens that find nothing on their own, and look again. (Behind a

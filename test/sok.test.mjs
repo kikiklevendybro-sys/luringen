@@ -46,6 +46,47 @@ const vanlige = (sprak) => U[sprak].spill.filter((s) => !s.alder18);
 const spillAv = (sprak, n) => U[sprak].av.get(n.split("#")[0]);
 const ider = (liste) => liste.map((s) => s.id).sort();
 
+test("an age in the query («5 år», «5 year olds») finds the games recommended from that age or younger – never a head count, never a drinking game", () => {
+  const sporsmal = {
+    nb: [["5 år", 5], ["barn 5 år", 5], ["5-åring", 5], ["femåring", 5], ["spill for 4 åringer", 4], ["fra 8 år", 8], ["kortspill 6 år", 6]],
+    en: [["5 year olds", 5], ["games for 5-year-olds", 5], ["age 6", 6], ["kids 5 years", 5], ["8 yo", 8]],
+    da: [["5 år", 5], ["børn 4 år", 4], ["5-årige", 5], ["spil til 6-årig", 6]],
+  };
+  for (const [sprak, liste] of Object.entries(sporsmal)) {
+    for (const [q, alder] of liste) {
+      for (const over18 of [false, true]) {
+        const r = U[sprak].sok.sok(q, { over18 });
+        assert.equal(r.alder, alder, `${sprak}: «${q}» leses ikke som ${alder} år`);
+        assert.equal(r.n, 0, `${sprak}: «${q}» leses som et antall spillere`);
+        assert.ok(r.treff.length > 0, `${sprak}: «${q}» finner ingenting`);
+        for (const x of r.treff) {
+          const g = spillAv(sprak, x.n);
+          assert.ok(!g.alder18 && g.alder <= alder, `${sprak}: «${q}» viser ${g.id} (fra ${g.alder} år)`);
+        }
+      }
+    }
+    // The age alone: every ordinary game from that age or younger, and nothing else.
+    const fem = sporsmal[sprak][0][0];
+    assert.deepEqual(U[sprak].finn(fem).sort(), ider(vanlige(sprak).filter((g) => g.alder <= 5)), `${sprak}: «${fem}»`);
+  }
+  // An age and a head count together: both are asked.
+  const begge = U.nb.sok.sok("12 år 2 spillere");
+  assert.deepEqual([begge.alder, begge.n], [12, 2]);
+  assert.ok(begge.treff.length > 0 && begge.treff.every((x) => spillAv("nb", x.n).alder <= 12 && spillAv("nb", x.n).spillere[0] <= 2));
+  // From 18 the age asks nothing, and a head count is still a head count.
+  assert.equal(U.nb.sok.sok("18 år").alder, 0);
+  assert.deepEqual([U.nb.sok.sok("5 barn").alder, U.nb.sok.sok("5 barn").n], [0, 5]);
+  assert.deepEqual([U.en.sok.sok("5 players").alder, U.en.sok.sok("5 players").n], [0, 5]);
+  assert.equal(U.nb.sok.sok("tiår").alder, 0, "«tiår» er ikke en alder");
+});
+
+test("Danish: «barn» (one child) finds children's games, as «børn» does", () => {
+  const barn = U.da.finn("barn");
+  assert.ok(barn.length >= 10, `«barn» finner ${barn.length} spill`);
+  const barnespill = new Set(U.da.spill.filter((s) => (s.tagger || []).includes("barn")).map((s) => s.id));
+  assert.ok(barn.filter((n) => barnespill.has(n.split("#")[0])).length >= 10, "«barn» finner ikke barnespillene");
+});
+
 test("the names people use find the game, first in the list (Norwegian)", () => {
   const forst = {
     uno: "vriatter", olsen: "vriatter", "crazy eights": "vriatter", alias: "skravla", tabu: "skravla", taboo: "skravla", codenames: "kodeknekkeren",

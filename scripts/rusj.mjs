@@ -1194,7 +1194,7 @@ ${STEMPEL_FILTER}
       const [navn, lang] = ROM_NAVN[id];
       if (id === "voksen")
         return U.antall18
-          ? `<li class="rom-bred"><button type="button" class="rom rom-laast" data-rom="voksen" data-ikon="${r.ikon}" data-navn="${esc(navn)}" style="--rf: ${r.farge}"><span class="rom-las" aria-hidden="true">18+</span><span class="rom-tekst"><span class="rom-navn">${esc(t("Drikkespill"))}</span><span class="rom-under">${esc(t("{n} spill bak aldersdøra", { n: U.antall18 }))}</span></span></button></li>`
+          ? `<li><button type="button" class="rom rom-laast" data-rom="voksen" data-ikon="${r.ikon}" data-navn="${esc(navn)}" style="--rf: ${r.farge}"><span class="rom-las" aria-hidden="true">18+</span><span class="rom-tekst"><span class="rom-navn">${esc(t("Drikkespill"))}</span><span class="rom-under">${esc(t("{n} spill bak aldersdøra", { n: U.antall18 }))}</span></span></button></li>`
           : "";
       // («På nett» only while the rooms for it are switched on: paNett)
       const iRommet = vanlige.filter((m) => Finner.iRom({ ...m, nett: paNett(m) }, id));
@@ -1451,9 +1451,9 @@ ${bunn(U, true, o.finn)}
     <h2 id="pv-spill-nett">${esc(t("Spill på nett"))}</h2>
     <p>${esc(t("Noen spill kan dere spille sammen på hver deres mobil, fra hvert deres sted: én lager et rom og sender en lenke. Da går trekkene gjennom en liten tjeneste vi har laget, slik at alle mobilene får dem i samme rekkefølge. Det skjer bare når dere selv velger «Spill med en venn på nett»."))}</p>
     <ul>
-      <li>${th("{tittel} trekkene dere gjør, et kallenavn (det første navnet som er skrevet inn i spillene på mobilen din, om det finnes – du kan endre det når du blir med), koden til rommet og et tilfeldig plassmerke, så mobilen din kommer inn igjen hvis nettet faller ut. Reaksjonene er seks faste emojier. I spillene der dere skriver egne svar, kan et trekk også være korte svar eller et hint (høyst 60 tegn hver) – de andre i rommet ser det, så skriv ikke noe privat.", { tittel: `<b>${esc(t("Det som sendes:"))}</b>` })}</li>
+      <li>${th("{tittel} trekkene dere gjør, et kallenavn (bare hvis du selv skriver inn et når du blir med), koden til rommet og et tilfeldig plassmerke, så mobilen din kommer inn igjen hvis nettet faller ut. Reaksjonene er seks faste emojier. I spillene der dere skriver egne svar, kan et trekk også være korte svar eller et hint (høyst 60 tegn hver) – de andre i rommet ser det, så skriv ikke noe privat.", { tittel: `<b>${esc(t("Det som sendes:"))}</b>` })}</li>
       <li>${th("{tittel} hos Cloudflare. Rommene er låst til EU, og innholdet deres lagres bare der. Cloudflare skriver rommets tilfeldige ID i sine logger for fakturering, også utenfor EU; ID-en sier ingenting om hvem som spiller.", { tittel: `<b>${esc(t("Hvor:"))}</b>` })}</li>
-      <li>${th("{tittel} alt i rommet slettes 24 timer etter siste trekk, og med én gang når alle har gått fra en ferdig kamp.", { tittel: `<b>${esc(t("Hvor lenge:"))}</b>` })}</li>
+      <li>${th("{tittel} alt i rommet slettes 24 timer etter siste aktivitet (et trekk, eller at noen kommer inn), og med én gang når alle har gått fra en ferdig kamp.", { tittel: `<b>${esc(t("Hvor lenge:"))}</b>` })}</li>
       <li>${th("{tittel} ingen konto, ingen chat og ingen fritekst utenom kallenavnet og de korte svarene og hintene i spillene der dere skriver selv, og vi logger ikke IP-adressen din. Når mobilen kobler til, ser Cloudflare IP-adressen i det øyeblikket, slik alle nettsteder gjør, men vi lagrer den ikke og har slått av loggene.", { tittel: `<b>${esc(t("Det som ikke finnes:"))}</b>` })}</li>
     </ul>
     <p>${esc(t("På mobilen din lagres koden til rommet og plassmerket mens kampen varer. I Admiralen blir skipene dine på din mobil: den andre får bare vite «bom», «treff» eller «senket», og ser hele flåten først når kampen er slutt."))}</p>
@@ -1572,7 +1572,7 @@ ${
     ? `
   <section aria-labelledby="om-18">
     <h2 id="om-18">${esc(t("Drikkelekene (18+)"))}</h2>
-    <p>${esc(t("{n} av spillene er drikkeleker for voksne. De er skjult til noen har bekreftet at de er 18 år eller eldre, og kan skjules igjen fra forsiden.", { n: U.antall18 }))}</p>
+    <p>${esc(t("{n} av spillene er drikkeleker for voksne. De er skjult til noen har bekreftet at de er 18 år eller eldre. Svaret gjelder i 12 timer, og spillene kan skjules igjen fra forsiden.", { n: U.antall18 }))}</p>
     <p>${esc(t("Drikk med vett: alkoholfritt teller like mye, ingen skal presses, og vann er alltid lov. Pass på hverandre – og ring 113 hvis noen trenger akutt hjelp."))}</p>
   </section>
 `
@@ -1669,17 +1669,26 @@ ${album}
   }
 
   // ---------- 404 (never indexed: no canonical address) ----------
+  // The host serves this one file for every missing address, in every edition. So it carries all
+  // the languages, and felles/borte.js shows the one the address belongs to (/en/…, /da/…).
+  // Without script all of them are shown, Norwegian first.
+  const borteJs = skriv("felles/borte.js", kilde("rusj/portal/borte.js"));
   skriv(
     "404.html",
-    `${hodeMed({ tittel: "Fant ikke siden | rusj", beskrivelse: "Denne siden finnes ikke. Gå til rusj.no for alle spillene.", noindex: true, ikon: ikoner.svg, css: [felles.css, portalCss] })}
+    `${hodeMed({ tittel: "Fant ikke siden | rusj", beskrivelse: "Denne siden finnes ikke. Gå til rusj.no for alle spillene.", noindex: true, ikon: ikoner.svg, css: [felles.css, portalCss], skript: [borteJs] })}
 <body class="portal">
 <div class="scene" aria-hidden="true"></div>
 <main class="borte">
   <span class="borte-figur">${G.svg("detektiven")}</span>
-  <h1>Her var det tomt.</h1>
-  <p>Detektiven har lett overalt, men denne siden finnes ikke.</p>
-  <a class="knapp" href="/">Til alle spillene</a>
-  ${sprakvalg(NB, null)}
+  ${ALLE_SPRAK.map((s) => {
+    const V = UTGAVE[s];
+    return `<section class="borte-tekst" data-borte="${s}" data-tittel="${esc(V.t("Fant ikke siden"))} | rusj" lang="${s}">
+    <h1>${esc(V.t("Her var det tomt."))}</h1>
+    <p>${esc(V.t("Detektiven har lett overalt, men denne siden finnes ikke."))}</p>
+    <a class="knapp" href="${V.forside}">${esc(V.t("Til alle spillene"))}</a>
+    ${sprakvalg(V, null)}
+  </section>`;
+  }).join("\n  ")}
 </main>
 </body>
 </html>

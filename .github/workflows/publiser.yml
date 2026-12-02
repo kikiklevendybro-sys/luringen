@@ -1,4 +1,6 @@
-# Builds the game, runs the unit tests and publishes dist/web to GitHub Pages on every push to main.
+# Builds the site, checks it and publishes dist/web to GitHub Pages on every push to main.
+# Nothing is published unless every step passes: the build (with its language checks), a syntax
+# check of every built script, the whole test suite, and the tests of the two Workers.
 # Actions are pinned to commit SHAs (version in the comment).
 name: Publiser
 
@@ -23,13 +25,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the whole history: sitemap.xml dates each page by its last commit
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Bygg
         run: node scripts/bygg.mjs
+      - name: Syntakssjekk
+        run: node scripts/sjekk-syntaks.mjs dist/web
       - name: Test
-        run: node --test test/kjerne.test.mjs
+        run: npm test
+      - name: Test nettrom
+        run: npm test
+        working-directory: nett
+      - name: Test statistikk
+        run: npm test
+        working-directory: statistikk
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

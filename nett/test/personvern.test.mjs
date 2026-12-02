@@ -69,6 +69,29 @@ test("a seat's token goes only to its own phone, never to the others", async () 
   }
 });
 
+test("a socket without a seat is told nothing: no nicknames, no moves, no new match", async () => {
+  const r = await romMedVert("brevduen");
+  const b = await koble(r);
+  await b.send({ h: "bli", navn: "Testspiller B" });
+  // It knows the code and opens the line, but never asks for a seat.
+  const lytter = await koble(r);
+  const c = await koble(r);
+  await c.send({ h: "bli", navn: "Testspiller C" });
+  await r.vert.send({ h: "start" });
+  await b.send({ h: "trekk", n: 0, t: { svar: "et svar bare for rommet" } });
+  await c.send({ h: "reaksjon", e: 2 });
+  await c.send({ h: "forlat" });
+  await r.vert.send({ h: "ferdig" });
+  await r.vert.send({ h: "ny", fro: 7 });
+  assert.deepEqual(lytter.mottatt, [], "a socket without a seat got messages from the room");
+  // The phones in a seat got all of it.
+  assert.equal(r.vert.av("trekk").length >= 1, true);
+  assert.equal(b.av("reaksjon").length, 1);
+  // Asking for anything but a seat is refused, and still tells nothing.
+  await lytter.send({ h: "start" });
+  assert.deepEqual(lytter.mottatt, [{ h: "feil", kode: "sete" }]);
+});
+
 test("the answers set no cookie and reveal nothing about the caller", async () => {
   const ROM = falskNavnerom();
   const svar = [

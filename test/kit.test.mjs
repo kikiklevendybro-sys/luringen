@@ -9,8 +9,8 @@ import vm from "node:vm";
 
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-function lastKit() {
-  const lager = new Map();
+function lastKit(lagret = {}) {
+  const lager = new Map(Object.entries(lagret).map(([k, v]) => [k, JSON.stringify(v)]));
   const window = {
     RUSJ_SPILL: { id: "testspill", navn: "Testspill" },
     RusjGjengen: { svg: () => "<svg></svg>", logo: () => "<svg></svg>" },
@@ -176,6 +176,38 @@ test("names are cut between whole characters, never through an emoji", () => {
   R.felles.navn = [nisse, "x".repeat(40)];
   R.lagreFelles();
   assert.deepEqual(JSON.parse(lager.get("rusj.felles")).navn, [nisse, "x".repeat(16)]);
+});
+
+test("«Yes, I am 18» lasts one evening: 12 hours from the answer, then the gate asks again", () => {
+  const TIME = 60 * 60 * 1000;
+  const med = (felles) => lastKit({ "rusj.felles": felles });
+  const lest = (lager) => JSON.parse(lager.get("rusj.felles"));
+  // No answer, «no», and an old «yes» stored without a time: not 18.
+  assert.equal(lastKit().R.felles.over18, false);
+  assert.equal(med({ over18: false, over18Tid: Date.now() }).R.felles.over18, false);
+  assert.equal(med({ over18: true }).R.felles.over18, false);
+  // A fresh answer counts, and saving something else keeps the time it was given.
+  const tid = Date.now() - TIME;
+  const fersk = med({ over18: true, over18Tid: tid, navn: ["Testspiller A"] });
+  assert.equal(fersk.R.felles.over18, true);
+  fersk.R.felles.lyd = false;
+  fersk.R.lagreFelles();
+  assert.deepEqual([lest(fersk.lager).over18, lest(fersk.lager).over18Tid, lest(fersk.lager).lyd], [true, tid, false]);
+  // After 12 hours it is over – also for a save from a page that was opened while it still held.
+  const gammel = med({ over18: true, over18Tid: Date.now() - 13 * TIME });
+  assert.equal(gammel.R.felles.over18, false);
+  gammel.R.lagreFelles();
+  assert.deepEqual([lest(gammel.lager).over18, "over18Tid" in lest(gammel.lager)], [false, false]);
+  // A time in the future (a clock that was set back) is no answer.
+  assert.equal(med({ over18: true, over18Tid: Date.now() + TIME }).R.felles.over18, false);
+  // The gate's «yes» stores the time; taking it back removes it.
+  const ny = lastKit();
+  const for_ = Date.now();
+  ny.R.lagreFelles({ over18: true });
+  assert.equal(ny.R.felles.over18, true);
+  assert.ok(lest(ny.lager).over18Tid >= for_ && lest(ny.lager).over18Tid <= Date.now());
+  ny.R.lagreFelles({ over18: false });
+  assert.deepEqual([ny.R.felles.over18, lest(ny.lager).over18, "over18Tid" in lest(ny.lager)], [false, false, false]);
 });
 
 test("the evening's scoreboard: places give 3/2/1, and nobody is placed when nobody scored", () => {

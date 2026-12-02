@@ -83,9 +83,15 @@ export class Rom {
       /* the socket is going: its close event cleans up */
     }
   }
+  // The phones in a seat. A socket that has not taken one (it only opened the line and sent
+  // nothing, or its seat is gone) is told nothing about the room: no nicknames and no moves.
+  iSete(utenom) {
+    const tokens = new Set(((this.rom && this.rom.seter) || []).map((s) => s.token).filter(Boolean));
+    return this.apne(utenom).filter((w) => tokens.has(this.tokenFor(w)));
+  }
   kringkast(melding, utenom) {
     const tekst = JSON.stringify(melding);
-    for (const ws of this.apne(utenom)) {
+    for (const ws of this.iSete(utenom)) {
       try {
         ws.send(tekst);
       } catch (e) {
@@ -134,7 +140,7 @@ export class Rom {
     };
   }
   tilAlle() {
-    for (const ws of this.apne()) this.send(ws, this.tilstand(ws));
+    for (const ws of this.iSete()) this.send(ws, this.tilstand(ws));
   }
 
   // At most FART.antall messages per FART.ms per socket; a socket far above that is closed.

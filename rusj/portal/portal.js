@@ -58,7 +58,16 @@
   // ---------- 18+ (shared with the games: rusj.felles.over18) ----------
 
   const felles = () => les("rusj.felles", {}) || {};
-  let over18 = !!felles().over18;
+  // «Yes, I am 18» lasts one evening (12 hours, from over18Tid), then the door asks again: on a
+  // phone a family shares, one tap must not show the drinking games for good. The same rule as in
+  // the games (rusj/kit/rusj.js).
+  const ALDER_MS = 12 * 60 * 60 * 1000;
+  const gyldig18 = (f) => {
+    const tid = f && f.over18 === true ? Number(f.over18Tid) : 0;
+    const siden = Date.now() - tid;
+    return tid > 0 && siden >= 0 && siden < ALDER_MS;
+  };
+  let over18 = gyldig18(felles());
   const visAlder = () => document.body.classList.toggle("over18", over18);
   visAlder();
 
@@ -76,7 +85,7 @@
         d.close();
         if (ja) {
           over18 = true;
-          skriv("rusj.felles", Object.assign(felles(), { over18: true }));
+          skriv("rusj.felles", Object.assign(felles(), { over18: true, over18Tid: Date.now() }));
           visAlder();
         }
         ferdig(ja);
@@ -289,7 +298,6 @@
     if (!voksenKnapp || over18 === !voksenKnapp.classList.contains("rom-laast")) return; // drawn already
     const n18 = SPILL.filter((s) => s.alder18).length;
     voksenKnapp.classList.toggle("rom-laast", !over18);
-    voksenKnapp.parentElement.classList.toggle("rom-bred", !over18);
     if (!over18) {
       voksenKnapp.innerHTML = laastRom;
       voksenKnapp.removeAttribute("aria-pressed");
@@ -625,7 +633,7 @@
     }
     if (e.target.closest("[data-skjul18]")) {
       over18 = false;
-      skriv("rusj.felles", Object.assign(felles(), { over18: false }));
+      skriv("rusj.felles", Object.assign(felles(), { over18: false, over18Tid: 0 }));
       nyAlder();
       $("#alle-t").focus();
     }
@@ -1195,8 +1203,8 @@
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     if (automat.open) automat.close();
-    if (!over18 && felles().over18) {
-      over18 = true; // confirmed in a game's 18+ gate meanwhile
+    if (over18 !== gyldig18(felles())) {
+      over18 = !over18; // confirmed in a game's 18+ gate meanwhile – or the evening is over
       nyAlder();
     }
     finnAktive();

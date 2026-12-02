@@ -369,6 +369,36 @@ test("the 404 page is not indexed and has no address of its own", () => {
   assert.ok(s.tittel && s.beskrivelse);
 });
 
+test("the 404 page speaks every edition's language: the host serves the one file under /en/ and /da/ too", () => {
+  const html = readFileSync(join(WEB, "404.html"), "utf8");
+  const deler = [...html.matchAll(/<section class="borte-tekst" data-borte="(\w+)" data-tittel="([^"]+)" lang="(\w+)">([\s\S]*?)<\/section>/g)];
+  assert.deepEqual(deler.map((m) => m[1]), ["nb", "en", "da"], "404-siden: en del per språk, norsk først");
+  const forside = { nb: "/", en: "/en/", da: "/da/" };
+  for (const [, sprak, tittel, lang, innhold] of deler) {
+    assert.equal(lang, sprak);
+    assert.match(tittel, / \| rusj$/);
+    assert.match(innhold, /<h1>[^<]+<\/h1>/, `404-siden (${sprak}): mangler overskrift`);
+    assert.ok(innhold.includes(`<a class="knapp" href="${forside[sprak]}">`), `404-siden (${sprak}): knappen går ikke til forsiden i utgaven`);
+    assert.ok(innhold.includes(`<b lang="${sprak}" aria-current="page">`), `404-siden (${sprak}): språkvalget peker ikke på riktig språk`);
+  }
+  // The English and Danish parts are not left in Norwegian.
+  assert.notEqual(deler[1][4].match(/<h1>([^<]+)</)[1], deler[0][4].match(/<h1>([^<]+)</)[1]);
+  assert.notEqual(deler[2][4].match(/<h1>([^<]+)</)[1], deler[0][4].match(/<h1>([^<]+)</)[1]);
+  // The script that picks the part for the address: /en/… and /da/…, else Norwegian.
+  assert.match(html, /<script defer src="\/felles\/borte\.js\?v=\w+"><\/script>/);
+  const kilde = readFileSync(join(WEB, "felles/borte.js"), "utf8");
+  const kjor = (sti) => {
+    const el = deler.map((m) => ({ sprak: m[1], tittel: m[2], hidden: false, getAttribute(n) { return n === "data-borte" ? this.sprak : n === "data-tittel" ? this.tittel : null; } }));
+    const document = { querySelectorAll: () => el, documentElement: { lang: "nb" }, title: "" };
+    new Function("document", "location", kilde)(document, { pathname: sti });
+    return { synlig: el.filter((e) => !e.hidden).map((e) => e.sprak), lang: document.documentElement.lang, tittel: document.title };
+  };
+  assert.deepEqual(kjor("/finnes-ikke/"), { synlig: ["nb"], lang: "nb", tittel: deler[0][2] });
+  assert.deepEqual(kjor("/en/nope/"), { synlig: ["en"], lang: "en", tittel: deler[1][2] });
+  assert.deepEqual(kjor("/da/findes-ikke/"), { synlig: ["da"], lang: "da", tittel: deler[2][2] });
+  assert.deepEqual(kjor("/england/"), { synlig: ["nb"], lang: "nb", tittel: deler[0][2] });
+});
+
 test("sitemap.xml lists every page once, with the date it last changed; robots.txt points to it", () => {
   const xml = readFileSync(join(WEB, "sitemap.xml"), "utf8");
   // (the same page in the other editions follows as <xhtml:link>s: test/sprak.test.mjs)
@@ -605,6 +635,8 @@ test("collection pages: real pages with games, steps, questions and neighbours; 
     const harAtten = lenket.some((id) => id !== "luringen" && atten(id));
     if (slug === "drikkeleker") {
       assert.ok(lenket.length >= 3 && lenket.every((id) => atten(id)), "/drikkeleker/: bare 18+-spill");
+      // Every 18+ game is on the page, so the list cannot fall behind when a game is added.
+      assert.deepEqual([...lenket].sort(), spillIder.filter((id) => atten(id)).sort(), "/drikkeleker/: mangler et 18+-spill");
       assert.ok(!main.includes("samling-kort"), "/drikkeleker/: skal ikke ha spillkort");
       assert.match(main, /Alkoholfritt teller like mye/);
       assert.match(main, /href="https:\/\/rusinfo\.no\/"/);

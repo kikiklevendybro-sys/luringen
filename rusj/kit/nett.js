@@ -18,8 +18,8 @@
      same order. A game's own input handlers call R.nett.send(trekk) instead of playing the move.
    - R.navn(i) returns the nickname of seat i while online, so the game's multi-player texts work.
    Stored on this phone (key «nett»): per game the room code and the seat token while a match lasts
-   (and a secret the game keeps for itself, e.g. Admiralen's fleet). The nickname is the first of the
-   kit's shared names; nothing more is stored for it. */
+   (and a secret the game keeps for itself, e.g. Admiralen's fleet). The nickname is only what the
+   player types for this room: never filled in from the names on the phone, and never stored. */
 (function () {
   "use strict";
   const R = window.Rusj;
@@ -29,7 +29,7 @@
   const $ = (s) => document.querySelector(s);
   const WS_ADR = ADR.replace(/^http/, "ws");
   const KODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
-  const LEVETID = 24 * 60 * 60 * 1000; // a room lives a day after its last move
+  const LEVETID = 24 * 60 * 60 * 1000; // a room lives a day after its last activity
   const GJENOPPTA = 3 * 60 * 60 * 1000; // a reload within 3 hours goes straight back into the match
   const SLUTTKODER = new Set([1000, 4000, 4001, 4003, 4004, 4008]); // closed on purpose: no reconnect
   // The six preset reactions (the room only ever sees their number).
@@ -69,6 +69,7 @@
     vert: false, // this phone made the room
     status: "", // "med" | "borte": the line, as last said
     borteVist: new Set(), // seats whose leaving was shown
+    frakoblet: new Map(), // seat → a timer while its line has just gone, "vist" once it was said
   };
 
   // ---------- Stored on this phone ----------
@@ -97,9 +98,6 @@
   }
   const lagreOkt = () => N.kode && N.token && skrivOkt({ kode: N.kode, token: N.token });
   const glemOkt = () => skrivOkt(null);
-  // The nickname: the first of the names this phone already uses in the games (the kit's shared
-  // names), and only what the player sees in the field. Nothing extra is stored for it.
-  const fellesNavn = () => R.kutt(String((R.felles && R.felles.navn && R.felles.navn[0]) || "").replace(/\s+/g, " ").trim(), 16);
 
   // ---------- Names and seats ----------
   const seter = () => (N.rom && N.rom.seter) || [];
@@ -250,6 +248,7 @@
     }
     lagreOkt();
     N.borteVist = new Set(m.seter.map((s, i) => (s.borte ? i : -1)).filter((i) => i >= 0));
+    glemFrakoblet();
     if (!N.rom.startet) {
       N.logg = [];
       N.fase = "vent";
@@ -285,8 +284,40 @@
     bygg(m.logg);
   }
 
+  // Another phone lost its line during a match (a closed tab, a phone that fell asleep): said once
+  // if it lasts, and once when the phone is back. A short drop is never mentioned.
+  const FRAKOBLET_MS = 8000;
+  function glemFrakoblet() {
+    for (const v of N.frakoblet.values()) if (v !== "vist") clearTimeout(v);
+    N.frakoblet.clear();
+  }
+  function merkFrakoblet(for_, na) {
+    if (N.fase !== "spill") return;
+    na.forEach((s, i) => {
+      if (i === N.du) return;
+      const uteNa = !s.med && !s.borte;
+      if (uteNa && for_[i] && for_[i].med && !N.frakoblet.has(i)) {
+        N.frakoblet.set(
+          i,
+          setTimeout(() => {
+            const x = seter()[i];
+            if (!R.paNett() || N.fase !== "spill" || !x || x.med || x.borte) return N.frakoblet.delete(i);
+            N.frakoblet.set(i, "vist");
+            R.toast(R.t("{navn} mistet forbindelsen", { navn: seteNavn(i) }));
+          }, FRAKOBLET_MS),
+        );
+      } else if (!uteNa && N.frakoblet.has(i)) {
+        const v = N.frakoblet.get(i);
+        N.frakoblet.delete(i);
+        if (v !== "vist") clearTimeout(v);
+        else if (s.med) R.toast(R.t("{navn} er tilbake", { navn: seteNavn(i) }));
+      }
+    });
+  }
+
   function vedSeter(liste) {
     if (!N.rom || !Array.isArray(liste)) return;
+    merkFrakoblet(N.rom.seter || [], liste);
     N.rom.seter = liste;
     oppdaterStatus();
     if (N.fase === "vent" && R.S && R.S.skjerm === "nett") R.vis();
@@ -471,6 +502,7 @@
   function ut(til) {
     N.slutt = true;
     stengWs();
+    glemFrakoblet();
     fjernTopp();
     N.fase = null;
     N.rom = null;
@@ -505,7 +537,7 @@
     N.logg = [];
     N.forsok = 0;
     N.vert = false;
-    N.navn = fellesNavn();
+    N.navn = ""; // never the names typed for the games on this phone: only what is typed here (privacy)
     if (egen) {
       N.fase = "kobler";
       tilSkjerm("nett");
@@ -606,7 +638,12 @@
     if (N.rom.ferdig || (DEF.ferdig && DEF.ferdig(S))) return R.t("Kampen er ferdig");
     const t = DEF.tur ? DEF.tur(S) : null;
     if (t === N.du) return R.t("Din tur");
-    if (Number.isInteger(t) && t >= 0) return R.t("Venter på {navn} …", { navn: seteNavn(t) });
+    if (Number.isInteger(t) && t >= 0) {
+      // The one we wait for has no line to the room right now: say that instead of only waiting.
+      const s = seter()[t];
+      if (s && !s.med && !s.borte) return R.t("{navn} er ikke tilkoblet", { navn: seteNavn(t) });
+      return R.t("Venter på {navn} …", { navn: seteNavn(t) });
+    }
     return null;
   }
   function oppdaterStatus() {
@@ -687,8 +724,8 @@
   const FEIL = {
     full: [R.t("Rommet er fullt"), R.t("Alle plassene er tatt. Be om en ny lenke, eller start et eget rom.")],
     startet: [R.t("Kampen har begynt"), R.t("De andre har startet uten deg. Be om en ny lenke til neste kamp.")],
-    ukjent: [R.t("Fant ikke rommet"), R.t("Lenken kan være gammel – et rom slettes et døgn etter siste trekk. Be om en ny lenke.")],
-    slettet: [R.t("Rommet er slettet"), R.t("Rommet var tomt for trekk et helt døgn, eller kampen var ferdig. Start et nytt rom.")],
+    ukjent: [R.t("Fant ikke rommet"), R.t("Lenken kan være gammel – et rom slettes et døgn etter siste aktivitet. Be om en ny lenke.")],
+    slettet: [R.t("Rommet er slettet"), R.t("Rommet sto urørt et helt døgn, eller kampen var ferdig. Start et nytt rom.")],
     verten: [R.t("Rommet er lukket"), R.t("Den som laget rommet, gikk ut før kampen begynte.")],
     borte: [R.t("Du er ikke med lenger"), R.t("Plassen din i rommet finnes ikke lenger.")],
     erstattet: [R.t("Kampen er åpnet et annet sted"), R.t("Den samme plassen ble åpnet i en annen fane eller på en annen mobil. Fortsett der.")],
@@ -725,7 +762,17 @@
       // One row for the free seats, however many (the count is in the heading).
       if (liste.length < maks) rader.push(`<li class="ledig"><span class="avatar" aria-hidden="true"></span><b>${esc(R.t("Ledig plass"))}</b></li>`);
       const mangler = Math.max(0, min - liste.length);
-      const tittel = mangler ? R.t("Venter på en venn …") : liste.length < maks ? R.t("Klare til å starte") : R.t("Alle er her!");
+      // A game for three or more says how many it still needs: two phones in the room would
+      // otherwise wait for a start that cannot come.
+      const trenger = mangler > 0 && min > 2;
+      const tittel = trenger ? R.t("Mangler {n} spiller|Mangler {n} spillere", { n: mangler }) : mangler ? R.t("Venter på en venn …") : liste.length < maks ? R.t("Klare til å starte") : R.t("Alle er her!");
+      const ingress = trenger
+        ? R.t("{spill} trenger minst {n} spillere.", { spill: spillNavn(), n: min }) + " " + (vert ? R.t("Send lenken til flere.") : R.t("Kampen kan starte når flere kommer inn."))
+        : vert
+          ? mangler
+            ? R.t("Send lenken til den du vil spille med. Kampen starter når noen kommer inn.")
+            : R.t("Start når alle er her – eller vent på flere.")
+          : R.t("Venter på at {navn} starter kampen.", { navn: seteNavn(0) });
       const o = DEF.oppsettTekst ? DEF.oppsettTekst(N.rom.oppsett) : "";
       const kanStarte = vert && liste.length >= min && liste.length < maks;
       const hovud = kanStarte
@@ -735,7 +782,7 @@
           : R.ui.knapp2(R.t("Inviter flere"), "nett-inviter", { ikon: "🔗" });
       return `
         <h1 id="skjerm-tittel">${esc(tittel)}</h1>
-        <p class="ingress" data-si>${esc(vert ? (mangler ? R.t("Send lenken til den du vil spille med. Kampen starter når noen kommer inn.") : R.t("Start når alle er her – eller vent på flere.")) : R.t("Venter på at {navn} starter kampen.", { navn: seteNavn(0) }))}</p>
+        <p class="ingress" data-si>${esc(ingress)}</p>
         <section class="seksjon">
           <div class="seksjon-hode"><h2>${esc(R.t("Spillerne"))}</h2><span class="tall">${esc(R.t("{n} av {maks}", { n: liste.length, maks }))}</span></div>
           <ul class="nett-seter">${rader.join("")}</ul>

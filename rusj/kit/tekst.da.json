@@ -370,9 +370,9 @@
   "For foreldre og lærere: rusj har ingen konto, ingen reklame og ingen chat, og det barna skriver inn, blir på enheten. Les mer under {lenke}.": "Til forældre og lærere: rusj har ingen konto, ingen reklamer og ingen chat, og det, børnene skriver, bliver på enheden. Læs mere under {lenke}.",
   "personvern": "privatliv",
   "Drikkelekene (18+)": "Drukspillene (18+)",
-  "{n} av spillene er drikkeleker for voksne. De er skjult til noen har bekreftet at de er 18 år eller eldre, og kan skjules igjen fra forsiden.": {
-    "one": "{n} af spillene er et drukspil for voksne. Det er skjult, indtil nogen har bekræftet at være 18 år eller ældre, og kan skjules igen fra forsiden.",
-    "other": "{n} af spillene er drukspil for voksne. De er skjult, indtil nogen har bekræftet at være 18 år eller ældre, og kan skjules igen fra forsiden."
+  "{n} av spillene er drikkeleker for voksne. De er skjult til noen har bekreftet at de er 18 år eller eldre. Svaret gjelder i 12 timer, og spillene kan skjules igjen fra forsiden.": {
+    "one": "{n} af spillene er et drukspil for voksne. Det er skjult, indtil nogen har bekræftet at være 18 år eller ældre. Svaret gælder i 12 timer, og spillet kan skjules igen fra forsiden.",
+    "other": "{n} af spillene er drukspil for voksne. De er skjult, indtil nogen har bekræftet at være 18 år eller ældre. Svaret gælder i 12 timer, og spillene kan skjules igen fra forsiden."
   },
   "Drikk med vett: alkoholfritt teller like mye, ingen skal presses, og vann er alltid lov. Pass på hverandre – og ring 113 hvis noen trenger akutt hjelp.": "Drik med omtanke: alkoholfrit tæller lige så meget, ingen skal presses, og vand er altid tilladt. Pas på hinanden – og ring 112, hvis nogen har brug for akut hjælp.",
   "Kontakt": "Kontakt",
@@ -670,6 +670,9 @@
   "Kampen er ferdig": "Kampen er slut",
   "Din tur": "Din tur",
   "Venter på {navn} …": "Venter på {navn} …",
+  "{navn} er ikke tilkoblet": "{navn} er ikke forbundet",
+  "{navn} mistet forbindelsen": "{navn} mistede forbindelsen",
+  "{navn} er tilbake": "{navn} er tilbage",
   "Mistet nettet – kobler til igjen …": "Mistede forbindelsen – forbinder igen …",
   "Tilkoblet igjen.": "Forbundet igen.",
   "Du": "Du",
@@ -692,9 +695,9 @@
   "Kampen har begynt": "Kampen er begyndt",
   "De andre har startet uten deg. Be om en ny lenke til neste kamp.": "De andre er startet uden dig. Bed om et nyt link til næste kamp.",
   "Fant ikke rommet": "Rummet blev ikke fundet",
-  "Lenken kan være gammel – et rom slettes et døgn etter siste trekk. Be om en ny lenke.": "Linket kan være gammelt – et rum slettes et døgn efter sidste træk. Bed om et nyt link.",
+  "Lenken kan være gammel – et rom slettes et døgn etter siste aktivitet. Be om en ny lenke.": "Linket kan være gammelt – et rum slettes et døgn efter sidste aktivitet. Bed om et nyt link.",
   "Rommet er slettet": "Rummet er slettet",
-  "Rommet var tomt for trekk et helt døgn, eller kampen var ferdig. Start et nytt rom.": "Ingen trak i et helt døgn, eller kampen var slut. Start et nyt rum.",
+  "Rommet sto urørt et helt døgn, eller kampen var ferdig. Start et nytt rom.": "Rummet stod urørt i et helt døgn, eller kampen var slut. Start et nyt rum.",
   "Rommet er lukket": "Rummet er lukket",
   "Den som laget rommet, gikk ut før kampen begynte.": "Den, der lavede rummet, gik ud, før kampen begyndte.",
   "Du er ikke med lenger": "Du er ikke med længere",
@@ -713,6 +716,13 @@
   "er her": "er her",
   "Ledig plass": "Ledig plads",
   "Venter på en venn …": "Venter på en ven …",
+  "Mangler {n} spiller|Mangler {n} spillere": {
+    "one": "Mangler {n} spiller",
+    "other": "Mangler {n} spillere"
+  },
+  "{spill} trenger minst {n} spillere.": "{spill} kræver mindst {n} spillere.",
+  "Send lenken til flere.": "Send linket til flere.",
+  "Kampen kan starte når flere kommer inn.": "Kampen kan starte, når flere kommer ind.",
   "Klare til å starte": "Klar til at starte",
   "Alle er her!": "Alle er her!",
   "Start med {n} spillere": "Start med {n} spillere",
@@ -733,12 +743,12 @@
   "Noen spill kan dere spille sammen på hver deres mobil, fra hvert deres sted: én lager et rom og sender en lenke. Da går trekkene gjennom en liten tjeneste vi har laget, slik at alle mobilene får dem i samme rekkefølge. Det skjer bare når dere selv velger «Spill med en venn på nett».": "Nogle spil kan I spille sammen på hver jeres mobil, fra hvert jeres sted: én laver et rum og sender et link. Så går trækkene gennem en lille tjeneste, vi har lavet, så alle mobilerne får dem i samme rækkefølge. Det sker kun, når I selv vælger »Spil med en ven online«.",
   "Det som sendes:": "Det, der sendes:",
   "{tittel} hos Cloudflare. Rommene er låst til EU, og innholdet deres lagres bare der. Cloudflare skriver rommets tilfeldige ID i sine logger for fakturering, også utenfor EU; ID-en sier ingenting om hvem som spiller.": "{tittel} hos Cloudflare. Rummene er låst til EU, og deres indhold gemmes kun dér. Cloudflare skriver rummets tilfældige ID i sine logs til fakturering, også uden for EU; ID'et siger intet om, hvem der spiller.",
-  "{tittel} alt i rommet slettes 24 timer etter siste trekk, og med én gang når alle har gått fra en ferdig kamp.": "{tittel} alt i rummet slettes 24 timer efter sidste træk, og med det samme, når alle har forladt en færdig kamp.",
+  "{tittel} alt i rommet slettes 24 timer etter siste aktivitet (et trekk, eller at noen kommer inn), og med én gang når alle har gått fra en ferdig kamp.": "{tittel} alt i rummet slettes 24 timer efter sidste aktivitet (et træk, eller at nogen kommer ind), og med det samme, når alle har forladt en færdig kamp.",
   "Hvor lenge:": "Hvor længe:",
   "{tittel} ingen konto, ingen chat og ingen fritekst utenom kallenavnet og de korte svarene og hintene i spillene der dere skriver selv, og vi logger ikke IP-adressen din. Når mobilen kobler til, ser Cloudflare IP-adressen i det øyeblikket, slik alle nettsteder gjør, men vi lagrer den ikke og har slått av loggene.": "{tittel} ingen konto, ingen chat og ingen fritekst ud over kaldenavnet og de korte svar og hint i de spil, hvor I selv skriver, og vi logger ikke din IP-adresse. Når mobilen forbinder, ser Cloudflare IP-adressen i det øjeblik, som alle websteder gør, men vi gemmer den ikke og har slået logningen fra.",
   "Det som ikke finnes:": "Det, der ikke findes:",
   "Spiller dere sammen på nett, går bare trekkene og et kallenavn dere velger selv via rusj (se «Spill på nett»).": "Spiller I sammen online, går kun trækkene og et kaldenavn, I selv vælger, gennem rusj (se »Spil online«).",
-  "{tittel} trekkene dere gjør, et kallenavn (det første navnet som er skrevet inn i spillene på mobilen din, om det finnes – du kan endre det når du blir med), koden til rommet og et tilfeldig plassmerke, så mobilen din kommer inn igjen hvis nettet faller ut. Reaksjonene er seks faste emojier. I spillene der dere skriver egne svar, kan et trekk også være korte svar eller et hint (høyst 60 tegn hver) – de andre i rommet ser det, så skriv ikke noe privat.": "{tittel} de træk, I laver, et kaldenavn (det første navn, der er skrevet ind i spillene på din mobil, hvis der er et – du kan ændre det, når du er med), rummets kode og et tilfældigt pladsmærke, så din mobil kan komme ind igen, hvis forbindelsen falder ud. Reaktionerne er seks faste emojis. I de spil, hvor I skriver jeres egne svar, kan et træk også være korte svar eller et hint (højst 60 tegn hver) – de andre i rummet ser det, så skriv ikke noget privat.",
+  "{tittel} trekkene dere gjør, et kallenavn (bare hvis du selv skriver inn et når du blir med), koden til rommet og et tilfeldig plassmerke, så mobilen din kommer inn igjen hvis nettet faller ut. Reaksjonene er seks faste emojier. I spillene der dere skriver egne svar, kan et trekk også være korte svar eller et hint (høyst 60 tegn hver) – de andre i rommet ser det, så skriv ikke noe privat.": "{tittel} de træk, I laver, et kaldenavn (kun hvis du selv skriver et, når du går med), rummets kode og et tilfældigt pladsmærke, så din mobil kan komme ind igen, hvis forbindelsen falder ud. Reaktionerne er seks faste emojis. I de spil, hvor I skriver jeres egne svar, kan et træk også være korte svar eller et hint (højst 60 tegn hver) – de andre i rummet ser det, så skriv ikke noget privat.",
   "På mobilen din lagres koden til rommet og plassmerket mens kampen varer. I Admiralen blir skipene dine på din mobil: den andre får bare vite «bom», «treff» eller «senket», og ser hele flåten først når kampen er slutt.": "På din mobil gemmes rummets kode og pladsmærket, mens kampen varer. I Admiralen bliver dine skibe på din mobil: den anden får kun at vide »forbi«, »ramt« eller »sænket« og ser først hele flåden, når kampen er slut.",
   "Også på nett, på hver sin mobil": "Også online, på hver sin mobil",
   "Også telles, som summer per dag:": "Desuden tælles, som summer pr. dag:",
@@ -763,5 +773,9 @@
     "one": "Viser {n} resultat",
     "other": "Viser {n} resultater"
   },
-  "Nettspill": "Onlinespil"
+  "Nettspill": "Onlinespil",
+  "Fant ikke siden": "Siden blev ikke fundet",
+  "Her var det tomt.": "Her var der tomt.",
+  "Detektiven har lett overalt, men denne siden finnes ikke.": "Detektiven har ledt overalt, men denne side findes ikke.",
+  "Til alle spillene": "Til alle spillene"
 }

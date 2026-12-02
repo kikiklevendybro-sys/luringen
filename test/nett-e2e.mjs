@@ -226,14 +226,14 @@ function lagT(id) {
       await a.klikk('#ark [data-h="lukk-ark"]');
       return lenke;
     },
-    // A friend opens the link and joins.
-    // A friend opens the link and joins with one tap: the nickname field is already filled in
-    // from its shared names.
+    // A friend opens the link and joins. The nickname field is empty even when the phone has names
+    // from the games: they never go to the room by themselves (privacy). The friend types one.
     async bliMed(b, lenke, kallenavn) {
       await b.apne(lenke, kallenavn != null ? [kallenavn] : []);
       await b.ventSkjerm("nett");
       t.sjekk((await b.js("location.hash")) === "", "Koden står igjen i adressen etter at lenken er åpnet");
-      if (kallenavn != null) t.sjekk((await b.js(`document.querySelector("#nett-navn").value`)) === kallenavn, "Kallenavnet er ikke fylt inn fra navnene på mobilen");
+      t.sjekk((await b.js(`document.querySelector("#nett-navn").value`)) === "", "Kallenavnet er fylt inn fra navnene på mobilen");
+      if (kallenavn != null) await b.js(`(() => { const f = document.querySelector("#nett-navn"); f.value = ${JSON.stringify(kallenavn)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
       await b.bilde("bli-med");
       await b.klikk('[data-h="nett-bli"]');
     },
@@ -246,7 +246,7 @@ function lagT(id) {
       if (sjekkHos) {
         await sjekkHos.vent(`!document.querySelector("#nett-rom") || document.querySelector(".nett-seter") || true`);
         const tittel = await sjekkHos.tittel();
-        if (t.norsk && (await sjekkHos.js("Rusj.nett.aktiv()")) && !(await sjekkHos.minTur())) t.sjekk(/^Venter på /.test(tittel), `Tittelen hos ${sjekkHos.navn} mens ${p.navn} er borte: «${tittel}»`);
+        if (t.norsk && (await sjekkHos.js("Rusj.nett.aktiv()")) && !(await sjekkHos.minTur())) t.sjekk(/^Venter på | er ikke tilkoblet$/.test(tittel), `Tittelen hos ${sjekkHos.navn} mens ${p.navn} er borte: «${tittel}»`);
         await sjekkHos.bilde("venn-borte");
       }
       await p.lastSide(p.side, "document.querySelector('#skjerm h1')");

@@ -387,6 +387,17 @@ body.portal {
   color: var(--tekst-2);
 }
 
+/* One block per language; borte.js hides all but the one the address belongs to. */
+.borte-tekst {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.borte-tekst[hidden] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .avdekk {
     opacity: 1;
@@ -1802,8 +1813,8 @@ body.portal {
   justify-self: start;
 }
 
-/* The rooms: three across on a phone, four on a tablet, six on a wide screen. The 18+ door fills
-   what is left of the last row. */
+/* The rooms: three across on a phone, four on a tablet, six on a wide screen. The 18+ door is the
+   last of them and takes one place like every other room, never more. */
 .rommene {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1815,15 +1826,6 @@ body.portal {
 
 .rommene > li {
   min-width: 0;
-}
-
-.rommene > li.rom-bred {
-  grid-column: 1 / -1;
-}
-
-/* (one room before it in the row: the door takes the other two places) */
-.rommene > li.rom-bred:nth-child(3n + 2) {
-  grid-column: span 2;
 }
 
 .rom {
@@ -1919,12 +1921,13 @@ body.portal {
   transform: rotate(-12deg);
 }
 
-/* 18+: a door until someone has confirmed being 18. */
+/* 18+: a door until someone has confirmed being 18. The same size as a room. */
 .rom.rom-laast {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--rosa-dyp) 30%, var(--natt-2)) 0 12px, var(--natt-2) 12px 24px);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rosa) 40%, var(--strek));
 }
@@ -1933,9 +1936,9 @@ body.portal {
   display: grid;
   flex: none;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
   background: var(--rosa);
   color: #fff;
   font: 900 0.86rem/1 var(--font-display);
@@ -1951,6 +1954,18 @@ body.portal {
   font: 700 0.78rem/1.25 var(--font-tekst);
 }
 
+/* On a phone the door is as narrow as a room: its second line is kept for screen readers only. */
+@media (max-width: 719px) {
+  .rom-laast .rom-under {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 359px) {
   .rom-navn {
     font-size: 0.9rem;
@@ -1961,19 +1976,6 @@ body.portal {
   .rommene {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
-  }
-
-  .rommene > li.rom-bred,
-  .rommene > li.rom-bred:nth-child(3n + 2) {
-    grid-column: auto;
-  }
-
-  .rommene > li.rom-bred:nth-child(4n + 3) {
-    grid-column: span 2;
-  }
-
-  .rommene > li.rom-bred:nth-child(4n + 2) {
-    grid-column: span 3;
   }
 
   .rom {
@@ -1992,29 +1994,16 @@ body.portal {
     height: 92%;
   }
 
-  .rom.rom-laast {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    min-height: 112px;
+  .rom-las {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
   }
 }
 
 @media (min-width: 900px) {
   .rommene {
     grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .rommene > li.rom-bred:nth-child(n) {
-    grid-column: auto;
-  }
-
-  .rommene > li.rom-bred:nth-child(6n + 5) {
-    grid-column: span 2;
-  }
-
-  .rommene > li.rom-bred:nth-child(6n + 4) {
-    grid-column: span 3;
   }
 }
 
@@ -2105,13 +2094,16 @@ body.portal {
   -webkit-line-clamp: 2;
 }
 
-/* What the game is: «Yatzy», «Ludo», «Forklar ordet». One line in the small card. */
+/* What the game is: «Yatzy», «Ludo», «Forklar ordet». Up to two lines, so a longer one («Hvem er
+   jeg? – 20 spørsmål») is read whole on a narrow phone too, not cut after a few words. */
 .spillflis-sjanger {
+  display: -webkit-box;
   overflow: hidden;
   color: color-mix(in srgb, var(--kf) 38%, var(--tekst-2));
   font: 700 0.74rem/1.25 var(--font-tekst);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Players, minutes and «På nett»: only in the rows. */
@@ -2154,11 +2146,7 @@ body.portal {
 }
 
 .rader .spillflis-sjanger {
-  display: -webkit-box;
   font-size: 0.86rem;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .rader .spillflis-fakta {
@@ -2903,6 +2891,11 @@ body.portal {
 
   .alle-liste:not(.rader) .spillflis-navn {
     font-size: 0.8rem;
+  }
+
+  /* (the narrowest phones: one line more, so nothing is cut) */
+  .alle-liste:not(.rader) .spillflis-sjanger {
+    -webkit-line-clamp: 3;
   }
 }
 
