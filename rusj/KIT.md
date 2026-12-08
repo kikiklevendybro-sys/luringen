@@ -124,7 +124,8 @@ test/spill/<id>.e2e.mjs         automated play-through (required)
   `R.statistikk("ferdig", { … }, { underveis: true })` — counted, and nothing else happens. At the
   real end of the match it calls `R.statistikk("slutt", { … })`, which is never sent and only does
   what "ferdig" otherwise does at the end (the coffee sheet's counter). So «ferdig» in the numbers
-  means «played a round to its end», not «sat through the whole evening».
+  means «played a round to its end», not «sat through the whole evening». (Panna, Spionen and
+  Kassetten do this; the other party games still count "ferdig" at the end of the match.)
 - `R.kveld.registrer(rader)`: on every end screen with scores (same rows as `R.ui.poengliste`) →
   «Kveldens gjeng», the evening's scoreboard across all games on the front page.
 - spill.json: `"alder18": true` (the kit shows an 18+ gate first), `"sok": ["…"]` (extra words for the
