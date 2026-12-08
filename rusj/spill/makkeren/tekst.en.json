@@ -164,5 +164,9 @@
   "runde|runder": {
     "one": "round",
     "other": "rounds"
-  }
+  },
+  "Mobilen spiller": "The phone plays",
+  "Ledige plasser spilles av mobilen ({niva})": "The phone plays the empty seats ({niva})",
+  "Forlot kampen": "Left the match",
+  "På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går, så lenge minst to av dere er igjen.": "Online, two to four of you play on a phone each. The phone plays the empty seats – and takes over for anyone who leaves, as long as at least two of you are still in."
 }

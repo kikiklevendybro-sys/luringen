@@ -932,13 +932,21 @@ test("the games that can be played online are flagged in the game list, and thei
   const liste = readFileSync(join(WEB, "felles/spilliste.js"), "utf8");
   const spill = JSON.parse(liste.slice(liste.indexOf("=") + 1, liste.indexOf(";\nwindow.RUSJ_TAGGSOK")));
   const paNett = spill.filter((g) => g.nett).map((g) => g.id).sort();
-  assert.deepEqual(paNett, ["admiralen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "elefanten", "fireren", "flinkisen", "golfballen", "gradigper", "hopperen", "hviskeren", "kodeknekkeren", "lasesmeden", "lurendreieren", "lykkegrisen", "meyer", "molla", "narren", "nissen", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skronemakeren", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vriatter"]);
+  assert.deepEqual(paNett, ["admiralen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "elefanten", "fireren", "fiskeren", "flinkisen", "golfballen", "gradigper", "hjerteknuseren", "hopperen", "hviskeren", "kodeknekkeren", "lasesmeden", "lurendreieren", "lykkegrisen", "makkeren", "meyer", "molla", "narren", "nissen", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skronemakeren", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vriatter"]);
   assert.ok(spill.filter((g) => !g.nett).every((g) => !("nett" in g)), "the flag is left out, not false");
   for (const id of spillIder) {
     const html = readFileSync(join(WEB, id, "index.html"), "utf8");
     const fakta = (html.match(/<ul class="om-fakta">([\s\S]*?)<\/ul>/) || [])[1] || "";
     assert.equal(fakta.includes("Også på nett, på hver sin mobil"), paNett.includes(id), `${id}: «Også på nett» i fakta`);
     assert.equal(/felles\/nett\.js\?v=/.test(html), paNett.includes(id), `${id}: nett.js on the page`);
+  }
+  // The card games against the phone that can also be played online need one phone: "mobiler" is
+  // "en" in the game list (the finder), the facts say «1 mobil», and the line «Også på nett» alone
+  // says that friends bring a phone each.
+  for (const id of ["elefanten", "fiskeren", "golfballen", "hjerteknuseren", "makkeren", "narren", "vriatter"]) {
+    assert.equal(spill.find((g) => g.id === id).mobiler, "en", `${id}: "mobiler" i spillista`);
+    const fakta = (readFileSync(join(WEB, id, "index.html"), "utf8").match(/<ul class="om-fakta">([\s\S]*?)<\/ul>/) || [])[1] || "";
+    assert.ok(fakta.includes("<li>1 mobil</li>") && !fakta.includes("1 eller flere mobiler") && fakta.includes("Også på nett, på hver sin mobil"), `${id}: fakta sier «${fakta.replace(/\s+/g, " ")}»`);
   }
 });
 

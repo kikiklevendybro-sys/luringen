@@ -1,4 +1,6 @@
-/* Hjerteknuseren — hearts for four: you against three phone players. Every round each player passes
+/* Hjerteknuseren — hearts for four: you against three phone players, or two to four friends with a
+   phone each on the net (R.nett; the seats nobody takes are played by the phone). Every round each
+   player passes
    three cards (to the left, to the right, across, and every fourth round nobody passes), then thirteen
    tricks are played: follow suit if you can, the highest card of the suit led takes the trick. Every
    heart taken costs a point and spar dame thirteen; take them all and the others get 26 instead
@@ -452,14 +454,69 @@
 
   // S.spill: { id, niva, mal, runde, poeng [per seat], r (the round, see Hjerter), lagt (the round's
   //   points are counted), valgt [cards picked to pass], ferdig, registrert }
+  // On the net also: modus "nett", n (the people in the room when the match began: seats 0 … n − 1;
+  //   the seats after them are played by the phone), borte [seats whose person left: the phone plays
+  //   on for them], fro (the room's seed).
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
-  const navn = (p) => (p === 0 ? R.t("Du") : R.t("Mobil {n}", { n: p }));
-  const avatarNr = (p) => (p === 0 ? 0 : 9 + p);
+  // On the net (R.nett, rusj/kit/nett.js; modus "nett"): seat i is player i on its own phone, and
+  // every phone shows the table from its own seat (its own hand at the bottom).
+  const paNett = (sp) => !!sp && sp.modus === "nett" && !!R.nett;
+  const meg = (sp) => (paNett(sp) ? Math.max(0, R.nett.meg()) : 0);
+  // A seat whose person left a match on the net.
+  const forlot = (sp, p) => paNett(sp) && sp.borte.includes(p);
+  // Is this seat played by the phone? Against the phone: all but yours. On the net: the seats nobody
+  // took, and the seats of those who left.
+  const erMobil = (sp, p) => (paNett(sp) ? p >= sp.n || sp.borte.includes(p) : p !== 0);
+  const gjeldende = () => (R.S && R.S.spill) || null;
+  const navn = (p) => {
+    const sp = gjeldende();
+    if (!paNett(sp)) return p === 0 ? R.t("Du") : R.t("Mobil {n}", { n: p });
+    return p === meg(sp) ? R.t("Du") : p >= sp.n ? R.t("Mobil {n}", { n: p - sp.n + 1 }) : R.navn(p);
+  };
+  const avatarNr = (p) => {
+    const sp = gjeldende();
+    if (!paNett(sp)) return p === 0 ? 0 : 9 + p;
+    return p >= sp.n ? 9 + p : p;
+  };
   const rundeFerdig = (sp) => sp.r.fase === "ferdig";
+  // The match is over when a round has been counted and any seat has reached the limit – on the net
+  // also a seat that was left (the phone plays on for it, and its points count like everyone's).
+  // Such a seat ends the match but never wins it: vinnere() is the best of those still there
+  // (pinned in test/nett.test.mjs: «a seat that was left can end the match»).
   const kampFerdig = (sp) => sp.lagt && sp.poeng.some((x) => x >= Number(sp.mal));
+  // The seats with the fewest points (on the net a seat that was left is played on, but cannot win).
   const vinnere = (sp) => {
-    const lav = Math.min(...sp.poeng);
-    return sp.poeng.map((x, p) => (x === lav ? p : -1)).filter((p) => p >= 0);
+    const med = [0, 1, 2, 3].filter((p) => !forlot(sp, p));
+    const lav = Math.min(...med.map((p) => sp.poeng[p]));
+    return med.filter((p) => sp.poeng[p] === lav);
+  };
+  // «Du og Kari», never «Kari og Du»: this phone's own seat is named first.
+  const navnene = (sp, seter) => R.ramsOpp([...seter].sort((x, y) => (y === meg(sp)) - (x === meg(sp))).map(navn));
+  // My three cards on their way (the net). While the cards are passed every person sends at the
+  // same moment, and each move asks for the same place in the room's list: the room takes the first
+  // and drops the rest («utdatert»). A pass that was dropped is sent again from NETT.etter – once
+  // per move that came in between, never on a timer (the house pattern for answers given at once:
+  // Brevduen). venterGi: { nokkel, t, ved, igjen } – what this phone owed when it sent (giNokkel),
+  // the move, the moves played on this phone when it was last sent, and the same number when it was
+  // last sent again by itself (-1: never).
+  let venterGi = null;
+  let antallTrekk = 0; // moves played on this phone in this match
+  // What this phone owes now ("" = nothing): its three cards for this round.
+  const giNokkel = (sp) => {
+    if (!paNett(sp) || sp.ferdig || !sp.r || sp.r.fase !== "gi") return "";
+    const m = meg(sp);
+    return forlot(sp, m) || sp.r.gitt[m] ? "" : `gi:${sp.fro}:${sp.runde}`;
+  };
+  // The pass is on its way: sent, and not back. (Once it has been sent again, the room's «utdatert»
+  // for the first one is still to come; the kit then takes nothing to be on its way, but until a
+  // move has come since, this phone knows better.) Dropped for another reason («fort», which
+  // takes 20 messages in ten seconds): not on its way – the button is live again, with the three
+  // cards still chosen. (Only a pass that was sent again and then dropped as «fort» would wait
+  // with the button off, until the next move in the room or a reload; a line that dies is read
+  // again from the room, and start() forgets the pass.)
+  const giSendt = () => {
+    const sp = gjeldende();
+    return !!venterGi && !!sp && venterGi.nokkel === giNokkel(sp) && (R.nett.venter() || venterGi.igjen === antallTrekk);
   };
   const rng = () => R.rng(R.nyttFro());
   const poengTekst = (n) => R.flertall(n, "poeng", "poeng");
@@ -495,6 +552,7 @@
       if (S && S.skjerm === "spill" && S.spill) {
         R.vis();
         planleggMobil();
+        planleggVis();
       }
     }, FART.stikk);
   }
@@ -504,32 +562,34 @@
 
   function sistTekst(sp) {
     const r = sp.r;
-    if (r.fase === "spill" && r.stikkNr === 0 && !r.stikk.length && r.mottatt[0].length) {
-      return R.t("Du fikk {kort} fra {navn}.", { kort: R.ramsOpp(r.mottatt[0].map(kortnavn)), navn: navn(Hjerter.giverTil(r, 0)) });
+    const m = meg(sp);
+    if (r.fase === "spill" && r.stikkNr === 0 && !r.stikk.length && r.mottatt[m].length) {
+      return R.t("Du fikk {kort} fra {navn}.", { kort: R.ramsOpp(r.mottatt[m].map(kortnavn)), navn: navn(Hjerter.giverTil(r, m)) });
     }
     const t = r.spilt[r.spilt.length - 1];
     if (!t || (r.stikk.length && !visPause(sp))) return "";
     const poeng = t.kort.reduce((s, x) => s + Hjerter.poengAv(x.k), 0);
     const hvem = navn(t.vinner);
     const dame = t.kort.some((x) => x.k === SPAR_DAME);
-    if (t.vinner === 0) return dame ? R.t("Du fikk spar dame – 13 poeng.") : poeng ? R.t("Du tok stikket – {poeng}.", { poeng: poengTekst(poeng) }) : R.t("Du tok stikket.");
+    if (t.vinner === m) return dame ? R.t("Du fikk spar dame – 13 poeng.") : poeng ? R.t("Du tok stikket – {poeng}.", { poeng: poengTekst(poeng) }) : R.t("Du tok stikket.");
     return dame ? R.t("{navn} fikk spar dame – 13 poeng.", { navn: hvem }) : poeng ? R.t("{navn} tok stikket – {poeng}.", { navn: hvem, poeng: poengTekst(poeng) }) : R.t("{navn} tok stikket.", { navn: hvem });
   }
 
   function meldingTekst(sp) {
     const r = sp.r;
+    const m = meg(sp);
     if (r.fase === "gi") {
-      if (r.gitt[0]) return R.t("Venter på mobilene …");
+      if (r.gitt[m] || giSendt()) return paNett(sp) ? R.t("Venter på de andre …") : R.t("Venter på mobilene …");
       const n = (sp.valgt || []).length;
-      return R.t("Gi tre kort {retning} – til {navn}. Valgt: {n} av 3.", { retning: RETNINGTEKST[r.retning], navn: navn(Hjerter.mottakerAv(r, 0)), n });
+      return R.t("Gi tre kort {retning} – til {navn}. Valgt: {n} av 3.", { retning: RETNINGTEKST[r.retning], navn: navn(Hjerter.mottakerAv(r, m)), n });
     }
-    if (r.tur !== 0) return R.t("{navn} tenker …", { navn: navn(r.tur) });
+    if (r.tur !== m) return R.t("{navn} tenker …", { navn: navn(r.tur) });
     if (!r.stikk.length) {
       if (r.stikkNr === 0) return R.t("Du har kløver to – spill den ut.");
-      return r.brutt || Hjerter.lovlige(r, 0).some((k) => sortAv(k) === 1) ? R.t("Din tur – spill ut et kort.") : R.t("Din tur – spill ut et kort. Hjerter er ikke brutt ennå.");
+      return r.brutt || Hjerter.lovlige(r, m).some((k) => sortAv(k) === 1) ? R.t("Din tur – spill ut et kort.") : R.t("Din tur – spill ut et kort. Hjerter er ikke brutt ennå.");
     }
     const ledet = sortAv(r.stikk[0].k);
-    if (Hjerter.lovlige(r, 0).some((k) => sortAv(k) === ledet)) return R.t("Legg {farge}.", { farge: FARGE_EN[ledet] });
+    if (Hjerter.lovlige(r, m).some((k) => sortAv(k) === ledet)) return R.t("Legg {farge}.", { farge: FARGE_EN[ledet] });
     if (r.stikkNr === 0) return R.t("Du har ingen {farge} – legg hva du vil, men ikke poeng i første stikk.", { farge: FARGENAVN[ledet] });
     return R.t("Du har ingen {farge} – kvitt deg med noe!", { farge: FARGENAVN[ledet] });
   }
@@ -582,7 +642,8 @@
     const sp = S.spill;
     stoppMobil();
     sp.ferdig = true;
-    R.statistikk("ferdig", { niva: sp.niva, mal: sp.mal, runder: sp.runde - (sp.lagt ? 0 : 1) });
+    // (On the net the kit counts the match.)
+    if (!paNett(sp)) R.statistikk("ferdig", { niva: sp.niva, mal: sp.mal, runder: sp.runde - (sp.lagt ? 0 : 1) });
     R.gaTil("slutt");
   }
 
@@ -595,7 +656,7 @@
   function planleggMobil(ms) {
     const S = R.S;
     const sp = S && S.spill;
-    if (mobilId || !sp || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
+    if (mobilId || !sp || paNett(sp) || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
     const vent = pause ? Math.max(0, pause.til - performance.now()) + 200 : 0;
     mobilId = setTimeout(mobilSteg, (ms != null ? ms : FART.kort) + vent);
   }
@@ -616,7 +677,7 @@
     mobilId = null;
     const S = R.S;
     const sp = S && S.spill;
-    if (!sp || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
+    if (!sp || paNett(sp) || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
     // Never behind a sheet (rules, «Avslutt?»), during a finished trick or in a hidden tab.
     if (R.arkApent() || document.hidden) return planleggMobil(500);
     if (pause && pause.til > performance.now()) return planleggMobil(0);
@@ -636,10 +697,13 @@
     const r = sp.r;
     const tatt = Hjerter.poengTatt(r, p);
     const aktiv = r.fase === "spill" && r.tur === p && !visPause(sp);
-    const klar = r.fase === "gi" && p !== 0;
+    const m = meg(sp);
+    // (On the net a person's seat says «Har valgt» only once it has; a seat that was left says who plays it.)
+    const klar = r.fase === "gi" && p !== m && (!paNett(sp) || !!r.gitt[p]);
+    const merke = forlot(sp, p) ? R.t("Mobilen spiller") : klar ? R.t("Har valgt") : "";
     return `<div class="hj-sete hj-${plass}${aktiv ? " aktiv" : ""}">
-      <span class="hj-ava">${R.avatar(avatarNr(p))}${aktiv && p !== 0 ? '<span class="hj-tenker" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}</span>
-      <span class="hj-info"><b class="hj-navn">${esc(navn(p))}</b><span class="hj-tatt">${esc(R.t("{n} i runden", { n: tatt }))}</span><span class="hj-sum">${esc(R.t("{n} totalt", { n: sp.poeng[p] }))}</span>${klar ? `<span class="hj-klar">${esc(R.t("Har valgt"))}</span>` : ""}</span>
+      <span class="hj-ava">${R.avatar(avatarNr(p))}${aktiv && p !== m ? '<span class="hj-tenker" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}</span>
+      <span class="hj-info"><b class="hj-navn">${esc(navn(p))}</b><span class="hj-tatt">${esc(R.t("{n} i runden", { n: tatt }))}</span><span class="hj-sum">${esc(R.t("{n} totalt", { n: sp.poeng[p] }))}</span>${merke ? `<span class="hj-klar">${esc(merke)}</span>` : ""}</span>
     </div>`;
   }
 
@@ -654,23 +718,27 @@
       vinner = t.vinner;
     }
     const navnet = kort.length ? kort.map((x) => R.t("{navn}: {kort}", { navn: navn(x.p), kort: kortnavn(x.k) })).join(", ") : R.t("Ingen kort på bordet");
+    const m = meg(sp); // (the cards lie by the seat that played them, seen from this phone's seat)
     return `<div class="hj-stikk${vinner >= 0 ? " samlet" : ""}" role="img" aria-label="${esc(navnet)}">
-      ${kort.map((x, i) => `<span class="hj-lagt hj-p${x.p}${x.p === vinner ? " vinner" : ""}${i === 0 ? " forst" : ""}">${KORT.html(x.k, { opp: true })}</span>`).join("")}
+      ${kort.map((x, i) => `<span class="hj-lagt hj-p${(x.p - m + 4) % 4}${x.p === vinner ? " vinner" : ""}${i === 0 ? " forst" : ""}">${KORT.html(x.k, { opp: true })}</span>`).join("")}
       ${!kort.length && r.fase === "spill" && !r.brutt ? `<span class="hj-ubrutt" aria-hidden="true">♥</span>` : ""}
     </div>`;
   }
 
   function handHtml(sp) {
     const r = sp.r;
-    const gi = r.fase === "gi" && !r.gitt[0];
-    const min = r.fase === "spill" && r.tur === 0;
-    const lov = new Set(min ? Hjerter.lovlige(r, 0) : []);
-    const valgt = new Set(sp.valgt || []);
-    const nye = new Set(r.fase === "spill" && r.stikkNr === 0 && !r.stikk.some((x) => x.p === 0) ? r.mottatt[0] : []);
-    const hand = sorter(r.hender[0]);
-    const tatt = Hjerter.poengTatt(r, 0);
+    const m = meg(sp);
+    // (On the net the hand is closed while the three cards are on their way to the room.)
+    const gi = r.fase === "gi" && !r.gitt[m] && !giSendt();
+    const min = r.fase === "spill" && r.tur === m;
+    const lov = new Set(min ? Hjerter.lovlige(r, m) : []);
+    // (On the net the three cards you have passed stay lifted while the others choose.)
+    const valgt = new Set(r.fase === "gi" && r.gitt[m] ? r.gitt[m] : sp.valgt || []);
+    const nye = new Set(r.fase === "spill" && r.stikkNr === 0 && !r.stikk.some((x) => x.p === m) ? r.mottatt[m] : []);
+    const hand = sorter(r.hender[m]);
+    const tatt = Hjerter.poengTatt(r, m);
     return `<div class="hj-handramme">
-      <div class="hj-handtopp"><span>${esc(R.t("Du · {n} i runden · {sum} totalt", { n: tatt, sum: sp.poeng[0] }))}</span></div>
+      <div class="hj-handtopp"><span>${esc(R.t("Du · {n} i runden · {sum} totalt", { n: tatt, sum: sp.poeng[m] }))}</span></div>
       <div class="hj-hand${min ? " min-tur" : ""}${gi ? " gir" : ""}" role="group" aria-label="${esc(R.t("Kortene dine"))}" style="--n:${hand.length}">${hand
         .map((k, i) => {
           const ok = gi || lov.has(k);
@@ -684,10 +752,12 @@
 
   function resultatHtml(sp) {
     const res = sp.r.resultat;
-    const lav = Math.min(...sp.poeng);
+    const leder = vinnere(sp);
+    const m = meg(sp);
     return `<ul class="hj-resultat" aria-label="${esc(R.t("Poeng etter runden"))}">${[0, 1, 2, 3]
+      .map((i) => (m + i) % 4)
       .map(
-        (p) => `<li class="${sp.poeng[p] === lav ? "leder" : ""}">${R.avatar(avatarNr(p))}<b>${esc(navn(p))}</b>
+        (p) => `<li class="${leder.includes(p) ? "leder" : ""}">${R.avatar(avatarNr(p))}<b>${esc(navn(p))}</b>
         <span class="hj-pluss">${res.maane === p ? "🌙 " : ""}+${res.poeng[p]}</span><span class="hj-tot">${sp.poeng[p]}</span></li>`,
       )
       .join("")}</ul>`;
@@ -695,22 +765,24 @@
 
   function rundeTittel(sp) {
     const res = sp.r.resultat;
+    const m = meg(sp);
     if (kampFerdig(sp)) {
       const v = vinnere(sp);
-      if (v.length === 1) return v[0] === 0 ? R.t("Du vinner kampen!") : R.t("{navn} vinner kampen!", { navn: navn(v[0]) });
-      return R.t("{navn} deler seieren!", { navn: R.ramsOpp(v.map(navn)) });
+      if (v.length === 1) return v[0] === m ? R.t("Du vinner kampen!") : R.t("{navn} vinner kampen!", { navn: navn(v[0]) });
+      return R.t("{navn} deler seieren!", { navn: navnene(sp, v) });
     }
-    if (res.maane === 0) return R.t("Du skjøt månen! Alle andre får 26.");
+    if (res.maane === m) return R.t("Du skjøt månen! Alle andre får 26.");
     if (res.maane != null) return R.t("{navn} skjøt månen! Alle andre får 26.", { navn: navn(res.maane) });
-    if (res.poeng[0] === 0) return R.t("Ingen poeng på deg denne runden!");
-    return R.t("Du tok {poeng} denne runden.", { poeng: poengTekst(res.poeng[0]) });
+    if (res.poeng[m] === 0) return R.t("Ingen poeng på deg denne runden!");
+    return R.t("Du tok {poeng} denne runden.", { poeng: poengTekst(res.poeng[m]) });
   }
 
   function spillHtml(S) {
-    const sp = S.spill;
+    const sp = vist(S.spill);
     const r = sp.r;
+    const m = meg(sp);
     const ferdig = rundeFerdig(sp) && !visPause(sp);
-    const gi = r.fase === "gi" && !r.gitt[0];
+    const gi = r.fase === "gi" && !r.gitt[m];
     const sist = ferdig ? "" : sistTekst(sp);
     const melding = ferdig ? rundeTittel(sp) : meldingTekst(sp);
     let dokk;
@@ -719,17 +791,18 @@
     if (ferdig) dokk = R.ui.dokk(kampFerdig(sp) ? R.ui.knapp(R.t("Se kåringen"), "kaaring", { ikon: "🏆" }) : R.ui.knapp(R.t("Ny runde"), "runde", { ikon: "🃏" }), R.ui.lenkerad(avslutt));
     else if (gi) {
       const n = (sp.valgt || []).length;
-      dokk = R.ui.dokk(R.ui.knapp(n === 3 ? R.t("Gi kortene til {navn}", { navn: navn(Hjerter.mottakerAv(r, 0)) }) : R.t("Velg tre kort"), "gi", { av: n !== 3 }), R.ui.lenkerad(avslutt));
+      // (On the net the button is off while the cards are on their way: they are given once.)
+      dokk = R.ui.dokk(R.ui.knapp(n === 3 ? R.t("Gi kortene til {navn}", { navn: navn(Hjerter.mottakerAv(r, m)) }) : R.t("Velg tre kort"), "gi", { av: n !== 3 || giSendt() }), R.ui.lenkerad(avslutt));
     } else dokk = R.ui.dokk(R.ui.lenkerad(siste, avslutt));
     return `
       <h1 class="vh" id="skjerm-tittel">${esc(R.t("Hjerteknuseren, runde {n}", { n: sp.runde }))}</h1>
       <div class="hj-bord">
-        ${seteHtml(sp, 2, "topp")}
-        ${seteHtml(sp, 1, "venstre")}
+        ${seteHtml(sp, (m + 2) % 4, "topp")}
+        ${seteHtml(sp, (m + 1) % 4, "venstre")}
         ${stikkHtml(sp)}
-        ${seteHtml(sp, 3, "hoyre")}
+        ${seteHtml(sp, (m + 3) % 4, "hoyre")}
       </div>
-      <div class="hj-melding${ferdig ? " ferdig" : r.tur === 0 || gi ? " din" : ""}" role="status">
+      <div class="hj-melding${ferdig ? " ferdig" : (paNett(sp) ? r.fase === "spill" && r.tur === m : r.tur === 0) || gi ? " din" : ""}" role="status">
         ${sist ? `<span class="hj-sist">${esc(sist)}</span>` : ""}
         <b>${esc(melding)}</b>
       </div>
@@ -764,12 +837,255 @@
     if (R.S && R.S.skjerm === "spill") leggUtHand();
   });
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // Four seats as always. The people in the room sit first (seat i is player i on its own phone);
+  // the seats nobody took are played by the phone's players (Mobil, at the host's level), and so is
+  // the seat of a person who leaves (FORTSETT), so every round stays whole. Nobody sends the phone's
+  // moves: every phone works them out the same way, right after the move that gave such a seat the
+  // turn, with its chance from the room's seed (nettRng).
+  // Moves, each tagged with the round's number so a stale tap from the round before is dropped:
+  // { g: [three cards], r } passes (every person chooses on its own phone; the cards change hands
+  // when all four seats have chosen), { k: card, r, s: trick } plays a card from the seat whose turn
+  // it is (the trick's number makes a double tap count once), and once a round is over
+  // { n: round + 1 } from any person deals the next one. The rules (Hjerter) decide: anything they
+  // don't allow now is ignored on every phone alike.
+  // Every deal comes from the room's seed, so each phone holds all four hands in its state and shows
+  // only its own; the cards a person has passed are in the list of moves before they change hands.
+  // A modified phone could read them (accepted: a game among friends – «friends level», see
+  // nett/KLIENT.md). No records, stickers or «Kveldens gjeng» on the net.
+  const nettRng = (sp, hva) => R.rng((((sp.fro >>> 0) ^ R.hash(`hjerteknuseren:${sp.runde}:${hva}`)) >>> 0));
+  function nettRunde(sp) {
+    sp.runde++;
+    sp.r = Hjerter.nyRunde({ nr: sp.runde - 1 }, nettRng(sp, "kort"));
+    sp.lagt = false;
+    sp.valgt = [];
+  }
+  // The phone passes for its seats (at the deal, and for a seat that was left before it had passed) …
+  function mobilGir(sp) {
+    const r = sp.r;
+    for (let p = 0; p < 4 && r.fase === "gi"; p++) if (erMobil(sp, p) && !r.gitt[p]) Hjerter.gi(r, p, Mobil.velgGi(r, p, sp.niva, nettRng(sp, `gi:${p}`)));
+  }
+  // … and plays their cards until a person has the turn. Returns the cards, in order.
+  function mobilSpiller(sp) {
+    const r = sp.r;
+    const ut = [];
+    while (r.fase === "spill" && erMobil(sp, r.tur)) {
+      const p = r.tur;
+      const k = Mobil.velgKort(r, p, sp.niva, nettRng(sp, `kort:${r.stikkNr}:${p}`));
+      if (!Hjerter.legg(r, p, k)) break;
+      ut.push({ p, k });
+    }
+    return ut;
+  }
+  // The round is over: its points are counted, once.
+  function tellRunde(sp) {
+    if (!rundeFerdig(sp) || sp.lagt) return false;
+    sp.lagt = true;
+    sp.r.resultat.poeng.forEach((x, p) => (sp.poeng[p] += x));
+    return true;
+  }
+
+  // The state is always whole: the cards of the phone's seats are played at once. A phone that is
+  // watching shows them one at a time, at the pace of a game against the phone – only what is drawn
+  // waits (V: the round as it is shown, and the cards still to land), never a move.
+  let V = null; // { sp, r, poeng, ko: [{ p, k }] }
+  let visId = null;
+  function nullstillVisning() {
+    clearTimeout(visId);
+    visId = null;
+    V = null;
+  }
+  const vist = (sp) => (V && V.sp === sp ? Object.assign({}, sp, { r: V.r, poeng: V.poeng, lagt: false }) : sp);
+  const kortLyd = (k) => (k === SPAR_DAME ? lyd.dame() : sortAv(k) === 1 ? lyd.hjerte() : lyd.legg());
+  function planleggVis(ms) {
+    if (visId || !V) return;
+    const vent = pause ? Math.max(0, pause.til - performance.now()) + 200 : 0;
+    visId = setTimeout(visSteg, (ms != null ? ms : FART.kort) + vent);
+  }
+  function visSteg() {
+    visId = null;
+    if (!V) return;
+    const S = R.S;
+    const sp = S && S.spill;
+    if (!sp || V.sp !== sp || S.skjerm !== "spill") return nullstillVisning();
+    if (document.hidden) {
+      // Nobody is watching: the table as it is, when the tab is seen again.
+      nullstillVisning();
+      return R.vis();
+    }
+    if (pause && pause.til > performance.now()) return planleggVis(0);
+    const r = V.r;
+    const x = V.ko.shift();
+    const forNr = r.spilt.length;
+    if (!x || !Hjerter.legg(r, x.p, x.k)) {
+      nullstillVisning();
+      return R.vis();
+    }
+    kortLyd(x.k);
+    const sist = !V.ko.length;
+    if (sist) V = null; // caught up: from here the round itself is shown
+    if (r.spilt.length > forNr) {
+      startPause(r);
+      setTimeout(lyd.stikk, FART.stikk - 250);
+    }
+    if (sist && rundeFerdig(sp)) rundeLyd(sp);
+    R.vis();
+    planleggVis();
+  }
+  // The round just ended on this phone (live): a sound in proportion, as against the phone.
+  function rundeLyd(sp) {
+    const res = sp.r.resultat;
+    const m = meg(sp);
+    const vant = kampFerdig(sp) && vinnere(sp).includes(m);
+    const fortsatt = R.vakt();
+    setTimeout(() => {
+      if (!fortsatt()) return;
+      if (res.maane === m || vant) {
+        R.lyd.fanfare();
+        R.konfetti();
+      } else if (res.poeng[m] === 0) R.lyd.riktig();
+      else R.lyd.pling();
+    }, FART.stikk);
+  }
+  // After a person's move, a deal or a seat that was left: the phone's seats play on, and the
+  // round is counted when it ends. Live, their cards are queued for the screen.
+  function nettVidere(S, sp, okt) {
+    const live = !okt.gjenspill && S.skjerm === "spill";
+    const bilde = live ? JSON.stringify(sp.r) : null;
+    const forPoeng = sp.poeng.slice();
+    const ko = mobilSpiller(sp);
+    const slutt = tellRunde(sp);
+    if (okt.gjenspill && kampFerdig(sp)) sp.ferdig = true; // a finished match, replayed: straight to the result
+    if (!live) return;
+    if (ko.length) {
+      V = { sp, r: JSON.parse(bilde), poeng: forPoeng, ko };
+      planleggVis();
+    } else if (slutt) rundeLyd(sp);
+    R.vis();
+  }
+  const NETT = {
+    min: 2,
+    maks: 4,
+    oppsett: (S) => ({ mal: S.oppsett.mal, niva: S.oppsett.niva }),
+    oppsettTekst: (o) => {
+      const x = o || {};
+      const mal = MAL.find(([m]) => m === x.mal) || MAL[1];
+      return `${mal[1]} · ${R.t("Ledige plasser spilles av mobilen ({niva})", { niva: NIVANAVN[[1, 2, 3].includes(x.niva) ? x.niva : 2].toLowerCase() })}`;
+    },
+    start(S, okt) {
+      const o = okt.oppsett || {};
+      const mal = MAL.some(([m]) => m === o.mal) ? o.mal : "100";
+      const niva = [1, 2, 3].includes(o.niva) ? o.niva : 2;
+      const n = R.klamp(okt.antall || 2, 2, 4);
+      nullstillVisning();
+      stoppMobil();
+      clearTimeout(pauseId);
+      pauseId = null;
+      pause = null;
+      venterGi = null;
+      antallTrekk = 0;
+      const sp = (S.spill = { id: (okt.fro >>> 0) % 1e9, modus: "nett", niva, mal, n, borte: [], fro: okt.fro >>> 0, runde: 0, poeng: [0, 0, 0, 0], r: null, lagt: false, valgt: [], ferdig: false, registrert: true });
+      nettRunde(sp);
+      mobilGir(sp);
+    },
+    trekk(S, t, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      // My own pass came back (played or not): it is not on its way any more.
+      if (venterGi && sete === R.nett.meg() && JSON.stringify(t) === JSON.stringify(venterGi.t)) venterGi = null;
+      if (!paNett(sp) || !sp.r || !t || typeof t !== "object" || Array.isArray(t)) return;
+      // Only a person in the room moves – never a seat the phone plays.
+      if (!Number.isInteger(sete) || sete < 0 || sete >= sp.n || forlot(sp, sete)) return;
+      const r = sp.r;
+      const live = !okt.gjenspill && S.skjerm === "spill";
+      const min = sete === meg(sp);
+      if (t.n != null) {
+        // The next round, once: the first move that names it counts.
+        if (!rundeFerdig(sp) || !sp.lagt || kampFerdig(sp) || t.n !== sp.runde + 1) return;
+        nullstillVisning();
+        pause = null;
+        nettRunde(sp);
+        mobilGir(sp);
+        if (live) R.lyd.snu();
+        return nettVidere(S, sp, okt);
+      }
+      if (t.r !== sp.runde) return;
+      const forNr = r.spilt.length;
+      const forFase = r.fase;
+      let ok = false;
+      if (Array.isArray(t.g)) ok = t.g.length === 3 && t.g.every(Number.isInteger) && Hjerter.gi(r, sete, t.g.slice());
+      else if (Number.isInteger(t.k)) ok = t.s === r.stikkNr && Hjerter.legg(r, sete, t.k);
+      if (!ok) return;
+      // (What this phone showed of the phone players' cards is old now: the table as it is.)
+      nullstillVisning();
+      if (min && forFase === "gi") sp.valgt = [];
+      if (live) {
+        if (forFase === "gi") {
+          if (min || r.fase !== forFase) R.lyd.sveip();
+          if (min) R.vibrer(12);
+        } else {
+          // One's own card sends a finished trick away at once, as against the phone.
+          if (min && pause) {
+            clearTimeout(pauseId);
+            pauseId = null;
+            pause = null;
+          }
+          kortLyd(t.k);
+          if (min) R.vibrer(10);
+          if (r.spilt.length > forNr) {
+            startPause(r);
+            setTimeout(lyd.stikk, FART.stikk - 250);
+          }
+        }
+      }
+      nettVidere(S, sp, okt);
+    },
+    // The seat's person left (the room's «borte» move): the phone plays on for it from here.
+    borte(S, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || !sp.r || !Number.isInteger(sete) || sete < 0 || sete >= sp.n || forlot(sp, sete)) return;
+      nullstillVisning();
+      sp.borte.push(sete);
+      mobilGir(sp);
+      nettVidere(S, sp, okt);
+    },
+    skjerm: (S) => (S.spill && S.spill.ferdig ? "slutt" : "spill"),
+    // While the cards are passed every person is busy at once: this phone's, until it has chosen;
+    // then the first who has not. In play it is always a person's turn (the phone's seats have played).
+    tur: (S) => {
+      const sp = S.spill;
+      if (!paNett(sp) || !sp.r || sp.ferdig || rundeFerdig(sp)) return null;
+      const r = sp.r;
+      if (r.fase === "gi") {
+        if (!r.gitt[meg(sp)]) return meg(sp);
+        const p = [0, 1, 2, 3].find((q) => !erMobil(sp, q) && !r.gitt[q]);
+        return p == null ? null : p;
+      }
+      return erMobil(sp, r.tur) ? null : r.tur;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.r && (!!S.spill.ferdig || kampFerdig(S.spill)),
+    // After every live move, a replay or a move the room dropped: my three cards again if another
+    // move got their place in the room's list (see venterGi) – a pass that is back, or that the
+    // round no longer asks for, is never sent again.
+    etter(S) {
+      const sp = S.spill;
+      if (!venterGi || !paNett(sp)) return;
+      if (venterGi.nokkel !== giNokkel(sp)) venterGi = null;
+      else if (antallTrekk > venterGi.ved && !R.nett.venter() && R.nett.send(venterGi.t)) {
+        venterGi.ved = venterGi.igjen = antallTrekk;
+        if (S.skjerm === "spill") R.vis();
+      }
+    },
+  };
+
   // ---------- Screens ----------
 
   R.start({
     id: "hjerteknuseren",
     versjon: 1,
     pagar,
+    nett: NETT,
 
     tilstand: () => ({ oppsett: { niva: 2, mal: "100" }, spill: null, rekord: {} }),
 
@@ -790,7 +1106,7 @@
     },
 
     regler: {
-      intro: R.t("Du mot tre mobiler. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng."),
+      intro: R.t("Du mot tre mobiler – eller med venner på nett. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng."),
       steg: [
         [R.t("Gi tre kort"), R.t("Før hver runde gir alle tre kort: først til venstre, så til høyre, så over bordet. Hver fjerde runde beholder alle kortene sine.")],
         [R.t("Følg farge"), R.t("Den som har kløver to, spiller ut. Har du kort i fargen som ble spilt ut, må du legge et av dem. Det høyeste kortet i den fargen tar stikket og spiller ut neste gang.")],
@@ -804,6 +1120,7 @@
         R.t("Ess er høyest, så kommer konge, dame, knekt og ned til to."),
         R.t("Gi gjerne bort spar dame, spar ess og spar konge – og høye hjerter."),
         R.t("«Siste stikk» viser hvilke kort som ble lagt i stikket før."),
+        R.t("På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går, så lenge minst to av dere er igjen."),
       ],
     },
 
@@ -820,7 +1137,7 @@
               knapperHtml: R.ui.startKnapper({
                 pagar: aktiv,
                 fortsettTekst: aktiv ? R.t("Fortsett · runde {n}", { n: sp.runde }) : "",
-                ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler"),
+                ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
               }),
               merker: [
                 ["3", R.t("mobiler å slå")],
@@ -878,6 +1195,7 @@
         },
         ut() {
           stoppMobil();
+          nullstillVisning();
           clearTimeout(pauseId);
           pauseId = null;
           pause = null;
@@ -889,22 +1207,28 @@
         tilbake: "hjem",
         vis(S) {
           const sp = S.spill;
+          const m = meg(sp);
           const v = sp.poeng.some((x) => x > 0) ? vinnere(sp) : [];
-          const duVant = v.includes(0);
+          const duVant = v.includes(m);
           let tittel;
           if (!v.length) tittel = R.t("Ingen vinner denne gangen");
           else if (v.length === 1) tittel = duVant ? R.t("Du vinner!") : R.t("{navn} vinner!", { navn: navn(v[0]) });
-          else tittel = R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(v.map(navn)), n: v.length });
+          else tittel = R.t("{navn} vinner!|{navn} vinner!", { navn: navnene(sp, v), n: v.length });
           const runder = sp.runde - (sp.lagt ? 0 : 1);
-          const etikett = `${R.flertall(runder, "runde", "runder")} · ${NIVANAVN[sp.niva].toLowerCase()}`;
+          const etikett = paNett(sp) ? R.flertall(runder, "runde", "runder") : `${R.flertall(runder, "runde", "runder")} · ${NIVANAVN[sp.niva].toLowerCase()}`;
           const tekst = duVant ? R.t("Godt jobba! Færrest poeng vinner.") : v.length ? R.t("Godt kjempa! Neste gang går spar dame til noen andre.") : "";
           const rek = rekordHtml(S, sp.niva);
-          // Lowest first: in hearts few points are best.
-          const rekke = [0, 1, 2, 3].sort((a, b) => sp.poeng[a] - sp.poeng[b] || a - b);
-          const lav = Math.min(...sp.poeng);
+          // Lowest first: in hearts few points are best. (On the net a seat that was left comes last.)
+          const rekke = [0, 1, 2, 3].sort((a, b) => forlot(sp, a) - forlot(sp, b) || sp.poeng[a] - sp.poeng[b] || a - b);
           const liste = `<ol class="poengliste hj-tavle">${rekke
-            .map((p) => `<li class="${sp.poeng[p] === lav && v.length ? "leder" : ""}"><span class="plass-nr">${1 + sp.poeng.filter((x) => x < sp.poeng[p]).length}</span>${R.avatar(avatarNr(p))}<span class="navn">${esc(navn(p))}</span><span class="sum">${esc(sp.poeng[p])}</span></li>`)
+            .map((p) => `<li class="${v.includes(p) ? "leder" : ""}"><span class="plass-nr">${forlot(sp, p) ? "–" : 1 + sp.poeng.filter((x, q) => x < sp.poeng[p] && !forlot(sp, q)).length}</span>${R.avatar(avatarNr(p))}<span class="navn">${esc(navn(p))}${forlot(sp, p) ? ` <small class="hj-forlot">${esc(R.t("Forlot kampen"))}</small>` : ""}</span><span class="sum">${esc(sp.poeng[p])}</span></li>`)
             .join("")}</ol>`;
+          if (paNett(sp)) {
+            return `
+            ${R.ui.banner({ tittel, etikett, tekst, stemning: v.length && !duVant ? "lei" : v.length ? "jubel" : "" })}
+            ${liste}
+            ${R.nett.sluttDokk()}`;
+          }
           return `
             ${R.ui.banner({ tittel, etikett, tekst, stemning: v.length && !duVant ? "lei" : v.length ? "jubel" : "" })}
             ${liste}
@@ -920,7 +1244,7 @@
             R.lagre();
           }
           const v = sp.poeng.some((x) => x > 0) ? vinnere(sp) : [];
-          if (v.includes(0)) {
+          if (v.includes(meg(sp))) {
             R.lyd.fanfare();
             R.vibrer([40, 60, 120]);
             R.konfetti();
@@ -963,18 +1287,21 @@
         const sp = S.spill;
         if (!sp || sp.ferdig || rundeFerdig(sp)) return;
         const r = sp.r;
+        const m = meg(sp);
         const k = Number(el.dataset.v);
-        if (!r.hender[0].includes(k)) return;
+        if (!r.hender[m].includes(k)) return;
         if (r.fase === "gi") {
-          if (r.gitt[0]) return;
+          if (r.gitt[m] || giSendt()) return;
           if (sp.valgt.includes(k)) sp.valgt = sp.valgt.filter((x) => x !== k);
           else if (sp.valgt.length < 3) sp.valgt = sp.valgt.concat(k);
           else return R.toast(R.t("Du har valgt tre – trykk på ett for å bytte det ut"));
           R.lyd.klikk();
           return R.vis();
         }
-        if (r.tur !== 0) return R.toast(R.t("Vent litt – {navn} tenker", { navn: navn(r.tur) }));
-        if (!Hjerter.lovlige(r, 0).includes(k)) {
+        // (On the net: the cards of the phone's players are still landing on this screen.)
+        if (V && V.sp === sp) return R.toast(R.t("Vent litt – {navn} tenker", { navn: navn(V.r.tur) }));
+        if (r.tur !== m) return R.toast(R.t("Vent litt – {navn} tenker", { navn: navn(r.tur) }));
+        if (!Hjerter.lovlige(r, m).includes(k)) {
           R.lyd.feil();
           R.vibrer(30);
           el.classList.remove("risting");
@@ -983,6 +1310,8 @@
           R.si(`${R.t("{kort} kan ikke legges nå.", { kort: kortnavn(k) })} ${meldingTekst(sp)}`);
           return;
         }
+        // On the net the card is a move: it is played when the room sends it back.
+        if (paNett(sp)) return void R.nett.send({ k, r: sp.runde, s: r.stikkNr });
         // A tap during a finished trick sends that trick away at once.
         if (pause) {
           clearTimeout(pauseId);
@@ -997,8 +1326,18 @@
       },
       gi(el, e, S) {
         const sp = S.spill;
-        if (!sp || sp.r.fase !== "gi" || sp.r.gitt[0] || sp.valgt.length !== 3) return;
+        if (!sp || sp.r.fase !== "gi" || sp.r.gitt[meg(sp)] || sp.valgt.length !== 3) return;
         const r = sp.r;
+        // On the net the three cards are a move; they change hands when everyone has chosen.
+        // Everyone sends at once here, so the pass is remembered until it is back (see venterGi).
+        if (paNett(sp)) {
+          const nokkel = giNokkel(sp);
+          if (!nokkel || giSendt() || !Hjerter.kanGi(r, meg(sp), sp.valgt)) return;
+          const t = { g: sp.valgt.slice(), r: sp.runde };
+          if (!R.nett.send(t)) return;
+          venterGi = { nokkel, t, ved: antallTrekk, igjen: -1 };
+          return R.vis();
+        }
         if (!Hjerter.gi(r, 0, sp.valgt.slice())) return;
         for (let p = 1; p < 4; p++) Hjerter.gi(r, p, Mobil.velgGi(r, p, sp.niva, Math.random));
         sp.valgt = [];
@@ -1008,18 +1347,20 @@
         planleggMobil(FART.start);
       },
       siste(el, e, S) {
-        const sp = S.spill;
+        const sp = S.spill && vist(S.spill);
         const t = sp && sp.r.spilt[sp.r.spilt.length - 1];
         if (!t) return;
         R.ark(`<h2>${esc(R.t("Siste stikk"))}</h2>
           <ul class="hj-siste">${t.kort.map((x) => `<li class="${x.p === t.vinner ? "vinner" : ""}">${KORT.html(x.k, { opp: true })}<span>${esc(navn(x.p))}</span></li>`).join("")}</ul>
-          <p class="hjelp">${esc(t.vinner === 0 ? R.t("Du tok stikket.") : R.t("{navn} tok stikket.", { navn: navn(t.vinner) }))}</p>
+          <p class="hjelp">${esc(t.vinner === meg(sp) ? R.t("Du tok stikket.") : R.t("{navn} tok stikket.", { navn: navn(t.vinner) }))}</p>
           ${R.ui.knapp(R.t("Lukk"), "lukk-ark")}`);
       },
       runde(el, e, S) {
         const sp = S.spill;
         if (!sp || !rundeFerdig(sp)) return;
         if (kampFerdig(sp)) return avsluttKamp(S);
+        // On the net the next deal is a move: the first tap in the room deals for everyone.
+        if (paNett(sp)) return void R.nett.send({ n: sp.runde + 1 });
         nyRunde(S);
         R.lyd.snu();
         R.gaTil("spill");

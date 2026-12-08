@@ -167,6 +167,21 @@
   text-overflow: ellipsis;
 }
 
+/* On the net: a seat whose player left – the phone plays on for it. */
+.ka-forlot {
+  overflow: hidden;
+  color: var(--mynte);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.poengliste .ka-forlot {
+  margin-left: 0.35em;
+  color: var(--tekst-2);
+}
+
 .ka-bak {
   display: flex;
   flex: none;
@@ -653,6 +668,20 @@
 /* ---------- Smaller screens ---------- */
 
 @media (max-height: 700px) {
+  /* Home: «Fortsett», «Nytt spill», «Spill med en venn på nett» and the facts fit a phone in the
+     browser (390 × 664). */
+  .skjerm-hjem .spillhjem {
+    gap: 8px;
+  }
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(24vw, 92px);
+  }
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2.1rem, 10vw, 2.8rem);
+  }
+  .skjerm-hjem .hjem-knapper {
+    gap: 8px;
+  }
   .skjerm-spill {
     --kb-bord: 42px;
     --kb-hand: 56px;

@@ -208,6 +208,15 @@
   color: var(--mynte);
 }
 
+/* On the net: a seat whose player left the match (the result list). */
+.hj-forlot {
+  margin-left: 0.35em;
+  color: var(--tekst-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .hj-tenker {
   position: absolute;
   right: -6px;
@@ -548,6 +557,20 @@
 /* Short phones: smaller cards, and the seats show only this round's points (the totals are on the
    result after each round). */
 @media (max-height: 700px) {
+  /* Home: «Fortsett», «Nytt spill», «Spill med en venn på nett» and the facts fit a phone in the
+     browser (390 × 664). */
+  .skjerm-hjem .spillhjem {
+    gap: 8px;
+  }
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(24vw, 92px);
+  }
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2.1rem, 10vw, 2.8rem);
+  }
+  .skjerm-hjem .hjem-knapper {
+    gap: 8px;
+  }
   .skjerm-spill {
     --kb-hand: 46px;
     --kb-stikk: 36px;

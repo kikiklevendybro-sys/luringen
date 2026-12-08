@@ -14,6 +14,8 @@
    Points: most cards 1, most spades 2, store kasino 2, lille kasino 1, each ess 1, each tabbe 1
    (10 a round plus the tabber; a tie for most cards or spades gives nobody the point). First to the
    goal (11 or 21) after a round; the highest score wins.
+   On the net (rusj/kit/nett.js) two to four friends play with a phone each – the table is as big as
+   the room, no phone players; only the seat of a person who leaves is played on by the phone.
    The rules (Kasino) and the phone players (Mobil) are pure functions at the top;
    test/fiskeren.test.mjs loads this file without the kit. */
 (function () {
@@ -547,15 +549,38 @@
 
   // S.spill: { niva, mal, antall, runde (rounds started), giver, poeng [per seat], r (the round),
   //   lagt (the round's points are counted), ferdig, valgt: { k, bord: [indexes] } }
+  // On the net also: modus "nett", borte [seats whose person left: the phone plays on for them],
+  //   fro (the room's seed); antall is the number of people in the room when the match began.
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
-  const navn = (p) => (p === 0 ? R.t("Du") : R.t("Mobil {n}", { n: p }));
-  const avatarNr = (p) => (p === 0 ? 0 : 9 + p);
-  const rundeFerdig = (sp) => sp.r.fase === "ferdig";
-  const kampFerdig = (sp) => sp.lagt && sp.poeng.some((x) => x >= Number(sp.mal));
-  const vinnere = (sp) => {
-    const hoy = Math.max(...sp.poeng);
-    return sp.poeng.map((x, p) => (x === hoy ? p : -1)).filter((p) => p >= 0);
+  // On the net (R.nett, rusj/kit/nett.js; modus "nett"): seat i is player i on its own phone, and
+  // every phone shows the table from its own seat (its own hand at the bottom, the others in the
+  // order they play after it).
+  const paNett = (sp) => !!sp && sp.modus === "nett" && !!R.nett;
+  const meg = (sp) => (paNett(sp) ? Math.max(0, R.nett.meg()) : 0);
+  // A seat whose person left a match on the net.
+  const forlot = (sp, p) => paNett(sp) && sp.borte.includes(p);
+  const gjeldende = () => (R.S && R.S.spill) || null;
+  const erMeg = (p) => p === meg(gjeldende());
+  const navn = (p) => {
+    const sp = gjeldende();
+    if (!paNett(sp)) return p === 0 ? R.t("Du") : R.t("Mobil {n}", { n: p });
+    return p === meg(sp) ? R.t("Du") : R.navn(p);
   };
+  const avatarNr = (p) => (paNett(gjeldende()) ? p : p === 0 ? 0 : 9 + p);
+  const rundeFerdig = (sp) => sp.r.fase === "ferdig";
+  // The match is over when a round has been counted and any seat has reached the target – on the
+  // net also a seat that was left (the phone plays on for it, and its points count like everyone's).
+  // Such a seat ends the match but never wins it: vinnere() is the best of those still there
+  // (pinned in test/nett.test.mjs: «a seat that was left can end the match»).
+  const kampFerdig = (sp) => sp.lagt && sp.poeng.some((x) => x >= Number(sp.mal));
+  // The seats with the most points (on the net a seat that was left is played on, but cannot win).
+  const vinnere = (sp) => {
+    const med = sp.poeng.map((x, p) => p).filter((p) => !forlot(sp, p));
+    const hoy = Math.max(...med.map((p) => sp.poeng[p]));
+    return med.filter((p) => sp.poeng[p] === hoy);
+  };
+  // On the net «Du og Kari», never «Kari og Du»: this phone's own seat is named first.
+  const navnene = (sp, seter) => R.ramsOpp((paNett(sp) ? [...seter].sort((x, y) => (y === meg(sp)) - (x === meg(sp))) : seter).map(navn));
   const rng = () => R.rng(R.nyttFro());
   const poengTekst = (n) => R.flertall(n, "poeng", "poeng");
   const sett = (sp) => sp.sett || [];
@@ -580,25 +605,26 @@
     if (!s) return "";
     const hvem = navn(s.p);
     const kort = kortnavn(s.k);
-    if (s.type === "legg") return s.p === 0 ? R.t("Du la ut {kort}.", { kort }) : R.t("{navn} la ut {kort}.", { navn: hvem, kort });
+    if (s.type === "legg") return erMeg(s.p) ? R.t("Du la ut {kort}.", { kort }) : R.t("{navn} la ut {kort}.", { navn: hvem, kort });
     if (s.type === "bygg") {
       const v = s.dobbel ? R.t("dobbel {n}", { n: s.verdi }) : R.t("bygg {n}", { n: s.verdi });
-      return s.p === 0 ? R.t("Du bygde {bygg} med {kort}.", { bygg: v, kort }) : R.t("{navn} bygde {bygg} med {kort}.", { navn: hvem, bygg: v, kort });
+      return erMeg(s.p) ? R.t("Du bygde {bygg} med {kort}.", { bygg: v, kort }) : R.t("{navn} bygde {bygg} med {kort}.", { navn: hvem, bygg: v, kort });
     }
     const n = s.kort.length;
-    if (s.tabbe) return s.p === 0 ? R.t("Tabbe! Du tok hele bordet med {kort}.", { kort }) : R.t("Tabbe! {navn} tok hele bordet med {kort}.", { navn: hvem, kort });
-    return s.p === 0 ? R.t("Du tok {n} kort med {kort}.", { n, kort }) : R.t("{navn} tok {n} kort med {kort}.", { navn: hvem, n, kort });
+    if (s.tabbe) return erMeg(s.p) ? R.t("Tabbe! Du tok hele bordet med {kort}.", { kort }) : R.t("Tabbe! {navn} tok hele bordet med {kort}.", { navn: hvem, kort });
+    return erMeg(s.p) ? R.t("Du tok {n} kort med {kort}.", { n, kort }) : R.t("{navn} tok {n} kort med {kort}.", { navn: hvem, n, kort });
   }
 
   function meldingTekst(sp) {
     const r = sp.r;
+    const m = meg(sp);
     if (r.fase === "ferdig") return "";
-    if (r.tur !== 0) return R.t("{navn} tenker …", { navn: navn(r.tur) });
+    if (r.tur !== m) return R.t("{navn} tenker …", { navn: navn(r.tur) });
     const v = sp.valgt;
-    if (!v || v.k == null) return Kasino.eierBygg(r, 0) >= 0 ? R.t("Din tur. Du har et bygg – ta det eller bygg videre.") : R.t("Din tur – velg et kort fra hånda.");
+    if (!v || v.k == null) return Kasino.eierBygg(r, m) >= 0 ? R.t("Din tur. Du har et bygg – ta det eller bygg videre.") : R.t("Din tur – velg et kort fra hånda.");
     if (!v.bord.length) return R.t("Trykk på kortene på bordet du vil ta eller bygge med, eller legg ut kortet.");
-    const fangst = Kasino.kanTa(r, 0, v.k, v.bord);
-    const bygg = Kasino.byggValg(r, 0, v.k, v.bord);
+    const fangst = Kasino.kanTa(r, m, v.k, v.bord);
+    const bygg = Kasino.byggValg(r, m, v.k, v.bord);
     if (fangst) return R.t("Du kan ta disse kortene.");
     if (bygg.length) return R.t("Du kan bygge {valg}.", { valg: R.ramsOpp(bygg.map((b) => (b.dobbel ? R.t("dobbel {n}", { n: b.verdi }) : R.t("bygg {n}", { n: b.verdi })))) });
     return R.t("Det går verken å ta eller bygge med de kortene.");
@@ -643,7 +669,8 @@
     const sp = S.spill;
     stoppMobil();
     sp.ferdig = true;
-    R.statistikk("ferdig", { niva: sp.niva, mal: sp.mal, runder: sp.runde - (sp.lagt ? 0 : 1) });
+    // (On the net the kit counts the match.)
+    if (!paNett(sp)) R.statistikk("ferdig", { niva: sp.niva, mal: sp.mal, runder: sp.runde - (sp.lagt ? 0 : 1) });
     R.gaTil("slutt");
   }
 
@@ -657,14 +684,15 @@
   function planleggMobil(ms) {
     const S = R.S;
     const sp = S && S.spill;
-    if (mobilId || !sp || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
+    // (On the net nobody is played by this phone alone, see mobilSpiller.)
+    if (mobilId || !sp || paNett(sp) || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
     mobilId = setTimeout(mobilSteg, ms != null ? ms : FART.tenk);
   }
   function mobilSteg() {
     mobilId = null;
     const S = R.S;
     const sp = S && S.spill;
-    if (!sp || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
+    if (!sp || paNett(sp) || sp.ferdig || S.skjerm !== "spill" || sp.r.fase !== "spill" || sp.r.tur === 0) return;
     if (R.arkApent() || document.hidden) return planleggMobil(500);
     const p = sp.r.tur;
     if (!vis || vis.p !== p) {
@@ -706,7 +734,7 @@
     const n = r.hender[p].length;
     return `<div class="ka-sete${aktiv ? " aktiv" : ""}">
       <span class="ka-ava">${R.avatar(avatarNr(p))}${aktiv ? '<span class="ka-tenker" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}</span>
-      <span class="ka-info"><b class="ka-navn">${esc(navn(p))}</b><span class="ka-tall">${esc(R.t("{n} p", { n: sp.poeng[p] }))} · ${esc(R.t("{n} tatt", { n: r.tatt[p].length }))}${r.tabber[p] ? ` · ${esc(R.t("{n} tabbe|{n} tabber", { n: r.tabber[p] }))}` : ""}</span></span>
+      <span class="ka-info"><b class="ka-navn">${esc(navn(p))}</b><span class="ka-tall">${esc(R.t("{n} p", { n: sp.poeng[p] }))} · ${esc(R.t("{n} tatt", { n: r.tatt[p].length }))}${r.tabber[p] ? ` · ${esc(R.t("{n} tabbe|{n} tabber", { n: r.tabber[p] }))}` : ""}</span>${forlot(sp, p) ? `<span class="ka-forlot">${esc(R.t("Mobilen spiller"))}</span>` : ""}</span>
       <span class="ka-bak" aria-label="${esc(R.flertall(n, "kort", "kort"))}">${Array.from({ length: n }, () => KORT.html(null)).join("")}</span>
     </div>`;
   }
@@ -716,7 +744,8 @@
   // The table: loose cards and builds; what can be tapped, what is chosen, what a phone goes for.
   function bordHtml(sp) {
     const r = sp.r;
-    const min = r.fase === "spill" && r.tur === 0 && !vis;
+    const m = meg(sp);
+    const min = r.fase === "spill" && r.tur === m && !vis;
     const v = sp.valgt || { k: null, bord: [] };
     const mal = vis && vis.trekk && vis.trekk.valgt ? new Set(vis.trekk.valgt) : new Set();
     const kan = new Set();
@@ -724,11 +753,11 @@
     const items = r.bord
       .map((x, i) => {
         const valgt = v.bord.includes(i);
-        const kl = ["ka-ting", x.t === "b" ? "ka-bygg" : "", valgt ? "valgt" : "", kan.has(i) && !valgt ? "kan" : "", mal.has(i) ? "mal" : "", x.t === "b" && x.eier === 0 ? "min" : ""].filter(Boolean).join(" ");
+        const kl = ["ka-ting", x.t === "b" ? "ka-bygg" : "", valgt ? "valgt" : "", kan.has(i) && !valgt ? "kan" : "", mal.has(i) ? "mal" : "", x.t === "b" && x.eier === m ? "min" : ""].filter(Boolean).join(" ");
         const etikett = x.t === "b" ? `${byggNavn(x)} (${navn(x.eier)}): ${x.kort.map(kortnavn).join(", ")}` : kortnavn(x.k);
         const innhold =
           x.t === "b"
-            ? `<span class="ka-stabel" style="--n:${x.kort.length}">${x.kort.map((k, j) => `<span style="--j:${j}">${KORT.html(k, { opp: true })}</span>`).join("")}</span><span class="ka-merke">${esc(byggNavn(x))}<small>${esc(x.eier === 0 ? R.t("ditt") : navn(x.eier))}</small></span>`
+            ? `<span class="ka-stabel" style="--n:${x.kort.length}">${x.kort.map((k, j) => `<span style="--j:${j}">${KORT.html(k, { opp: true })}</span>`).join("")}</span><span class="ka-merke">${esc(byggNavn(x))}<small>${esc(x.eier === m ? R.t("ditt") : navn(x.eier))}</small></span>`
             : KORT.html(x.k, { opp: true });
         return `<button class="${kl}" data-h="bord" data-v="${i}" aria-label="${esc(etikett)}" aria-pressed="${valgt}"${min && v.k != null ? "" : ' aria-disabled="true"'}>${innhold}</button>`;
       })
@@ -738,9 +767,10 @@
   }
   function handHtml(sp) {
     const r = sp.r;
-    const min = r.fase === "spill" && r.tur === 0 && !vis;
+    const m = meg(sp);
+    const min = r.fase === "spill" && r.tur === m && !vis;
     const v = sp.valgt || { k: null };
-    return `<div class="ka-hand${min ? " min-tur" : ""}" role="group" aria-label="${esc(R.t("Kortene dine"))}">${sorter(r.hender[0])
+    return `<div class="ka-hand${min ? " min-tur" : ""}" role="group" aria-label="${esc(R.t("Kortene dine"))}">${sorter(r.hender[m])
       .map((k) => `<button class="ka-hk${v.k === k ? " valgt" : ""}" data-h="kort" data-v="${k}" aria-label="${esc(kortnavn(k))}${handVerdi(k) !== verdiAv(k) ? esc(", " + R.t("teller {n} på hånda", { n: handVerdi(k) })) : ""}" aria-pressed="${v.k === k}"${min ? "" : ' aria-disabled="true"'}>${KORT.html(k, { opp: true })}${handVerdi(k) !== verdiAv(k) ? `<i class="ka-hv" aria-hidden="true">${handVerdi(k)}</i>` : ""}</button>`)
       .join("")}</div>`;
   }
@@ -748,12 +778,13 @@
     const r = sp.r;
     const avslutt = R.ui.lenke(R.t("Avslutt"), "avslutt");
     if (rundeFerdig(sp)) return R.ui.dokk(R.ui.knapp(R.t("Se rundens poeng"), "poeng", { ikon: "🎣" }), R.ui.lenkerad(avslutt));
-    const min = r.tur === 0 && !vis;
+    const m = meg(sp);
+    const min = r.tur === m && !vis;
     const v = sp.valgt || { k: null, bord: [] };
     const k = v.k;
-    const kanTa = min && k != null && (v.bord.length ? Kasino.kanTa(r, 0, k, v.bord) : !!autoFangst(sp).length);
-    const kanBygg = min && k != null && v.bord.length && Kasino.byggValg(r, 0, k, v.bord).length > 0;
-    const kanLegge = min && k != null && Kasino.kanLeggeUt(r, 0, k);
+    const kanTa = min && k != null && (v.bord.length ? Kasino.kanTa(r, m, k, v.bord) : !!autoFangst(sp).length);
+    const kanBygg = min && k != null && v.bord.length && Kasino.byggValg(r, m, k, v.bord).length > 0;
+    const kanLegge = min && k != null && Kasino.kanLeggeUt(r, m, k);
     return R.ui.dokk(
       `<div class="ka-knapper">
         <button class="knapp" data-h="ta"${kanTa ? "" : " disabled"}>${esc(R.t("Ta"))}</button>
@@ -769,29 +800,31 @@
     const k = sp.valgt && sp.valgt.k;
     if (k == null) return [];
     const f = Mobil.besteFangst(r.bord, verdiAv(k), handVerdi(k), (x) => Kasino.kortI(x).length * 10 + Mobil.kortVerdi(Kasino.kortI(x)[0]));
-    return f.length && Kasino.kanTa(r, 0, k, f) ? f : [];
+    return f.length && Kasino.kanTa(r, meg(sp), k, f) ? f : [];
   }
 
   function spillHtml(S) {
-    const sp = S.spill;
+    // (On the net: the round as far as this phone has shown it, see vist.)
+    const sp = vist(S.spill);
     const r = sp.r;
+    const m = meg(sp);
     const ferdig = rundeFerdig(sp);
     const sist = vis ? R.t("{navn} spiller {kort} …", { navn: navn(vis.p), kort: kortnavn(vis.trekk.k) }) : trekkTekst(r, r.sist);
     const melding = ferdig ? (r.restTil >= 0 ? R.t("Runden er ferdig. {navn} får resten av bordet.", { navn: navn(r.restTil) }) : R.t("Runden er ferdig.")) : meldingTekst(sp);
     const igjen = r.bunke.length;
     return `
       <h1 class="vh" id="skjerm-tittel">${esc(R.t("Fiskeren, runde {n}", { n: sp.runde }))}</h1>
-      <div class="ka-seter" data-n="${sp.antall - 1}">${Array.from({ length: sp.antall - 1 }, (_, i) => seteHtml(sp, i + 1)).join("")}</div>
+      <div class="ka-seter" data-n="${sp.antall - 1}">${Array.from({ length: sp.antall - 1 }, (_, i) => seteHtml(sp, (m + i + 1) % sp.antall)).join("")}</div>
       <div class="ka-midt">
         <span class="ka-bunke" aria-label="${esc(R.t("{n} kort igjen i bunken", { n: igjen }))}">${igjen ? KORT.html(null) : ""}<b>${igjen}</b></span>
         ${bordHtml(sp)}
       </div>
-      <div class="ka-melding${!ferdig && r.tur === 0 ? " din" : ""}" role="status">
+      <div class="ka-melding${!ferdig && r.tur === m ? " din" : ""}" role="status">
         ${sist ? `<span class="ka-sist">${esc(sist)}</span>` : ""}
         <b>${esc(melding)}</b>
       </div>
       <div class="ka-handramme">
-        <div class="ka-handtopp"><span>${esc(R.t("Du · {p} · {n} tatt", { p: R.t("{n} p", { n: sp.poeng[0] }), n: r.tatt[0].length }))}${r.tabber[0] ? ` · ${esc(R.t("{n} tabbe|{n} tabber", { n: r.tabber[0] }))}` : ""}</span></div>
+        <div class="ka-handtopp"><span>${esc(R.t("Du · {p} · {n} tatt", { p: R.t("{n} p", { n: sp.poeng[m] }), n: r.tatt[m].length }))}${r.tabber[m] ? ` · ${esc(R.t("{n} tabbe|{n} tabber", { n: r.tabber[m] }))}` : ""}</span></div>
         ${handHtml(sp)}
       </div>
       ${dokkHtml(sp)}`;
@@ -799,7 +832,8 @@
 
   function poengTabellHtml(sp) {
     const res = sp.r.resultat;
-    const seter = Array.from({ length: sp.antall }, (_, p) => p);
+    // (This phone's own seat first, then the others in the order they play.)
+    const seter = Array.from({ length: sp.antall }, (_, i) => (meg(sp) + i) % sp.antall);
     const rad = (tittel, f, hjelp) => `<tr><th scope="row">${esc(tittel)}${hjelp ? `<small>${esc(hjelp)}</small>` : ""}</th>${seter.map((p) => `<td>${f(res.rader[p], p)}</td>`).join("")}</tr>`;
     const tall = (x) => (x ? `<b>${x}</b>` : `<span class="ka-null">–</span>`);
     return `<div class="ka-tabell-ramme"><table class="ka-tabell">
@@ -825,12 +859,240 @@
     return `<span><b>${r.seier}</b> ${esc(R.t("seier|seirer", { n: r.seier }))}</span><span><b>${r.tap}</b> ${esc(R.t("tap|tap", { n: r.tap }))}</span>`;
   }
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // The table is as big as the room: two, three or four people, seat i is player i on its own
+  // phone, and nobody is played by the phone from the start (kasino is a game for two to four as
+  // it is). A person who leaves (FORTSETT) is another matter: the deals are four cards to every
+  // seat until the deck is empty, so a seat cannot be taken out of a round – the phone's player
+  // (Mobil, always Middels) plays on for it, and it cannot win. Nobody sends the phone's moves:
+  // every phone works them out the same way, right after the move that gave such a seat the turn,
+  // with its chance from the room's seed (nettRng).
+  // Moves: { type: "ta" | "bygg" | "legg", k: hand card, valgt: [table items], verdi, dobbel,
+  // r: round, i: the move's number in the round } from the seat whose turn it is – the same move
+  // the rules (Kasino) take against the phone; the numbers make a stale or doubled tap count for
+  // nothing. Once a round is over, { n: round + 1 } from any person deals the next one. Anything
+  // the rules don't allow now is ignored on every phone alike.
+  // Every deal comes from the room's seed, so each phone holds every hand and the deck in its state
+  // and shows only its own hand. A modified phone could read the rest (accepted: a game among
+  // friends – «friends level», see nett/KLIENT.md). No records, stickers or statistics per level
+  // on the net.
+  const NETT_NIVA = 2;
+  // How many cards have been played in the round: the number of the next move.
+  const trekkNr = (r) => r.deling * 4 * r.antall - r.hender.reduce((n, h) => n + h.length, 0);
+  const nettRng = (sp, hva) => R.rng((((sp.fro >>> 0) ^ R.hash(`fiskeren:${sp.runde}:${hva}`)) >>> 0));
+  function nettRunde(sp) {
+    sp.runde++;
+    sp.r = Kasino.nyRunde({ antall: sp.antall, giver: (sp.giver + sp.runde - 1) % sp.antall }, nettRng(sp, "kort"));
+    sp.lagt = false;
+    sp.valgt = null;
+    sp.sett = [];
+  }
+  // A move as it came from the room: only the fields the rules read, and only if they are what
+  // they should be. null: not a move.
+  function lesTrekk(t) {
+    if (!["ta", "bygg", "legg"].includes(t.type) || !Number.isInteger(t.k)) return null;
+    if (t.type === "legg") return { type: "legg", k: t.k };
+    if (!Array.isArray(t.valgt) || !t.valgt.length || t.valgt.length > 52 || !t.valgt.every(Number.isInteger)) return null;
+    if (t.type === "ta") return { type: "ta", k: t.k, valgt: t.valgt.slice() };
+    if (!Number.isInteger(t.verdi)) return null;
+    return { type: "bygg", k: t.k, valgt: t.valgt.slice(), verdi: t.verdi, dobbel: t.dobbel === true };
+  }
+  // The phone plays for the seats that were left until a person has the turn. Returns the moves,
+  // in order: [{ p, t }].
+  function mobilSpiller(sp) {
+    const r = sp.r;
+    const ut = [];
+    while (r.fase === "spill" && forlot(sp, r.tur)) {
+      const p = r.tur;
+      let t = Mobil.velgTrekk(r, p, NETT_NIVA, nettRng(sp, `trekk:${trekkNr(r)}:${p}`), sett(sp));
+      // Never stuck: lay out (or take) the first card that can be played.
+      if (!Kasino.erLovlig(r, p, t)) t = Mobil.trekkListe(r, p).find((x) => Kasino.erLovlig(r, p, x));
+      if (!t || !Kasino.utfor(r, p, t)) break;
+      sp.sett.push(r.sist.k);
+      ut.push({ p, t: JSON.parse(JSON.stringify(t)) });
+    }
+    return ut;
+  }
+  // The round is over: its points are counted, once.
+  function tellRunde(sp) {
+    if (!rundeFerdig(sp) || sp.lagt) return false;
+    sp.lagt = true;
+    sp.r.resultat.poeng.forEach((x, p) => (sp.poeng[p] += x));
+    return true;
+  }
+
+  // The state is always whole: a move from the room is made at once. A phone that is watching
+  // shows the move of another player the way a phone player's move is shown against the phone –
+  // first the card and what it goes for (vis), then it happens – and after it the moves the phone
+  // made for seats that were left, one at a time. Only what is drawn waits (V: the round as it is
+  // shown, and the steps still to come), never a move; this phone's own move is drawn at once.
+  // V never holds more than the last move from the room and what followed from it: the next move
+  // from the room drops whatever is still being shown, so a phone that gets several moves in a
+  // row (a slow line, a tab that was away) shows the table the last one was made on, never an
+  // older one.
+  let V = null; // { sp, r, poeng, ko: [{ p, t }] }
+  let visId = null;
+  function nullstillVisning() {
+    clearTimeout(visId);
+    visId = null;
+    V = null;
+    vis = null;
+  }
+  const vist = (sp) => (V && V.sp === sp ? Object.assign({}, sp, { r: V.r, poeng: V.poeng, lagt: false }) : sp);
+  function planleggVis(ms) {
+    if (visId || !V) return;
+    visId = setTimeout(visSteg, ms != null ? ms : FART.tenk);
+  }
+  function visSteg() {
+    clearTimeout(visId);
+    visId = null;
+    if (!V) return;
+    const S = R.S;
+    const sp = S && S.spill;
+    if (!sp || V.sp !== sp || S.skjerm !== "spill") return nullstillVisning();
+    if (document.hidden) {
+      // Nobody is watching: the table as it is, when the tab is seen again.
+      nullstillVisning();
+      return R.vis();
+    }
+    if (R.arkApent()) return planleggVis(500);
+    const x = V.ko[0];
+    if (!vis) {
+      // First the card and what it goes for …
+      vis = { p: x.p, trekk: x.t };
+      R.vis();
+      visId = setTimeout(visSteg, FART.vis);
+      return;
+    }
+    // … then it happens.
+    vis = null;
+    V.ko.shift();
+    const r = V.r;
+    if (!Kasino.utfor(r, x.p, x.t)) {
+      nullstillVisning();
+      return R.vis();
+    }
+    spillLyd(r.sist);
+    const sagt = trekkTekst(r, r.sist);
+    // The next one is another person's move (it has waited long enough) or the phone's (it thinks first).
+    const neste = V.ko[0];
+    if (!neste) V = null; // caught up: from here the round itself is shown
+    R.vis();
+    R.si(sagt);
+    planleggVis(neste && !forlot(sp, neste.p) ? 250 : FART.tenk);
+  }
+  // What the last move from the room is to show: the move of another player and the moves the
+  // phone made after it for seats that were left. bilde: the round as it was before the first of
+  // them. Whatever an earlier move was still showing is dropped (see V).
+  function tilKo(sp, bilde, poeng, steg) {
+    nullstillVisning();
+    if (!steg.length) return;
+    V = { sp, r: JSON.parse(bilde), poeng, ko: steg.slice() };
+    // A person's move is shown at once; the phone's after a moment's thought.
+    if (!forlot(sp, steg[0].p)) visSteg();
+    else planleggVis();
+  }
+  const NETT = {
+    min: 2,
+    maks: 4,
+    oppsett: (S) => ({ mal: S.oppsett.mal }),
+    oppsettTekst: (o) => (MAL.find(([m]) => m === (o || {}).mal) || MAL[1])[1],
+    start(S, okt) {
+      const o = okt.oppsett || {};
+      const mal = MAL.some(([m]) => m === o.mal) ? o.mal : "21";
+      const antall = R.klamp(okt.antall || 2, 2, 4);
+      const fro = okt.fro >>> 0;
+      nullstillVisning();
+      stoppMobil();
+      const sp = (S.spill = { modus: "nett", niva: NETT_NIVA, mal, antall, borte: [], fro, runde: 0, giver: R.hash(`fiskeren:giver:${fro}`) % antall, poeng: new Array(antall).fill(0), r: null, lagt: false, ferdig: false, valgt: null, sett: [] });
+      nettRunde(sp);
+    },
+    trekk(S, t, sete, okt) {
+      const sp = S.spill;
+      if (!paNett(sp) || !sp.r || !t || typeof t !== "object" || Array.isArray(t)) return;
+      // Only a person in the room moves – never a seat the phone plays on for.
+      if (!Number.isInteger(sete) || sete < 0 || sete >= sp.antall || forlot(sp, sete)) return;
+      const r = sp.r;
+      const min = sete === meg(sp);
+      if (t.n != null) {
+        // The next round, once: the first move that names it counts.
+        if (!rundeFerdig(sp) || !sp.lagt || kampFerdig(sp) || t.n !== sp.runde + 1) return;
+        nullstillVisning();
+        nettRunde(sp);
+        const delt = okt.gjenspill ? null : JSON.stringify(sp.r);
+        // (The first seat of the round may be one that was left.)
+        const mobil = mobilSpiller(sp);
+        if (okt.gjenspill) return;
+        // A phone that is reading the round's points is brought back to the table.
+        if (S.skjerm === "runde") R.gaTil("spill");
+        else if (S.skjerm === "spill") R.lyd.snu();
+        if (S.skjerm !== "spill") return;
+        tilKo(sp, delt, sp.poeng.slice(), mobil);
+        R.vis();
+        return;
+      }
+      if (t.r !== sp.runde || t.i !== trekkNr(r)) return;
+      const x = lesTrekk(t);
+      if (!x || !Kasino.erLovlig(r, sete, x)) return;
+      const live = !okt.gjenspill && S.skjerm === "spill";
+      // (What an earlier move was still showing is old now: the table as it is, then this move.)
+      nullstillVisning();
+      const for_ = live && !min ? JSON.stringify(r) : null;
+      const forPoeng = sp.poeng.slice();
+      Kasino.utfor(r, sete, x);
+      sp.sett.push(r.sist.k);
+      const egen = r.sist;
+      if (min) sp.valgt = null;
+      const etter = live && min ? JSON.stringify(r) : null;
+      const mobil = mobilSpiller(sp);
+      tellRunde(sp);
+      if (okt.gjenspill && kampFerdig(sp)) sp.ferdig = true; // a finished match, replayed: straight to the result
+      if (!live) return;
+      if (min) {
+        spillLyd(egen);
+        R.vibrer(egen.tabbe ? [30, 40, 30] : 12);
+        tilKo(sp, etter, forPoeng, mobil);
+        R.vis();
+        R.si(trekkTekst(r, egen));
+      } else {
+        tilKo(sp, for_, forPoeng, [{ p: sete, t: x }].concat(mobil));
+        R.vis();
+      }
+    },
+    // The seat's person left (the room's «borte» move): the phone plays on for it from here.
+    borte(S, sete, okt) {
+      const sp = S.spill;
+      if (!paNett(sp) || !sp.r || !Number.isInteger(sete) || sete < 0 || sete >= sp.antall || forlot(sp, sete)) return;
+      const live = !okt.gjenspill && S.skjerm === "spill";
+      nullstillVisning();
+      const for_ = live ? JSON.stringify(sp.r) : null;
+      const forPoeng = sp.poeng.slice();
+      sp.borte.push(sete);
+      const mobil = mobilSpiller(sp);
+      tellRunde(sp);
+      if (okt.gjenspill && kampFerdig(sp)) sp.ferdig = true;
+      if (!live) return;
+      tilKo(sp, for_, forPoeng, mobil);
+      R.vis();
+    },
+    // (The round's points are read on «runde», a screen each phone opens and leaves by itself.)
+    skjerm: (S) => (S.spill && S.spill.ferdig ? "slutt" : "spill"),
+    // It is always a person's turn (the phone has played for the seats that were left), or nobody's.
+    tur: (S) => {
+      const sp = S.spill;
+      if (!paNett(sp) || !sp.r || sp.ferdig || rundeFerdig(sp)) return null;
+      return forlot(sp, sp.r.tur) ? null : sp.r.tur;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.r && (!!S.spill.ferdig || kampFerdig(S.spill)),
+  };
+
   // ---------- Screens ----------
 
   R.start({
     id: "fiskeren",
     versjon: 1,
     pagar,
+    nett: NETT,
     _motor: { Kasino, Mobil },
 
     tilstand: () => ({ oppsett: { motstandere: 1, niva: 2, mal: "21" }, spill: null, rekord: {} }),
@@ -870,6 +1132,7 @@
         R.t("Du kan bare eie ett bygg om gangen, og du kan ikke legge ut et kort mens du har et bygg på bordet."),
         R.t("Trykk «Ta» uten å velge kort på bordet, så tar kortet ditt så mye som mulig."),
         R.t("Fire kort hver og fire på bordet; nye kort deles når alle hendene er tomme. Den som tok sist, får det som ligger igjen når kortstokken er tom."),
+        R.t("På nett spiller dere to til fire med hver deres mobil – uten mobilspillere. Går noen midt i kampen, spiller mobilen videre for dem så lenge minst to av dere er igjen."),
       ],
     },
 
@@ -886,7 +1149,7 @@
               knapperHtml: R.ui.startKnapper({
                 pagar: aktiv,
                 fortsettTekst: aktiv ? R.t("Fortsett · runde {n}", { n: sp.runde }) : "",
-                ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler"),
+                ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
               }),
               merker: [
                 ["1–3", R.t("mobiler å slå")],
@@ -939,7 +1202,7 @@
         vis: spillHtml,
         inn(S) {
           if (!S.spill) return R.gaTil("hjem");
-          vis = null;
+          nullstillVisning();
           R.holdVaken();
           planleggMobil(FART.start);
         },
@@ -948,7 +1211,7 @@
         },
         ut() {
           stoppMobil();
-          vis = null;
+          nullstillVisning();
         },
       },
 
@@ -957,12 +1220,15 @@
         tilbake: "hjem",
         vis(S) {
           const sp = S.spill;
+          // (On the net the next round may have begun while this phone was elsewhere: inn() goes to the table.)
+          if (!sp || !rundeFerdig(sp)) return "";
           const res = sp.r.resultat;
           const ferdig = kampFerdig(sp);
           const v = vinnere(sp);
+          const m = meg(sp);
           let tittel;
-          if (ferdig) tittel = v.length === 1 ? (v[0] === 0 ? R.t("Du vinner kampen!") : R.t("{navn} vinner kampen!", { navn: navn(v[0]) })) : R.t("{navn} deler seieren!", { navn: R.ramsOpp(v.map(navn)) });
-          else tittel = res.poeng[0] === Math.max(...res.poeng) ? R.t("Du fikk flest poeng i runden!") : R.t("Du fikk {poeng} i runden.", { poeng: poengTekst(res.poeng[0]) });
+          if (ferdig) tittel = v.length === 1 ? (v[0] === m ? R.t("Du vinner kampen!") : R.t("{navn} vinner kampen!", { navn: navn(v[0]) })) : R.t("{navn} deler seieren!", { navn: navnene(sp, v) });
+          else tittel = res.poeng[m] === Math.max(...res.poeng) ? R.t("Du fikk flest poeng i runden!") : R.t("Du fikk {poeng} i runden.", { poeng: poengTekst(res.poeng[m]) });
           return `
             <h1 id="skjerm-tittel" class="ka-rundetittel">${esc(tittel)}</h1>
             <p class="ka-mal">${esc(R.t("Først til {n} poeng", { n: sp.mal }))}</p>
@@ -974,10 +1240,10 @@
           if (!sp || !rundeFerdig(sp)) return R.gaTil(sp ? "spill" : "hjem");
           R.slippVaken();
           const res = sp.r.resultat;
-          if (kampFerdig(sp) && vinnere(sp).includes(0)) {
+          if (kampFerdig(sp) && vinnere(sp).includes(meg(sp))) {
             R.lyd.fanfare();
             R.konfetti();
-          } else if (res.poeng[0] === Math.max(...res.poeng)) R.lyd.riktig();
+          } else if (res.poeng[meg(sp)] === Math.max(...res.poeng)) R.lyd.riktig();
           else R.lyd.pling();
         },
       },
@@ -988,16 +1254,26 @@
         vis(S) {
           const sp = S.spill;
           const v = sp.poeng.some((x) => x > 0) ? vinnere(sp) : [];
-          const duVant = v.includes(0);
+          const duVant = v.includes(meg(sp));
           let tittel;
           if (!v.length) tittel = R.t("Ingen vinner denne gangen");
           else if (v.length === 1) tittel = duVant ? R.t("Du vinner!") : R.t("{navn} vinner!", { navn: navn(v[0]) });
-          else tittel = R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(v.map(navn)), n: v.length });
+          else tittel = R.t("{navn} vinner!|{navn} vinner!", { navn: navnene(sp, v), n: v.length });
           const runder = sp.runde - (sp.lagt ? 0 : 1);
-          const etikett = `${R.flertall(runder, "runde", "runder")} · ${NIVANAVN[sp.niva].toLowerCase()}`;
+          const etikett = paNett(sp) ? R.flertall(runder, "runde", "runder") : `${R.flertall(runder, "runde", "runder")} · ${NIVANAVN[sp.niva].toLowerCase()}`;
           const tekst = duVant ? R.t("Godt jobba! Du fisket best.") : v.length ? R.t("Godt kjempa! Neste gang napper det for deg.") : "";
           const rader = Array.from({ length: sp.antall }, (_, p) => ({ navn: navn(p), i: avatarNr(p), poeng: sp.poeng[p] }));
           const rek = rekordHtml(S, sp.niva);
+          if (paNett(sp)) {
+            // Highest first; a seat that was left comes last and has no place.
+            const rekke = rader.map((_, p) => p).sort((a, b) => forlot(sp, a) - forlot(sp, b) || sp.poeng[b] - sp.poeng[a] || a - b);
+            return `
+            ${R.ui.banner({ tittel, etikett, tekst, stemning: v.length && !duVant ? "lei" : v.length ? "jubel" : "" })}
+            <ol class="poengliste">${rekke
+              .map((p) => `<li class="${v.includes(p) ? "leder" : ""}"><span class="plass-nr">${forlot(sp, p) ? "–" : 1 + sp.poeng.filter((x, q) => x > sp.poeng[p] && !forlot(sp, q)).length}</span>${R.avatar(avatarNr(p))}<span class="navn">${esc(navn(p))}${forlot(sp, p) ? ` <small class="ka-forlot">${esc(R.t("Forlot kampen"))}</small>` : ""}</span><span class="sum">${esc(sp.poeng[p])}</span></li>`)
+              .join("")}</ol>
+            ${R.nett.sluttDokk()}`;
+          }
           return `
             ${R.ui.banner({ tittel, etikett, tekst, stemning: v.length && !duVant ? "lei" : v.length ? "jubel" : "" })}
             ${R.ui.pall(rader)}
@@ -1010,7 +1286,7 @@
           const sp = S.spill;
           if (!sp) return R.gaTil("hjem");
           const v = sp.poeng.some((x) => x > 0) ? vinnere(sp) : [];
-          if (v.includes(0)) {
+          if (v.includes(meg(sp))) {
             R.lyd.fanfare();
             R.vibrer([40, 60, 120]);
             R.konfetti();
@@ -1057,9 +1333,12 @@
         const sp = S.spill;
         if (!sp || sp.ferdig || rundeFerdig(sp)) return;
         const r = sp.r;
+        const m = meg(sp);
         const k = Number(el.dataset.v);
-        if (!r.hender[0].includes(k)) return;
-        if (r.tur !== 0 || vis) return R.toast(R.t("Vent litt – {navn} tenker", { navn: navn(r.tur) }));
+        if (!r.hender[m].includes(k)) return;
+        // (On the net: the moves of the others are still being shown on this screen.)
+        const vistR = vist(sp).r;
+        if (vistR.tur !== m || vis || vistR !== r) return R.toast(R.t("Vent litt – {navn} tenker", { navn: navn(vistR.tur) }));
         if (sp.valgt && sp.valgt.k === k) sp.valgt = null;
         else sp.valgt = { k, bord: sp.valgt ? sp.valgt.bord : [] };
         R.lyd.klikk();
@@ -1067,7 +1346,7 @@
       },
       bord(el, e, S) {
         const sp = S.spill;
-        if (!sp || sp.ferdig || rundeFerdig(sp) || sp.r.tur !== 0 || vis) return;
+        if (!sp || sp.ferdig || rundeFerdig(sp) || sp.r.tur !== meg(sp) || vis || V) return;
         const i = Number(el.dataset.v);
         if (!sp.r.bord[i]) return;
         if (!sp.valgt || sp.valgt.k == null) return R.toast(R.t("Velg et kort fra hånda først"));
@@ -1078,14 +1357,14 @@
       },
       ta(el, e, S) {
         const sp = S.spill;
-        if (!sp || sp.r.tur !== 0 || vis || !sp.valgt) return;
+        if (!sp || sp.r.tur !== meg(sp) || vis || V || !sp.valgt) return;
         const valgt = sp.valgt.bord.length ? sp.valgt.bord : autoFangst(sp);
         gjor(S, { type: "ta", k: sp.valgt.k, valgt });
       },
       async bygg(el, e, S) {
         const sp = S.spill;
-        if (!sp || sp.r.tur !== 0 || vis || !sp.valgt || !sp.valgt.bord.length) return;
-        const valg = Kasino.byggValg(sp.r, 0, sp.valgt.k, sp.valgt.bord);
+        if (!sp || sp.r.tur !== meg(sp) || vis || V || !sp.valgt || !sp.valgt.bord.length) return;
+        const valg = Kasino.byggValg(sp.r, meg(sp), sp.valgt.k, sp.valgt.bord);
         if (!valg.length) return;
         let v = valg[0];
         if (valg.length > 1) {
@@ -1102,7 +1381,7 @@
       },
       legg(el, e, S) {
         const sp = S.spill;
-        if (!sp || sp.r.tur !== 0 || vis || !sp.valgt) return;
+        if (!sp || sp.r.tur !== meg(sp) || vis || V || !sp.valgt) return;
         gjor(S, { type: "legg", k: sp.valgt.k });
       },
       hjelp() {
@@ -1118,12 +1397,14 @@
       },
       poeng(el, e, S) {
         const sp = S.spill;
-        if (sp && rundeFerdig(sp)) R.gaTil("runde");
+        if (sp && rundeFerdig(vist(sp))) R.gaTil("runde");
       },
       "ny-runde"(el, e, S) {
         const sp = S.spill;
         if (!sp || !rundeFerdig(sp)) return;
         if (kampFerdig(sp)) return avsluttKamp(S);
+        // On the net the next deal is a move: the first tap in the room deals for everyone.
+        if (paNett(sp)) return void R.nett.send({ n: sp.runde + 1 });
         nyRunde(S);
         R.lyd.snu();
         R.gaTil("spill");
@@ -1163,11 +1444,13 @@
   function gjor(S, t) {
     const sp = S.spill;
     const r = sp.r;
-    if (!Kasino.erLovlig(r, 0, t)) {
+    if (!Kasino.erLovlig(r, meg(sp), t)) {
       R.lyd.feil();
       R.vibrer(30);
       return R.toast(R.t("Det går ikke – se «Bordet forklart»"));
     }
+    // On the net the move goes to the room: it is made when the room sends it back.
+    if (paNett(sp)) return void R.nett.send(Object.assign({}, t, { r: sp.runde, i: trekkNr(r) }));
     Kasino.utfor(r, 0, t);
     sp.valgt = null;
     spillLyd(r.sist);
