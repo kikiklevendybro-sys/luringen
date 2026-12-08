@@ -659,6 +659,11 @@ test("Låsesmeden: two secret codes, guesses in turn answered by the owner's pho
   const { createHash } = await import("node:crypto");
   const hash = (kode, salt) => createHash("sha256").update(JSON.stringify({ kode, salt })).digest("hex");
   const sov = () => new Promise((ok) => setTimeout(ok, 30));
+  // The check of a revealed code is a hash made by the browser's crypto, off the main thread: wait
+  // for its mark on the end screen (a fixed 30 ms lost the race on a busy build machine).
+  const ventPa = async (les, re) => {
+    for (let i = 0; i < 100 && !re.test(les()); i++) await sov();
+  };
   // One match: each seat guesses by its own plan (from its history); svarFeil: B's lock lies once.
   const kamp = (koder, plan, o = {}) => {
     const r = rom("lasesmeden", 2, { niva: 2 }, 20261115, o.kamp || 1);
@@ -720,7 +725,7 @@ test("Låsesmeden: two secret codes, guesses in turn answered by the owner's pho
   likt(a, sen, (x) => [x.klar, x.hash, x.runder.map((y) => y.gjett), x.resultat, x.avslort]);
   assert.ok(sen.S.spill.mistet, "a phone without its code knows it");
   a.def.nett.etter(a.S, {});
-  await sov();
+  await ventPa(() => a.def.skjermer.slutt.vis(a.S), /✓/);
   assert.match(a.def.skjermer.slutt.vis(a.S), /✓/, "A checks B's code against every answer");
   // B cracks with the same number of guesses: a draw. Only B cracks: B wins (also when B began).
   assert.equal(kamp([[1, 2, 3, 4], [1, 2, 3, 4]], [smart, smart]).a.S.spill.resultat.vinner, null);
@@ -735,7 +740,7 @@ test("Låsesmeden: two secret codes, guesses in turn answered by the owner's pho
   const l = kamp(kodene, [smart, dum], { svarFeil: true });
   for (const i of [1, 0]) l.r.trekk(i, { avslor: { kode: kodene[i], salt: "salt" + i } });
   l.a.def.nett.etter(l.a.S, {});
-  await sov();
+  await ventPa(() => l.a.def.skjermer.slutt.vis(l.a.S), /⚠/);
   assert.match(l.a.def.skjermer.slutt.vis(l.a.S), /⚠/);
 });
 
