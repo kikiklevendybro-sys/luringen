@@ -150,6 +150,13 @@ test("engine: Vanskelig beats Middels, as first and as second player", () => {
 });
 
 test("engine: the deep search yields many times (time slices)", () => {
+  // A fresh engine here too: with a transposition table left warm by the searches on the clock
+  // above, a fast machine finds the answer in a few thousand nodes and pauses only a few times
+  // (this stopped a publish on 2026-12-08).
+  const ny = { window: {}, performance, console, setTimeout, clearTimeout };
+  vm.createContext(ny);
+  vm.runInContext(readFileSync(join(ROT, "rusj/spill/fireren/spill.js"), "utf8"), ny);
+  const { Fire, Motor } = ny.window.Fireren;
   const b = Fire.nytt();
   const resultat = {};
   const gen = Motor.rot(b, 1, { dybde: 10 }, resultat);
