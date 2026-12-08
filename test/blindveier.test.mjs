@@ -310,6 +310,23 @@ test("kassetten: taps while the phone asks never start two recordings, and a que
   assert.ok(k.AC.opptak && k.AC.opptak.onaudioprocess);
 });
 
+test("kassetten: a browser that cannot wire the microphone to the recorder lets go of it and says so", async () => {
+  const k = await kassetten((m) => Promise.resolve(m.strom()));
+  k.AC.prototype.createScriptProcessor = () => {
+    throw new Error("NotSupportedError");
+  };
+  k.taOpp();
+  await pust();
+  assert.equal(k.mik.strommer.length, 1);
+  assert.equal(k.mik.strommer[0].stoppet, true, "the microphone is never left on");
+  assert.match(k.si(), INGEN_TILGANG);
+  assert.match(k.si(), /data-h="ta-a"/, "the record button is still there");
+  // The button is not dead: the next tap asks again.
+  k.taOpp();
+  await pust();
+  assert.equal(k.mik.spurt, 2);
+});
+
 test("kassetten: a microphone that answers after the screen is left does not record", async () => {
   let ja;
   const k = await kassetten(() => new Promise((r) => (ja = r)));

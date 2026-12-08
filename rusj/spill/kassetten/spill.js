@@ -201,10 +201,20 @@
       const biter = [];
       let antall = 0;
       let slutt = false;
-      const kilde = c.createMediaStreamSource(strom);
-      const proc = c.createScriptProcessor(4096, 1, 1);
-      const taus = c.createGain();
-      taus.gain.value = 0;
+      let kilde, proc, taus;
+      try {
+        kilde = c.createMediaStreamSource(strom);
+        proc = c.createScriptProcessor(4096, 1, 1);
+        taus = c.createGain();
+        taus.gain.value = 0;
+      } catch (e) {
+        // A browser that cannot wire the microphone to the recorder: the microphone is let go
+        // (never left on), and the player is told.
+        slipp();
+        okt("playback");
+        feil = "sperret";
+        return ferdig(false);
+      }
       const stopp = (avbrutt) => {
         if (slutt) return;
         slutt = true;

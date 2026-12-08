@@ -167,6 +167,22 @@ test("kassetten: one «ferdig» at the first verdict – not after «Angre», tu
   assert.equal(ferdig(k.sendt), 1);
 });
 
+test("kassetten: a game saved before this change, already past its first verdict, is not counted afterwards", async () => {
+  const lager = new Map();
+  let k = side("kassetten", lager);
+  k.S.antall = 2;
+  await k.def.handlinger.start(null, null, k.S);
+  kassettTur(k);
+  k.def.handlinger["neste-tur"](null, null, k.S);
+  const gammelt = JSON.parse(lager.get("rusj.kassetten.v1"));
+  delete gammelt.spill.talt;
+  lager.set("rusj.kassetten.v1", JSON.stringify(gammelt));
+  k = side("kassetten", lager);
+  assert.equal(k.S.spill.logg.length, 1);
+  kassettTur(k);
+  assert.equal(ferdig(k.sendt), 0);
+});
+
 // ---------- Spionen ----------
 
 // One round on one phone, from the cards to the result: time is up and the group does not agree.

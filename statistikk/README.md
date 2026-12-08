@@ -113,6 +113,12 @@ Natten etter (04:17 eller 05:17 norsk tid) legges alle hele måneder sammen. Fø
 
 **Hva det koster:** D1 er gratis opp til 5 millioner leste rader per døgn. Én visning av siden leser omtrent 63 dager × antall ulike tellere per dag (i dag noen hundre), pluss 50 rader for månedsdiagrammet: rundt 15 000–20 000 rader for 7 og 30 dager, opptil om lag 45 000 for 90 og 365 dager. Selv 50 visninger om dagen blir under 1 million. Nattjobben leser én rad per måned for å se hva som mangler, og én måned med dagstall når en ny måned skal legges sammen.
 
+## Brudd i tallrekkene
+
+Datoer der en teller skiftet betydning. Et hopp på disse dagene er ikke vekst.
+
+- **8. desember 2026:** «ferdig» for Panna, Spionen og Kassetten betyr heretter «første runde spilt» (før: hele kampen spilt til siste skjerm). Luringen teller «startet» og «ferdig» for første gang. Sidevisninger for den danske Luringen (Snyderen) telles som Luringen og ikke lenger som «annet».
+
 ## Slå alt av igjen
 
 1. Tøm `STAT_ADRESSE` i `scripts/rusj.mjs` og publiser rusj.no. Da sendes ingenting mer, og tekstene blir som før.
