@@ -101,5 +101,12 @@
   "Hva fant dere?": "Hvad fandt I?",
   "Ord ingen fant": "Ord, som ingen fandt",
   "Dere fant alt!": "I fandt det hele!",
-  "Endre oppsett": "Ændr opsætning"
+  "Endre oppsett": "Ændr opsætning",
+  "Da er runden din over, og ordene dine leveres.": "Så er din runde forbi, og dine ord bliver afleveret.",
+  "På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden, og ordene sammenlignes når alle har levert.": "Online leder alle samtidig i det samme net på hver sin mobil. Der går uret hele tiden, og ordene sammenlignes, når alle har afleveret.",
+  "Runden din er over": "Din runde er forbi",
+  "Venter på de andre …": "Venter på de andre …",
+  "Leverer ordene dine …": "Afleverer dine ord …",
+  "{n} av {m} har levert": "{n} af {m} har afleveret",
+  "Vis kåringen uten å vente": "Vis kåringen uden at vente"
 }

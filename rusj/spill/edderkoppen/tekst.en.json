@@ -101,5 +101,12 @@
   "Hva fant dere?": "What did you find?",
   "Ord ingen fant": "Words nobody found",
   "Dere fant alt!": "You found them all!",
-  "Endre oppsett": "Change settings"
+  "Endre oppsett": "Change settings",
+  "Da er runden din over, og ordene dine leveres.": "Then your go is over and your words are handed in.",
+  "På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden, og ordene sammenlignes når alle har levert.": "Online, everyone hunts at the same time in the same grid, each on their own phone. There the clock never stops, and the words are compared when everyone has handed theirs in.",
+  "Runden din er over": "Your go is over",
+  "Venter på de andre …": "Waiting for the others …",
+  "Leverer ordene dine …": "Handing in your words …",
+  "{n} av {m} har levert": "{n} of {m} have handed in",
+  "Vis kåringen uten å vente": "Show the results without waiting"
 }

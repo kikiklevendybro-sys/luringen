@@ -6,6 +6,20 @@
 // reached, sharing without words; #dagens opens the result; free play stopped early with «Stopp
 // klokka» and the «sist»/record line; two players together on one grid: the hand-over screen, a word
 // both found is struck out at «Kåringen», the evening's scoreboard. Language-neutral (rusj/SPRAK.md).
+// The home screen has «Spill med en venn på nett» and still fits a phone in the browser (390 × 664).
+// (The hunt on the net – a phone each – is test/nett/edderkoppen.mjs.)
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
+
+function bildemappe(id) {
+  const i = process.argv.indexOf("--bilder");
+  const rot = i > 0 ? resolve(process.argv[i + 1]) : join(tmpdir(), "rusj-e2e");
+  const mappe = join(rot, id);
+  mkdirSync(mappe, { recursive: true });
+  return mappe;
+}
+
 export default async function (t) {
   const DAGLIG = t.nokkel("daglig");
   const tilstand = () => t.tilstand();
@@ -62,6 +76,20 @@ export default async function (t) {
   t.sjekk((await t.js("Rusj.app._motor.FORSTE")) === (await t.js("Rusj.dag(new Date(Date.UTC(2026, 10, 14, 12))).nr")), "Edderkoppen nr. 1 skal være 14. november 2026");
   t.sjekk(await t.finnes('.hjem-knapper .knapp.stor[data-h="dag"]') && (await t.finnes('[data-h="fri"]')) && (await t.finnes('[data-h="sammen"]')), "Hjem mangler dagens rutenett, fritt spill eller sammen");
   await t.bilde("hjem");
+  t.sjekk(await t.finnes('.hjem-knapper [data-h="nett-apne"]'), "Hjem mangler «Spill med en venn på nett»");
+  const [B0, H0] = await t.js("[window.innerWidth, window.innerHeight]");
+  if (B0 <= H0) {
+    // A phone in the browser (390 × 664): the four buttons, the links and the fact chips fit the first screen
+    await t.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 2, mobile: true });
+    await t.sov(400);
+    // (On a busy machine the screen may still be sliding its 10 px into place: wait until it rests.)
+    await t.vent(`document.querySelector(".merker li:last-child").getBoundingClientRect().bottom <= 664`, 3000).catch(() => {});
+    const bunn = await t.js(`Math.round(document.querySelector(".merker li:last-child").getBoundingClientRect().bottom)`);
+    t.sjekk(bunn <= 664, `Hjem-skjermen får ikke plass på 390×664 (merkene slutter på ${bunn} px)`);
+    await t.skjermbilde(join(bildemappe(t.id), "hjem-390x664.png"));
+    await t.send("Emulation.setDeviceMetricsOverride", { width: B0, height: H0, deviceScaleFactor: 2, mobile: true });
+    await t.sov(300);
+  }
 
   // ---------- Today's grid ----------
   await t.klikk('[data-h="dag"]', 400);

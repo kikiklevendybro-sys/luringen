@@ -5028,3 +5028,109 @@ test("Bedreviteren: a seat that leaves is never waited for and is not ranked, th
   likt(r2.tlf[0], r2.tlf[2]);
   likt(r2.tlf[0], r2.sen(0));
 });
+
+// ---------- Edderkoppen ----------
+
+test("Edderkoppen: three phones – the room's grid, one move per player with the places of its words, the comparison when all are in; anything but a place in the grid's answers is dropped", () => {
+  const r = rom("edderkoppen", 3, { stryk: true });
+  const [a, b, c] = r.tlf;
+  const sp = () => a.S.spill;
+  const M = a.def._motor;
+  const svar = a.def._svar(sp().r);
+  assert.equal(a.S.modus, "nett");
+  assert.equal(Array.from(sp().r).length, 16);
+  assert.ok(a.window.RUSJ_DATA.rutenett.fri.includes(sp().r), "a grid of the free pool");
+  assert.ok(svar.length >= 30);
+  likt(a, b);
+  const andre = new Set([1, 2, 3, 4, 5, 6].map((fro) => rom("edderkoppen", 2, {}, fro).tlf[0].S.spill.r));
+  assert.ok(andre.size > 3, "other rooms, other grids");
+  assert.equal(sp().stryk, true);
+  assert.equal(rom("edderkoppen", 2, { stryk: false }).tlf[0].S.spill.stryk, false);
+  assert.equal(rom("edderkoppen", 2, { stryk: "nei" }).tlf[0].S.spill.stryk, true, "a setup the game cannot read: the standard one");
+  assert.equal(a.def.nett.oppsettTekst({ stryk: false }), "Alle ord teller");
+  assert.equal(a.def.nett.oppsettTekst({}), "Like ord strykes");
+
+  assert.equal(a.def.nett.tur(a.S), 0, "my turn while my words are not in");
+  assert.equal(a.def.nett.skjerm(a.S), "brett");
+  // A's words: only whole numbers inside the answer list count, each once – never a text.
+  r.trekk(0, { ord: [2, 0, 1, 2, -1, 99999, "3", 1.5, null, "<b>x</b>"] });
+  assert.deepEqual(somJson(sp().inn), [[0, 1, 2], null, null]);
+  r.trekk(0, { ord: [5] }); // one move per player
+  r.trekk(1, { ord: "0,1" }); // not a list
+  r.trekk(1, { lukk: 1 }); // has not delivered
+  r.trekk(0, { lukk: 1 }); // one of three has delivered: not from one phone alone
+  r.trekk(0, { lukk: 2 });
+  assert.deepEqual(somJson(sp().inn), [[0, 1, 2], null, null]);
+  assert.equal(sp().ferdig, false);
+  assert.equal(a.def.nett.skjerm(a.S), "n-venter");
+  assert.equal(a.def.nett.tur(a.S), 1, "then the first one still to deliver");
+  assert.equal(b.def.nett.tur(b.S), 1);
+  assert.equal(b.def.nett.skjerm(b.S), "brett");
+  r.trekk(1, { ord: [3, 2] });
+  assert.equal(sp().ferdig, false);
+  r.trekk(2, { ord: [] });
+  assert.ok(a.def.nett.ferdig(a.S));
+  assert.equal(c.def.nett.skjerm(c.S), "kaaring");
+  r.trekk(2, { ord: [7] }); // over
+  assert.deepEqual(somJson(sp().inn), [[0, 1, 2], [2, 3], []]);
+  // «Kåringen» as «Sammen» has it: the word both found is struck out.
+  const lister = sp().inn.map((l) => l.map((k) => svar[k]));
+  assert.deepEqual(somJson(M.gruppePoeng(lister, sp().stryk)), [M.poeng(svar[0]) + M.poeng(svar[1]), M.poeng(svar[3]), 0]);
+  likt(a, b);
+  likt(a, c);
+  likt(a, r.sen(1));
+
+  // Every answer of the fullest grid fits one move (the room takes 1 KB).
+  const flest = Math.max(...a.window.RUSJ_DATA.rutenett.fri.map((g) => a.def._svar(g).length));
+  assert.ok(JSON.stringify({ ord: Array.from({ length: flest }, (_, k) => k) }).length < 1000, `${flest} answers`);
+
+  // Two of three have delivered: one of them may show «Kåringen» without the third (it has no words).
+  const r2 = rom("edderkoppen", 3, {});
+  const s2 = () => r2.tlf[2].S.spill;
+  r2.trekk(0, { ord: [4] });
+  r2.trekk(1, { ord: [4, 6] });
+  r2.trekk(2, { lukk: 1 }); // has not delivered itself
+  assert.equal(s2().ferdig, false);
+  r2.trekk(1, { lukk: 1 });
+  assert.ok(s2().ferdig);
+  assert.deepEqual(somJson(s2().inn), [[4], [4, 6], []]);
+  likt(r2.tlf[0], r2.sen(2));
+  // Two phones: the one who has delivered is enough.
+  const r3 = rom("edderkoppen", 2, {});
+  r3.trekk(1, { ord: [1] });
+  r3.trekk(1, { lukk: 1 });
+  assert.ok(r3.tlf[0].def.nett.ferdig(r3.tlf[0].S));
+});
+
+test("Edderkoppen: a seat that leaves is never waited for, its words no longer count and strike nobody's", () => {
+  const r = rom("edderkoppen", 4, {});
+  const [a, b] = r.tlf;
+  const sp = () => a.S.spill;
+  r.trekk(0, { ord: [0, 1] });
+  r.trekk(3, { ord: [1, 2] });
+  r.trekk(1, { ord: [1, 4] });
+  r.borte(3);
+  assert.deepEqual(somJson(sp().ute), [3]);
+  assert.equal(sp().inn[3], null, "its words are gone");
+  assert.equal(sp().ferdig, false, "C is still hunting");
+  assert.equal(a.def.nett.tur(a.S), 2);
+  r.trekk(3, { ord: [7] }); // gone
+  r.borte(2); // never delivered: not waited for
+  assert.ok(a.def.nett.ferdig(a.S));
+  assert.deepEqual(somJson(sp().inn), [[0, 1], [1, 4], null, null]);
+  assert.deepEqual(somJson(sp().ute), [3, 2]);
+  likt(a, b);
+  likt(a, r.sen(1));
+  // Nobody has delivered when a seat leaves: the others hunt on.
+  const r2 = rom("edderkoppen", 3, {});
+  r2.borte(0);
+  assert.equal(r2.tlf[1].S.spill.ferdig, false);
+  assert.equal(r2.tlf[1].def.nett.tur(r2.tlf[1].S), 1);
+  r2.trekk(1, { ord: [0] });
+  r2.trekk(1, { lukk: 1 }); // two seats in: the one is enough
+  assert.ok(r2.tlf[2].def.nett.ferdig(r2.tlf[2].S));
+  // Under two the match is over (the room ends it too).
+  const r3 = rom("edderkoppen", 2, {});
+  r3.borte(1);
+  assert.ok(r3.tlf[0].def.nett.ferdig(r3.tlf[0].S));
+});
