@@ -1,7 +1,8 @@
-// The arcade games' daily rounds and shares: Slangen's «Dagens bane». The levels come from the
-// date alone (the game's own generator, never Math.random), so the first days are locked here by
-// hash: a change to the generator that moves them fails this test. The game pages run in node:vm
-// (test/spillside.mjs) with a fixed date.
+// The arcade games' daily rounds and shares: Slangen's «Dagens bane», Bobla's «Dagens brett», and
+// «Del rekorden» in Planeten and Maneten. The daily levels come from the date alone (each game's own
+// generator, never Math.random), so the first days are locked here by hash: a change to a generator
+// that moves them fails this test. The game pages run in node:vm (test/spillside.mjs) with a fixed
+// date.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -448,7 +449,7 @@ test("Bobla: the daily share holds results only, with the challenge link", () =>
   assert.equal(JSON.parse(tapt.lager.get("rusj.daglig")).bobla.res, "340 poeng");
 });
 
-// ---------- Planeten: «Del rekorden» ----------
+// ---------- Planeten and Maneten: «Del rekorden» ----------
 
 test("Planeten: «Del rekorden» shares the best score with a card – no name, nothing in the address", () => {
   const lager = new Map();
@@ -480,4 +481,30 @@ test("Planeten: «Del rekorden» shares the best score with a card – no name, 
   assert.match(html, /data-h="del"[^>]*>Del resultatet</);
   assert.match(html, /data-h="del-rekord"/);
   assert.equal(G.rundeDeling(S, vanlig).tekst, `🪐 Planeten · 800 poeng · Største planet: ${Fys.NAVN[4]}. Klarer du å lage sola?`);
+});
+
+test("Maneten: «Del rekorden» shares the longest swim with a card – no name, nothing in the address", () => {
+  const lager = new Map();
+  lager.set("rusj.felles", JSON.stringify({ lyd: false, navn: ["Testnavn"] }));
+  lager.set("rusj.maneten.v1", JSON.stringify({ skjerm: "hjem", rekord: 1412, perler: 80, sist: { meter: 300, perler: 4 }, spilt: 9, spill: null }));
+  const { S, def, window } = side("maneten", lager);
+  const G = window.Maneten.spill;
+  assert.deepEqual([S.rekord, S.perler, S.spilt], [1412, 80, 9]);
+  const d = mellom(G.rekordDeling(S));
+  assert.equal(d.tekst, "🪼 Maneten · Min rekord: 1 412 m. Hvor langt kommer du?");
+  assert.equal(d.url, "https://rusj.no/maneten/");
+  assert.deepEqual(d.kort, { tittel: "Min rekord", linjer: ["1 412 m"] });
+  assert.ok(!JSON.stringify(d).includes("Testnavn"));
+  assert.match(def.skjermer.hjem.vis(S), /data-h="del-rekord"/);
+  assert.doesNotMatch(def.skjermer.hjem.vis({ ...S, rekord: 0, spilt: 0, sist: null, perler: 0 }), /data-h="del-rekord"/);
+  const ny = { meter: 1500, perler: 12, hva: "stein", gml: 1412, nyRekord: true, forste: false };
+  S.rekord = 1500;
+  S.spill = { st: { d: 0, perler: 12 }, ferdig: true, status: "over", resultat: ny };
+  assert.match(def.skjermer.slutt.vis(S), /data-h="del"[^>]*>Del rekorden</);
+  assert.deepEqual(mellom(G.rundeDeling(S, ny)), { tittel: "Maneten", tekst: "🪼 Maneten · Min rekord: 1 500 m · 12 perler. Hvor langt kommer du?", url: "https://rusj.no/maneten/", kort: { tittel: "Min rekord", linjer: ["1 500 m", "12 perler"] } });
+  const vanlig = { meter: 200, perler: 3, hva: "vegg", gml: 1500, nyRekord: false, forste: false };
+  S.spill = { st: { d: 0, perler: 3 }, ferdig: true, status: "over", resultat: vanlig };
+  const html = def.skjermer.slutt.vis(S);
+  assert.match(html, /data-h="del"[^>]*>Del resultatet</);
+  assert.match(html, /data-h="del-rekord"/);
 });

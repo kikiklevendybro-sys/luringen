@@ -219,10 +219,8 @@
   })();
 
   const R = window.Rusj;
-  if (!R) {
-    window.Maneten = { Dyp };
-    return;
-  }
+  window.Maneten = { Dyp };
+  if (!R) return;
   const esc = R.esc;
   const TAU = Math.PI * 2;
   const BLEKK = "#170e2b";
@@ -740,6 +738,27 @@
     R.statistikk("ferdig", { meter, perler: st.perler, sek: Math.round(sp.tid / 1000) });
   }
 
+  // ---------- Sharing ----------
+
+  // «Del rekorden»: the longest swim on this phone (with its pearls when it was just made). Only
+  // results: no name, nothing in the address.
+  function rekordDeling(S, r = null) {
+    if (!S.rekord) return null;
+    const meter = metTekst(S.rekord);
+    const perler = r ? R.flertall(r.perler, "perle", "perler") : "";
+    const tekst = `🪼 ${R.t("Maneten")} · ${R.t("Min rekord: {meter}", { meter })}${perler ? ` · ${perler}` : ""}. ${R.t("Hvor langt kommer du?")}`;
+    return { tittel: R.t("Maneten"), tekst, url: ADRESSE, kort: { tittel: R.t("Min rekord"), linjer: perler ? [meter, perler] : [meter] } };
+  }
+  // «Del resultatet»: this swim (a new record shares as the record).
+  function rundeDeling(S, r) {
+    if (!r) return null;
+    if (r.nyRekord || r.forste) return rekordDeling(S, r);
+    const perler = R.flertall(r.perler, "perle", "perler");
+    const tekst = `🪼 ${R.t("Maneten")} · ${metTekst(r.meter)} · ${perler}. ${R.t("Hvor langt kommer du?")}`;
+    return { tittel: R.t("Maneten"), tekst, url: ADRESSE, kort: { tittel: R.t("Maneten"), linjer: [metTekst(r.meter), perler] } };
+  }
+  const del = (d) => d && R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+
   // A press: start, or (after a crash) a new run at once, or just hold.
   function trykkNed(S) {
     const sp = S.spill;
@@ -1023,7 +1042,7 @@
             knapperHtml: R.ui.startKnapper({
               pagar: aktiv,
               fortsettTekst: aktiv ? R.t("Fortsett · {stilling}", { stilling: metTekst(m(sp.st.d)) }) : "",
-              ekstraHtml: R.ui.lenkerad(R.ui.lenke(R.t("Slik spiller du"), "regler")) + (linjer.length ? `<section class="ma-rekorder" aria-label="${esc(R.t("Dine resultater"))}"><ul>${linjer.join("")}</ul></section>` : ""),
+              ekstraHtml: R.ui.lenkerad(S.rekord ? R.ui.lenke(R.t("Del rekorden"), "del-rekord") : "", R.ui.lenke(R.t("Slik spiller du"), "regler")) + (linjer.length ? `<section class="ma-rekorder" aria-label="${esc(R.t("Dine resultater"))}"><ul>${linjer.join("")}</ul></section>` : ""),
             }),
             merker: [
               ["1", R.t("finger")],
@@ -1108,9 +1127,9 @@
               <div class="ma-tall"><b>${esc(R.tall(r.perler))}</b><span>${esc(R.t("perle|perler", { n: r.perler }))}</span></div>
             </div>
             <p class="hjelp">${esc(linje)}</p>
-            <div class="ma-del">${R.ui.knapp2(R.t("Del resultatet"), "del")}</div>
+            <div class="ma-del">${R.ui.knapp2(r.nyRekord || r.forste ? R.t("Del rekorden") : R.t("Del resultatet"), "del")}</div>
             ${R.ui.flereSpill({ antall: 1 })}
-            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(`<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
+            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(!(r.nyRekord || r.forste) && S.rekord ? R.ui.lenke(R.t("Del rekorden"), "del-rekord") : "", `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
         },
         inn(S) {
           const sp = S.spill;
@@ -1154,13 +1173,11 @@
         nyttSpill(S);
         R.gaTil("spill");
       },
-      del(el, e, S) {
-        const r = S.spill && S.spill.resultat;
-        if (!r) return;
-        const perler = R.flertall(r.perler, "perle", "perler");
-        const tekst = `🪼 ${R.t("Maneten")} · ${metTekst(r.meter)} · ${perler}. ${R.t("Hvor langt kommer du?")}`;
-        R.del(R.t("Maneten"), tekst, ADRESSE, { kort: { tittel: R.t("Maneten"), linjer: [metTekst(r.meter), perler] } });
-      },
+      del: (el, e, S) => del(rundeDeling(S, S.spill && S.spill.resultat)),
+      "del-rekord": (el, e, S) => del(rekordDeling(S)),
     }),
   });
+
+  // For the tests (node:vm): the shares.
+  window.Maneten.spill = { rekordDeling, rundeDeling };
 })();

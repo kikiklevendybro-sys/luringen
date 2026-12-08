@@ -54,5 +54,8 @@
   "Rekord!": "Best!",
   "perle|perler": { "one": "pearl", "other": "pearls" },
   "Del resultatet": "Share your score",
-  "Spill igjen": "Play again"
+  "Spill igjen": "Play again",
+  "Min rekord: {meter}": "My best: {meter}",
+  "Min rekord": "My best",
+  "Del rekorden": "Share your best"
 }

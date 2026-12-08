@@ -5,8 +5,24 @@
 // continue; a crash leaves the board with a small card and one press starts the next run; «Se
 // resultatet»; a new record goes to the result screen by itself; 300 m gives the sticker; small
 // phones and a phone on its side fit; home remembers the record, the pearls and the last run; a
-// tampered save is dropped. Runs in every edition: texts are checked in Norwegian only (t.norsk).
+// tampered save is dropped. «Del resultatet» on an ordinary run (with «Del rekorden» one tap away),
+// «Del rekorden» on a new record (the text, the 1080×1350 card, the plain address) and on home.
+// Runs in every edition: texts are checked in Norwegian only (t.norsk).
 export default async function (t) {
+  // The phone's share sheet, stood in for: with files (a card) or without.
+  async function delt(sel, filer = false) {
+    await t.js(`window.__delt = null; navigator.canShare = ${filer ? "(d) => !!(d && d.files && d.files.length)" : "() => false"}; navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }`);
+    await t.klikk(sel, 100);
+    await t.vent("window.__delt", 5000);
+    return t.js(`(async () => {
+      const d = window.__delt;
+      const f = d.files && d.files[0];
+      if (!f) return { tekst: d.text, url: d.url };
+      const bm = await createImageBitmap(f);
+      const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+      return { tekst: d.text, type: f.type, b: bm.width, h: bm.height, b64 };
+    })()`);
+  }
   const st = () => t.js("JSON.parse(JSON.stringify(Rusj.S.spill.st))");
   const status = () => t.js("Rusj.S.spill.status");
   const sett = (kode) => t.js(`(() => { const sp = Rusj.S.spill; const st = sp.st; ${kode}; Rusj.lagre(); })()`);
@@ -141,11 +157,13 @@ export default async function (t) {
   await t.vent("document.querySelector('.skjerm-slutt')", 5000);
   await t.sov(900);
   await t.bilde("slutt", true);
-  t.sjekk(await t.finnes('[data-h="del"]'), "Resultatet mangler «Del»");
+  t.sjekk(!t.norsk || (await t.tekst('.ma-del [data-h="del"]')) === "Del resultatet", "Resultatet mangler «Del resultatet»");
+  t.sjekk(await t.finnes('.dokk [data-h="del-rekord"]'), "Resultatet mangler «Del rekorden»");
   t.sjekk(await t.finnes(`.dokk a.lenke[href="${t.forside}"]`), "Sluttskjermen mangler «Alle spill»");
   t.sjekk(await t.friForDokk(".ma-resultat"), "Resultatet ligger bak dokken");
   t.sjekk(!t.norsk || /traff veggen/i.test(await t.tekst(".banner")), "Resultatet sier ikke hva maneten traff");
-  await t.klikk('[data-h="del"]', 600);
+  let d = await delt('.ma-del [data-h="del"]');
+  t.sjekk((t.norsk ? /^🪼 Maneten · [\d\s\u00a0]+ m · \d+ perler?\. Hvor langt kommer du\?$/ : /\d/).test(d.tekst) && !/#/.test(d.url), `«Del resultatet» deler feil: ${JSON.stringify(d)}`);
 
   // «Spill igjen»; a new record goes to the result screen by itself.
   await t.klikk('[data-h="igjen"]');
@@ -158,6 +176,15 @@ export default async function (t) {
   await t.sov(500);
   t.sjekk((!t.norsk || /Ny rekord/.test(await t.tekst("#skjerm h1"))) && (await t.tilstand()).rekord >= rekord + 5, "En ny rekord gikk ikke til resultatskjermen");
   await t.bilde("ny-rekord");
+  t.sjekk(!t.norsk || (await t.tekst('.ma-del [data-h="del"]')) === "Del rekorden", "En ny rekord har ikke «Del rekorden»");
+  d = await delt('.ma-del [data-h="del"]', true);
+  t.sjekk((t.norsk ? /^🪼 Maneten · Min rekord: [\d\s\u00a0]+ m · \d+ perler?\. Hvor langt kommer du\?/ : /\d/).test(d.tekst) && d.type === "image/png" && d.b === 1080 && d.h === 1350 && !d.tekst.includes("#"), `«Del rekorden» deler feil: ${JSON.stringify({ ...d, b64: undefined })}`);
+  // DELKORT=<folder>: keep the card to look at.
+  if (d.b64 && process.env.DELKORT) {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.DELKORT, { recursive: true });
+    writeFileSync(`${process.env.DELKORT}/maneten-rekord-${t.sprak}.png`, Buffer.from(d.b64, "base64"));
+  }
 
   // Small phones and a phone on its side: the cave and the pad fit, the page never scrolls.
   await t.klikk('[data-h="igjen"]');
@@ -184,6 +211,8 @@ export default async function (t) {
   await t.klikk("#tilbake");
   await t.vent("document.querySelector('.ma-rekorder')");
   t.sjekk((await t.antall(".ma-rekorder li")) === 3, "Hjem viser ikke rekord, perler og «sist»");
+  d = await delt('[data-h="del-rekord"]');
+  t.sjekk((t.norsk ? /Min rekord: [\d\s\u00a0]+ m\./ : /\d/).test(d.tekst), `«Del rekorden» på hjem deler feil: ${JSON.stringify(d)}`);
   await t.bilde("hjem-rekord");
 
   // A tampered save is dropped

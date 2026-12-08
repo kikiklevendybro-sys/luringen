@@ -54,5 +54,8 @@
   "Rekord!": "Rekord!",
   "perle|perler": { "one": "perle", "other": "perler" },
   "Del resultatet": "Del resultatet",
-  "Spill igjen": "Spil igen"
+  "Spill igjen": "Spil igen",
+  "Min rekord: {meter}": "Min rekord: {meter}",
+  "Min rekord": "Min rekord",
+  "Del rekorden": "Del rekorden"
 }
