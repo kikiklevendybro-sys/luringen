@@ -204,7 +204,6 @@
   "Valget ditt sendes så snart mobilen er på nett igjen.": "Your choice will go as soon as the phone is back online.",
   "Ditt valg": "Your choice",
   "Venter på de andre …": "Waiting for the others …",
-  "Send på nytt": "Send again",
   "Gå videre uten {navn}": "Move on without {navn}",
   "Gå videre uten de som mangler": "Move on without the rest",
   "{navn} går videre når dere er klare.": "{navn} moves on when you’re ready.",
@@ -222,6 +221,6 @@
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst to. Er dere bare to, er kampen over for begge.": "If someone leaves the match, the rest of you play on as long as there are at least two of you. If there are only two of you, the match is over for both.",
   "Pakkene og antall dilemmaer velger den som lager rommet. Pakkene merket 18+ er bare for voksne.": "Whoever makes the room chooses the packs and the number of dilemmas. The packs marked 18+ are for adults only.",
   "På nett spiller dere «Alle velger». «I vinglestolen» er for én mobil på rundgang.": "Online you play ‘Everyone chooses’. ‘In the hot seat’ is for one phone passed round.",
-  "Bare valgene går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.": "Only your choices go through the room to the other phones. The room is deleted a day after the last move at the latest.",
+  "På nett går valgene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the choices go through the room to the other phones. The room is deleted no later than a day after the last activity.",
   "På nett har alle sin egen mobil: dere velger i hemmelighet, og mobilene viser hvem som valgte hva.": "Online, everyone has their own phone: you choose in secret, and the phones show who chose what."
 }

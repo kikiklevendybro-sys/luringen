@@ -848,3 +848,9 @@ html[data-spill="sladrehanken"] .skjerm-n-svar > .bunke:not(.kompakt) {
   text-align: center;
   text-wrap: balance;
 }
+
+/* On the net: a screen drawn again once the way on has appeared for the others (after a wait) does
+   not play its entrance again – what has landed stays landed (loops go on). */
+#skjerm:has(> .nett-rolig) * {
+  animation-delay: -60s !important;
+}

@@ -37,9 +37,10 @@
 //   maksSteg: 200,
 // }
 // The pages are driven through hooks all three games share: [data-nett-valg] (the choosing part),
-// [data-nett-teller] (the count), [data-nett-sendt] (my choice is in the room's list),
+// [data-nett-teller] (the count), [data-nett-sendt] (my choice is in the room's list), .sender (my
+// choice is on its way),
 // [data-h="n-lukk"] (go on without the missing ones), button[data-h="n-neste"] (the next card: a
-// .knapp for the one who leads, a .lenke for the others).
+// .knapp for the one who leads; for the others a .lenke that appears after 20 s on their screen).
 const LOKALE = ["Lokal Alfa", "Lokal Beta", "Lokal Gamma"];
 
 export async function stemRom(t, o) {
@@ -53,11 +54,13 @@ export async function stemRom(t, o) {
   const nokkel = (sp) => JSON.stringify(o.nokkel(sp));
   const iKamp = `Rusj.nett.aktiv() && ${SPILLER}.includes(Rusj.S.skjerm)`;
   let inne = tlf.slice();
-  // Wait until every phone still in has the same state.
+  // Wait until every phone still in has the same state, and no phone has a choice on its way (a
+  // copy the room turned down goes again a moment later, in its turn).
   const likt = async (hva) => {
     for (let forsok = 0; forsok < 60; forsok++) {
       const alle = await Promise.all(inne.map(async (p) => nokkel(await p.spill())));
-      if (alle.every((x) => x === alle[0])) return;
+      const sender = await Promise.all(inne.map((p) => p.finnes("#skjerm .sender")));
+      if (alle.every((x) => x === alle[0]) && !sender.some(Boolean)) return;
       await t.sov(200);
     }
     t.feil(`Mobilene er uenige etter ${hva}`);
@@ -187,13 +190,17 @@ export async function stemRom(t, o) {
       if (!ferdig && (await a.js(`(${o.resultat})(Rusj.S.spill)`))) {
         kort++;
         if (kort === 1) {
-          // The one who leads has the button; the others wait, with a way on if that phone is away.
+          // The one who leads has the button; the others wait – and get a way on after a while on
+          // their own screen, so a leader who is away stops nobody (but nobody hurries the result
+          // away from the others).
           const knapper = await Promise.all(inne.map((p) => p.finnes('#skjerm .knapp[data-h="n-neste"]')));
           t.sjekk(knapper.filter(Boolean).length === 1, `«Neste kort» er hos ${knapper.filter(Boolean).length} mobiler, ikke én`);
           const venter = inne[knapper.indexOf(false)];
-          t.sjekk((await venter.finnes("#skjerm .dokk .nett-vent")) && (await venter.finnes('#skjerm .lenke[data-h="n-neste"]')), `${venter.navn} har ingen vei videre fra resultatet`);
+          t.sjekk((await venter.finnes("#skjerm .dokk .nett-vent")) && !(await venter.finnes('#skjerm [data-h="n-neste"]')), `${venter.navn} kan gå videre fra resultatet med en gang`);
           await t.sov(1200); // (the stamp lands with a delay)
           for (const p of inne) await p.bilde("resultat");
+          await venter.vent(`document.querySelector('#skjerm .lenke[data-h="n-neste"]')`, 25000).catch(() => t.feil(`${venter.navn} har ingen vei videre fra resultatet etter 20 s`));
+          await venter.bilde("resultat-vent");
         }
         if (!reaksjon) {
           reaksjon = true;

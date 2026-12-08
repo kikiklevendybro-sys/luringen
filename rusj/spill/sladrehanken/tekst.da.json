@@ -148,7 +148,6 @@
   "Sender svaret ditt …": "Sender dit svar …",
   "Svaret ditt sendes så snart mobilen er på nett igjen.": "Dit svar bliver sendt, så snart mobilen er online igen.",
   "Venter på de andre …": "Venter på de andre …",
-  "Send på nytt": "Send igen",
   "Gå videre uten {navn}": "Gå videre uden {navn}",
   "Gå videre uten de som mangler": "Gå videre uden dem, der mangler",
   "{navn} avgjør om historien gir livet tilbake.": "{navn} afgør, om historien giver livet tilbage.",
@@ -172,6 +171,6 @@
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst to. Er dere bare to, er kampen over for begge.": "Forlader nogen kampen, spiller I andre videre, så længe I er mindst to. Er I kun to, er kampen slut for begge.",
   "På nett spiller dere «Fem liv», og kortene kommer alltid fra pakkene.": "Online spiller I »Fem liv«, og kortene kommer altid fra pakkerne.",
   "Pakkene og hvor lenge spillet varer, velger den som lager rommet. Pakkene merket 18+ er bare for voksne.": "Den, der laver rummet, vælger pakkerne og hvor længe spillet varer. Pakkerne mærket 18+ er kun for voksne.",
-  "Bare svarene (har eller har aldri) går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.": "Kun svarene (har eller har aldrig) går gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste træk.",
+  "På nett går svarene gjennom rommet til de andre mobilene, og alle i rommet ser hva du svarte. Rommet slettes senest et døgn etter siste aktivitet.": "Online går svarene gennem rummet til de andre mobiler, og alle i rummet kan se, hvad du svarede. Rummet slettes senest et døgn efter sidste aktivitet.",
   "På nett har alle sin egen mobil: dere svarer i hemmelighet, og mobilene viser hvem som har gjort det.": "Online har alle deres egen mobil: I svarer i hemmelighed, og mobilerne viser, hvem der har gjort det."
 }

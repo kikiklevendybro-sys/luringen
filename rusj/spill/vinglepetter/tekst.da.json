@@ -204,7 +204,6 @@
   "Valget ditt sendes så snart mobilen er på nett igjen.": "Dit valg bliver sendt, så snart mobilen er online igen.",
   "Ditt valg": "Dit valg",
   "Venter på de andre …": "Venter på de andre …",
-  "Send på nytt": "Send igen",
   "Gå videre uten {navn}": "Gå videre uden {navn}",
   "Gå videre uten de som mangler": "Gå videre uden dem, der mangler",
   "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
@@ -222,6 +221,6 @@
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst to. Er dere bare to, er kampen over for begge.": "Forlader nogen kampen, spiller I andre videre, så længe I er mindst to. Er I kun to, er kampen slut for begge.",
   "Pakkene og antall dilemmaer velger den som lager rommet. Pakkene merket 18+ er bare for voksne.": "Den, der laver rummet, vælger pakkerne og antallet af dilemmaer. Pakkerne mærket 18+ er kun for voksne.",
   "På nett spiller dere «Alle velger». «I vinglestolen» er for én mobil på rundgang.": "Online spiller I »Alle vælger«. »I den varme stol« er til én mobil, der går på omgang.",
-  "Bare valgene går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.": "Kun valgene går gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste træk.",
+  "På nett går valgene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online går valgene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
   "På nett har alle sin egen mobil: dere velger i hemmelighet, og mobilene viser hvem som valgte hva.": "Online har alle deres egen mobil: I vælger i hemmelighed, og mobilerne viser, hvem der valgte hvad."
 }

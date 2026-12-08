@@ -119,13 +119,14 @@
   "Sender valget ditt …": "Sender dit valg …",
   "Valget ditt sendes så snart mobilen er på nett igjen.": "Dit valg bliver sendt, så snart mobilen er online igen.",
   "Venter på de andre …": "Venter på de andre …",
-  "Send på nytt": "Send igen",
   "Gå videre uten {navn}": "Gå videre uden {navn}",
   "Gå videre uten de som mangler": "Gå videre uden dem, der mangler",
   "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
   "Hvem pekte på hvem?": "Hvem pegede på hvem?",
   "Fra {navn}": "Fra {navn}",
   "Pekte ikke: {navn}": "Pegede ikke: {navn}",
+  "Forlot kampen – teller ikke": "Forlod kampen – tæller ikke",
+  "Alle fingrene pekte på noen som forlot kampen.": "Alle fingrene pegede på nogen, der forlod kampen.",
   "Poeng": "Point",
   "{pakke} (18+)": "{pakke} (18+)",
   "Fritt antall kort": "Frit antal kort",
@@ -140,6 +141,6 @@
   "Venter dere på noen? Når minst to har pekt, kan dere gå videre uten dem som mangler.": "Venter I på nogen? Når mindst to har peget, kan I gå videre uden dem, der mangler.",
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle.": "Forlader nogen kampen, spiller I andre videre, så længe I er mindst tre. Bliver I færre, er kampen slut for alle.",
   "Pakkene og antall kort velger den som lager rommet. Pakkene merket 18+ er bare for voksne.": "Den, der laver rummet, vælger pakkerne og antallet af kort. Pakkerne mærket 18+ er kun for voksne.",
-  "Bare valgene går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.": "Kun valgene går gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste træk.",
+  "På nett går valgene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online går valgene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
   "På nett har alle sin egen mobil: dere peker i hemmelighet, og mobilene teller fingrene.": "Online har alle deres egen mobil: I peger i hemmelighed, og mobilerne tæller fingrene."
 }

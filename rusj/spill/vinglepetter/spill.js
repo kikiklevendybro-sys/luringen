@@ -509,15 +509,17 @@
   //                      the leader is one of the missing;
   //   { bytt: s }        the leader takes another dilemma, before anyone has chosen;
   //   { neste: s }       on from the result: the next dilemma, or the verdict after the last one.
-  //                      The leader has the button and the others a link, so a leader who is away
-  //                      stops nobody;
+  //                      The leader has the button; the others get a link after a while (VENT_MS
+  //                      on their own clock), so a leader who is away stops nobody – and nobody
+  //                      can hurry the result away from the others;
   //   { slutt: s }       the leader goes to the verdict from a result before the last dilemma.
   // sp.steg goes up with every dilemma, swap and result, and every move names the step it was made
   // for: a late, doubled or stale move – or one from the wrong seat or in the wrong phase – is
   // ignored the same way on every phone. The dilemmas come from the room's seed (the host's packs
   // and length); the leader goes round, one seat per dilemma (and per match). A seat that left is
-  // never waited for and its choice is not counted. Nothing here reads a clock, a random number or
-  // a setting of the phone.
+  // never waited for and its choice is not counted. Nothing in the rules reads a clock, a random
+  // number or a setting of the phone (the clock only decides when this phone sends and when a link
+  // appears).
   // Friends level: a choice is a move from its seat in the room's list, so every phone holds the
   // choices in memory. The screens show who has chosen – never what – until the result, but a
   // modified phone could read the list.
@@ -549,12 +551,27 @@
   const kanBytte = (sp) => sp.fase === "valg" && meg() === sp.leder && !sp.valg.some((x) => x != null);
 
   // The choice this phone OWES the room: { nokkel, t }, from the tap on «Velg» until it is in the
-  // room's list. etter() sends it again – once per call, never on a timer – when another move took
-  // its place (a move has been played since it was sent: sendtVed) or the line has been down since
-  // (linjeBrutt). Until it is in the list the screen says «sender», and the button is gone.
+  // room's list. Until then the screen says «sender», and there is nothing to tap. It goes again
+  // only when the room has really turned it down – another move took the place it was sent for (a
+  // move has been played since: sendtVed) – or the line has been down since (linjeBrutt). With many
+  // choosing at once, the phones that lost the race do not all go again at once: each waits for its
+  // turn among the seats still missing, from the dilemma's leader on (KO_MS apart; the first goes at
+  // once), so a copy mostly lands at the first try and no phone comes near the room's limit of 20
+  // messages per 10 s. A copy the room dropped with nothing in its place («fort») goes again after a
+  // quiet while (STILLE_MS), and never more than TAK copies go in 10 s. The clock only decides WHEN
+  // this phone sends – never anything in the game.
+  const KO_MS = 200;
+  const STILLE_MS = 4000;
+  const TAK = 8;
+  // «Gå videre uten …» on a result appears for the others after this long on their own screen.
+  const VENT_MS = 20000;
   let skylder = null;
   let sendtVed = -1; // the moves played on this phone when the choice was last sent
   let linjeBrutt = false; // the line has been down since then
+  let koId = null; // a copy waiting for its turn
+  let stilleId = null; // the look after a copy went: was it dropped with nothing in its place?
+  let sendt10 = 0; // copies sent in the last 10 s
+  let vent = { nokkel: "", klar: false, id: null }; // the wait before «Gå videre uten …»
   let antallTrekk = 0; // moves played on this phone in this match
   let merket = { nokkel: "", v: -1 }; // the half I have tapped, not sent yet (this phone only)
   let tegnes = false; // a live move changed the state: etter() draws
@@ -589,6 +606,13 @@
     return `valg:${sp.steg}`;
   }
   const skyldig = (sp) => !!skylder && skylder.nokkel === minOppgave(sp);
+  function glemSkyld() {
+    skylder = null;
+    clearTimeout(koId);
+    clearTimeout(stilleId);
+    koId = null;
+    stilleId = null;
+  }
   // false: it did not go (no line, or a move of mine is on its way).
   function sendNa() {
     if (!skylder) return false;
@@ -596,7 +620,81 @@
     if (!R.nett.send(skylder.t)) return false;
     sendtVed = antallTrekk;
     linjeBrutt = false;
+    sendt10 += 1;
+    setTimeout(() => (sendt10 -= 1), 10000);
+    clearTimeout(stilleId);
+    stilleId = setTimeout(stille, STILLE_MS);
     return true;
+  }
+  // My turn among the seats still missing, from the dilemma's leader on: 0 goes at once.
+  function ko(sp) {
+    const rekke = [];
+    for (let k = 0; k < sp.antall; k++) {
+      const i = (sp.leder + k) % sp.antall;
+      if (!ute(sp, i) && sp.valg[i] == null) rekke.push(i);
+    }
+    return Math.max(0, rekke.indexOf(meg()));
+  }
+  // The owed choice: drop it when the step is over, and send it again when the room turned it down
+  // (now, or when it is this phone's turn) or the line has been down. `taust`: nothing came back for
+  // a while, so the room dropped it. true: it went now.
+  function planlegg(sp, taust) {
+    if (!skylder) return false;
+    if (!skyldig(sp)) {
+      glemSkyld();
+      return false;
+    }
+    if (koId) return false; // a copy is waiting for its turn
+    if (!R.nett.tilkoblet()) {
+      linjeBrutt = true;
+      return false;
+    }
+    if (R.nett.venter()) return false; // ours is on its way: its answer comes first
+    if (!linjeBrutt && !taust && antallTrekk <= sendtVed) return false; // not turned down
+    const ms = sendt10 >= TAK ? 1000 : linjeBrutt ? 0 : ko(sp) * KO_MS;
+    if (ms > 0) {
+      koId = setTimeout(igjen, ms);
+      return false;
+    }
+    return sendNa();
+  }
+  // The owed choice's turn has come (a local timer): it goes, unless something changed meanwhile.
+  function igjen() {
+    koId = null;
+    const sp = R.S && R.S.spill;
+    if (!paNett(sp) || !skylder) return;
+    if (!skyldig(sp)) glemSkyld();
+    else if (!R.nett.tilkoblet()) linjeBrutt = true;
+    else if (R.nett.venter()) return; // an answer is coming: etter() looks again then
+    else if (sendt10 >= TAK) koId = setTimeout(igjen, 1000);
+    else sendNa();
+  }
+  // A while after a copy went: still owed, and nothing of ours on its way – the room dropped it.
+  function stille() {
+    stilleId = null;
+    const sp = R.S && R.S.spill;
+    if (!paNett(sp) || !skylder) return;
+    if (R.nett.venter()) stilleId = setTimeout(stille, STILLE_MS);
+    else planlegg(sp, true);
+  }
+  // Has this phone shown the result (key: the step) for VENT_MS? Then the others may go on
+  // without the leader. The first call for a step starts the clock; when it runs out the screen is
+  // drawn again (a local clock: it decides when a link appears, never anything in the game).
+  // The screen is drawn again once the wait is over (the way on appeared): a marker for the CSS, so
+  // the stamp and the figures do not land a second time.
+  const rolig = (sp) => (vent.klar && vent.nokkel === fasenokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
+  function lenge(sp) {
+    const nokkel = fasenokkel(sp);
+    if (vent.nokkel === nokkel) return vent.klar;
+    clearTimeout(vent.id);
+    vent = { nokkel, klar: false, id: null };
+    vent.id = setTimeout(() => {
+      if (vent.nokkel !== nokkel) return;
+      vent.klar = true;
+      const S = R.S;
+      if (S && paNett(S.spill) && fasenokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S)) R.vis();
+    }, VENT_MS);
+    return false;
   }
   const tellerTekst = (sp) => R.t("{n} av {m} har valgt", { n: harValgt(sp).length, m: inne(sp).length });
   const fasenokkel = (sp) => (sp.ferdig ? "slutt" : `${sp.fase}:${sp.steg}`);
@@ -676,7 +774,6 @@
         ${klarListe(sp)}
       </section>
       ${R.ui.dokk(
-        oppgave && R.nett.tilkoblet() && !R.nett.venter() ? R.ui.knapp2(R.t("Send på nytt"), "n-velg") : "",
         !oppgave && jeg >= 0 && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
         R.ui.lenkerad(avslutt),
       )}`;
@@ -703,9 +800,9 @@
       ? R.ui.dokk(R.ui.knapp(siste ? R.t("Til kåringen") : R.t("Neste dilemma"), "n-neste"), R.ui.lenkerad(siste ? "" : R.ui.lenke(R.t("Til kåringen"), "n-slutt"), avslutt))
       : R.ui.dokk(
           `<p class="nett-vent">${esc(R.t("{navn} går videre når dere er klare.", { navn: R.navn(sp.leder) }))}</p>`,
-          R.ui.lenkerad(jeg >= 0 && !ute(sp, jeg) ? R.ui.lenke(R.t("Gå videre uten {navn}", { navn: R.navn(sp.leder) }), "n-neste") : "", avslutt),
+          R.ui.lenkerad(jeg >= 0 && !ute(sp, jeg) && lenge(sp) ? R.ui.lenke(R.t("Gå videre uten {navn}", { navn: R.navn(sp.leder) }), "n-neste") : "", avslutt),
         );
-    return `
+    return `${rolig(sp)}
       <h1 class="vh">${esc(dilemma(k))}</h1>
       ${kortet(S, { kompakt: true })}
       <section class="seksjon vingle-svar">
@@ -769,9 +866,11 @@
       };
       nettNyttKort(sp, false);
       S.spill = sp;
-      skylder = null;
+      glemSkyld();
       sendtVed = -1;
       linjeBrutt = false;
+      clearTimeout(vent.id);
+      vent = { nokkel: "", klar: false, id: null };
       antallTrekk = 0;
       merket = { nokkel: "", v: -1 };
       tegnes = false;
@@ -841,15 +940,13 @@
     },
     ferdig: (S) => !!S.spill && !!S.spill.ferdig,
     // After every live move, a replay, a move the room dropped, and when the line is back with
-    // nothing new: the choice this phone owes goes again when it is not in the room's list, nothing
-    // of ours is on its way, the line is up, and a move has been played since it was last sent (it
-    // took its place) or the line has been down since. Then the screen.
+    // nothing new: the choice this phone owes (planlegg – dropped when the step is over, sent again
+    // when the room turned it down or the line was down). Then the screen.
     etter(S) {
       const sp = S.spill;
       if (!paNett(sp)) return;
       if (!R.nett.tilkoblet()) linjeBrutt = true;
-      if (skylder && skylder.nokkel !== minOppgave(sp)) skylder = null;
-      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt) && sendNa()) tegnes = true;
+      if (planlegg(sp, false)) tegnes = true;
       if (tegnes) {
         tegnes = false;
         nettTegn(S);
@@ -950,7 +1047,7 @@
             R.t("Forlater noen kampen, spiller dere andre videre så lenge dere er minst to. Er dere bare to, er kampen over for begge."),
             R.t("Pakkene og antall dilemmaer velger den som lager rommet. Pakkene merket 18+ er bare for voksne."),
             R.t("På nett spiller dere «Alle velger». «I vinglestolen» er for én mobil på rundgang."),
-            R.t("Bare valgene går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk."),
+            R.t("På nett går valgene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
           ],
         };
       }
@@ -1123,16 +1220,15 @@
         merket = { nokkel: oppgave, v: merket.nokkel === oppgave && merket.v === v ? -1 : v };
         R.vis();
       },
-      // «Velg ☝️»: from now on this phone owes the room that choice. («Send på nytt»: it goes again.)
+      // «Velg ☝️»: from now on this phone owes the room that choice, and sends it again by itself
+      // until it is in the list (planlegg). There is nothing to tap meanwhile.
       "n-velg"(el, e, S) {
         const sp = S.spill;
         const oppgave = minOppgave(sp);
-        if (!oppgave) return;
-        if (!skyldig(sp)) {
-          if (merket.nokkel !== oppgave || merket.v < 0) return;
-          skylder = { nokkel: oppgave, t: { valg: merket.v, s: sp.steg } };
-          sendtVed = -1;
-        } else if (R.nett.venter()) return;
+        if (!oppgave || skyldig(sp) || merket.nokkel !== oppgave || merket.v < 0) return;
+        glemSkyld();
+        skylder = { nokkel: oppgave, t: { valg: merket.v, s: sp.steg } };
+        sendtVed = -1;
         sendNa();
         R.lyd.pek();
         R.vis();
@@ -1145,9 +1241,11 @@
         const sp = S.spill;
         if (paNett(sp) && !sp.ferdig && kanBytte(sp) && !R.nett.venter()) R.nett.send({ bytt: sp.steg });
       },
+      // «Neste dilemma» from the leader – or «Gå videre uten …» from the others, once it has appeared.
       "n-neste"(el, e, S) {
         const sp = S.spill;
-        if (paNett(sp) && !sp.ferdig && sp.fase === "vist" && inne(sp).includes(meg()) && !R.nett.venter()) R.nett.send({ neste: sp.steg });
+        if (!paNett(sp) || sp.ferdig || sp.fase !== "vist" || !inne(sp).includes(meg()) || R.nett.venter()) return;
+        if (meg() === sp.leder || lenge(sp)) R.nett.send({ neste: sp.steg });
       },
       // The leader ends the match before the last dilemma: straight to the verdict on every phone.
       async "n-slutt"(el, e, S) {

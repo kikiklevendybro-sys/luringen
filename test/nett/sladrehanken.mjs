@@ -56,8 +56,9 @@ export default async function (t) {
       return true;
     },
     nokkel,
-    // The story is on every phone, with one phone deciding; the result names everyone who was
-    // asked – the same on every phone.
+    // The story is on every phone, with one phone deciding and the storyteller able to pass; the
+    // others wait (their way on comes after 20 s); the result names everyone who was asked – the
+    // same on every phone.
     async sjekk(inne, sp) {
       if (sp.ferdig) return;
       if (sp.fase === "fortell") {
@@ -65,7 +66,8 @@ export default async function (t) {
         for (const p of inne) {
           await p.ventSkjerm("n-fortell");
           if (await p.finnes('#skjerm .knapp[data-h="n-god"][data-v="1"]')) avgjor++;
-          else t.sjekk((await p.finnes("#skjerm .dokk .nett-vent")) && (await p.finnes('#skjerm .lenke[data-h="n-god"][data-v="0"]')), `${p.navn} har ingen vei videre fra historien`);
+          else if (p.sete === sp.historie.i) t.sjekk((await p.finnes("#skjerm .dokk .nett-vent")) && (await p.finnes('#skjerm .lenke[data-h="n-god"][data-v="0"]')), `${p.navn} kan ikke stå over sin egen historie`);
+          else t.sjekk((await p.finnes("#skjerm .dokk .nett-vent")) && !(await p.finnes('#skjerm [data-h="n-god"], #skjerm [data-h="n-uten"]')), `${p.navn} kan avgjøre eller hoppe over historien med en gang`);
         }
         t.sjekk(avgjor === 1, `${avgjor} mobiler avgjør om historien er god, ikke én`);
         await t.sov(600);

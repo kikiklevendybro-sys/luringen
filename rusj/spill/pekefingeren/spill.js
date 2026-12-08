@@ -188,15 +188,20 @@
   //                      leader unless the leader is among the missing;
   //   { bytt: s }        the leader takes another card, before anyone has pointed;
   //   { neste: s }       on from the result: the next card, or «Kåringen» after the last one. The
-  //                      leader has the button and the others a link, so a leader who is away
-  //                      stops nobody;
+  //                      leader has the button; the others get a link after a while (VENT_MS on
+  //                      their own clock), so a leader who is away stops nobody – and nobody can
+  //                      hurry the result away from the others;
   //   { slutt: s }       the leader goes to «Kåringen» from a result before the last card.
   // sp.steg goes up with every card, swap and result, and every move names the step it was made
   // for: a late, doubled or stale move – or one from the wrong seat or in the wrong phase – is
   // ignored the same way on every phone. The cards come from the room's seed (the host's packs and
   // length); the leader goes round, one seat per card (and per match). A seat that left is never
-  // waited for, a finger pointed at it is taken back (that player points again), and it is not
-  // ranked. Nothing here reads a clock, a random number or a setting of the phone.
+  // waited for and is not ranked. A finger that was pointed at it stays where it is (taking it back
+  // would show who pointed there): the result shows that seat with its fingers, marked as gone,
+  // and the card goes to the most fingers among the seats still in. Only a finger that is not in
+  // the room's list yet – and so seen by nobody – is pointed again. Nothing in the rules reads a
+  // clock, a random number or a setting of the phone (the clock only decides when this phone sends
+  // and when a link appears).
   // Friends level: a finger is a move from its seat in the room's list, so every phone holds the
   // fingers in memory. The screens show who has pointed – never at whom – until the result, but a
   // modified phone could read the list.
@@ -229,12 +234,28 @@
   const kanBytte = (sp) => sp.fase === "pek" && meg() === sp.leder && !sp.pek.some((x) => x != null);
 
   // The finger this phone OWES the room: { nokkel, t }, from the tap on «Pek» until it is in the
-  // room's list. etter() sends it again – once per call, never on a timer – when another move took
-  // its place (a move has been played since it was sent: sendtVed) or the line has been down since
-  // (linjeBrutt). Until it is in the list the screen says «sender», and the button is gone.
+  // room's list. Until then the screen says «sender», and there is nothing to tap. It goes again
+  // only when the room has really turned it down – another move took the place it was sent for (a
+  // move has been played since: sendtVed) – or the line has been down since (linjeBrutt). With many
+  // pointing at once, the phones that lost the race do not all go again at once: each waits for its
+  // turn among the seats still missing, from the card's leader on (KO_MS apart; the first goes at
+  // once), so a copy mostly lands at the first try and no phone comes near the room's limit of 20
+  // messages per 10 s. A copy the room dropped with nothing in its place («fort») goes again after a
+  // quiet while (STILLE_MS), and never more than TAK copies go in 10 s. The clock only decides WHEN
+  // this phone sends – never anything in the game.
+  const KO_MS = 200;
+  const STILLE_MS = 4000;
+  const TAK = 8;
+  // «Gå videre uten …» on a result appears for the others after this long on their own screen.
+  const VENT_MS = 20000;
   let skylder = null;
   let sendtVed = -1; // the moves played on this phone when the finger was last sent
   let linjeBrutt = false; // the line has been down since then
+  let koId = null; // a copy waiting for its turn
+  let stilleId = null; // the look after a copy went: was it dropped with nothing in its place?
+  let sendt10 = 0; // copies sent in the last 10 s
+  let forlot = { nokkel: "", v: -1 }; // my owed finger was at a seat that left: I point again
+  let vent = { nokkel: "", klar: false, id: null }; // the wait before «Gå videre uten …»
   let antallTrekk = 0; // moves played on this phone in this match
   let merket = { nokkel: "", v: -1 }; // the seat I have tapped, not sent yet (this phone only)
   let tegnes = false; // a live move changed the state: etter() draws
@@ -250,16 +271,16 @@
     }
     sp.fase = "pek";
     sp.pek = Array(sp.antall).fill(null);
-    sp.tilbake = Array(sp.antall).fill(-1);
     sp.steg += 1;
   }
   // The fingers are counted: most fingers gets the card (a tie: everyone in it), among the seats
-  // still in.
+  // still in. Fingers at a seat that left are counted for it (the result shows them), but it never
+  // gets the card – when all the fingers are at seats that left, nobody does.
   function nettAvslor(sp) {
     const med = inne(sp);
     const fingre = Array(sp.antall).fill(0);
     for (const i of med) if (sp.pek[i] != null) fingre[sp.pek[i]] += 1;
-    const flest = Math.max(...fingre);
+    const flest = Math.max(0, ...med.map((i) => fingre[i]));
     const vinnere = flest > 0 ? med.filter((i) => fingre[i] === flest) : [];
     for (const i of vinnere) {
       sp.poeng[i] = (sp.poeng[i] || 0) + 1;
@@ -277,9 +298,23 @@
     if (!paNett(sp) || sp.ferdig || i < 0 || ute(sp, i) || sp.fase !== "pek" || sp.pek[i] != null) return "";
     return `pek:${sp.steg}`;
   }
-  const skyldig = (sp) => !!skylder && skylder.nokkel === minOppgave(sp);
-  // My finger was at a seat that has left: I point again.
-  const minTilbake = (sp) => (minOppgave(sp) && sp.tilbake[meg()] >= 0 ? sp.tilbake[meg()] : -1);
+  // The owed finger still counts when it lands: the step is mine to point in, and the seat it
+  // points at is still in (one that left since the tap can never get it).
+  const skyldig = (sp) => !!skylder && skylder.nokkel === minOppgave(sp) && !ute(sp, skylder.t.pek);
+  // My owed finger was at a seat that has left: I point again (the screen says why).
+  const minBorte = (sp) => {
+    const oppgave = minOppgave(sp);
+    if (!oppgave) return -1;
+    if (forlot.nokkel === oppgave) return forlot.v;
+    return skylder && skylder.nokkel === oppgave && ute(sp, skylder.t.pek) ? skylder.t.pek : -1;
+  };
+  function glemSkyld() {
+    skylder = null;
+    clearTimeout(koId);
+    clearTimeout(stilleId);
+    koId = null;
+    stilleId = null;
+  }
   // false: it did not go (no line, or a move of mine is on its way).
   function sendNa() {
     if (!skylder) return false;
@@ -287,16 +322,108 @@
     if (!R.nett.send(skylder.t)) return false;
     sendtVed = antallTrekk;
     linjeBrutt = false;
+    sendt10 += 1;
+    setTimeout(() => (sendt10 -= 1), 10000);
+    clearTimeout(stilleId);
+    stilleId = setTimeout(stille, STILLE_MS);
     return true;
+  }
+  // My turn among the seats still missing, from the card's leader on: 0 goes at once.
+  function ko(sp) {
+    const rekke = [];
+    for (let k = 0; k < sp.antall; k++) {
+      const i = (sp.leder + k) % sp.antall;
+      if (!ute(sp, i) && sp.pek[i] == null) rekke.push(i);
+    }
+    return Math.max(0, rekke.indexOf(meg()));
+  }
+  // The owed finger: drop it when it can no longer count (the step is over, or its seat has left –
+  // then I point again), and send it again when the room turned it down (now, or when it is this
+  // phone's turn) or the line has been down. `taust`: nothing came back for a while, so the room
+  // dropped it. true: it went now.
+  function planlegg(sp, taust) {
+    if (!skylder) return false;
+    if (!skyldig(sp)) {
+      const borte = minBorte(sp);
+      if (borte >= 0) {
+        forlot = { nokkel: skylder.nokkel, v: borte };
+        merket = { nokkel: "", v: -1 };
+        tegnes = true;
+      }
+      glemSkyld();
+      return false;
+    }
+    if (koId) return false; // a copy is waiting for its turn
+    if (!R.nett.tilkoblet()) {
+      linjeBrutt = true;
+      return false;
+    }
+    if (R.nett.venter()) return false; // ours is on its way: its answer comes first
+    if (!linjeBrutt && !taust && antallTrekk <= sendtVed) return false; // not turned down
+    const ms = sendt10 >= TAK ? 1000 : linjeBrutt ? 0 : ko(sp) * KO_MS;
+    if (ms > 0) {
+      koId = setTimeout(igjen, ms);
+      return false;
+    }
+    return sendNa();
+  }
+  // The owed finger's turn has come (a local timer): it goes, unless something changed meanwhile.
+  function igjen() {
+    koId = null;
+    const S = R.S;
+    const sp = S && S.spill;
+    if (!paNett(sp) || !skylder) return;
+    if (!skyldig(sp)) planlegg(sp, false);
+    else if (!R.nett.tilkoblet()) linjeBrutt = true;
+    else if (R.nett.venter()) return; // an answer is coming: etter() looks again then
+    else if (sendt10 >= TAK) koId = setTimeout(igjen, 1000);
+    else sendNa();
+    if (tegnes) {
+      tegnes = false;
+      nettTegn(S);
+    }
+  }
+  // A while after a copy went: still owed, and nothing of ours on its way – the room dropped it.
+  function stille() {
+    stilleId = null;
+    const S = R.S;
+    const sp = S && S.spill;
+    if (!paNett(sp) || !skylder) return;
+    if (R.nett.venter()) stilleId = setTimeout(stille, STILLE_MS);
+    else planlegg(sp, true);
+    if (tegnes) {
+      tegnes = false;
+      nettTegn(S);
+    }
+  }
+  // Has this phone shown the result (key: the step) for VENT_MS? Then the others may go on
+  // without the leader. The first call for a step starts the clock; when it runs out the screen is
+  // drawn again (a local clock: it decides when a link appears, never anything in the game).
+  // The screen is drawn again once the wait is over (the way on appeared): a marker for the CSS, so
+  // the stamp and the figures do not land a second time.
+  const rolig = (sp) => (vent.klar && vent.nokkel === fasenokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
+  function lenge(sp) {
+    const nokkel = fasenokkel(sp);
+    if (vent.nokkel === nokkel) return vent.klar;
+    clearTimeout(vent.id);
+    vent = { nokkel, klar: false, id: null };
+    vent.id = setTimeout(() => {
+      if (vent.nokkel !== nokkel) return;
+      vent.klar = true;
+      const S = R.S;
+      if (S && paNett(S.spill) && fasenokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S)) R.vis();
+    }, VENT_MS);
+    return false;
   }
   const tellerTekst = (sp) => R.t("{n} av {m} har pekt", { n: harPekt(sp).length, m: inne(sp).length });
   const fasenokkel = (sp) => (sp.ferdig ? "slutt" : `${sp.fase}:${sp.steg}`);
   // What the choosing screen shows besides the count: while none of it changes, a live move only
   // writes the count, and the list under the thumb stays as it is.
-  const valgNokkel = (sp) => `${minOppgave(sp)}|${inne(sp).join(",")}|${kanBytte(sp) ? 1 : 0}|${minTilbake(sp)}`;
+  const valgNokkel = (sp) => `${minOppgave(sp)}|${inne(sp).join(",")}|${kanBytte(sp) ? 1 : 0}|${minBorte(sp)}`;
   const siResultat = (sp) => {
     const v = sp.siste.vinnere;
     const hvem = navneliste(v);
+    if (!v.length) return R.si(`${R.t("Ingen poeng")}. ${R.t("Alle fingrene pekte på noen som forlot kampen.")}`);
     R.si(`${v.length > 1 ? R.t("{navn} deler kortet: til å {utsagn}.", { navn: hvem, utsagn: ALLE[sp.siste.kort].t }) : R.t("{navn} er mest sannsynlig: til å {utsagn}.", { navn: hvem, utsagn: ALLE[sp.siste.kort].t })} ${plussTekst(v)}.`);
   };
   // After a live move: a new step is a new screen (with its sound); else the same one again – or,
@@ -345,7 +472,7 @@
     if (oppgave && !skyldig(sp)) {
       const med = inne(sp);
       const v = merket.nokkel === oppgave && med.includes(merket.v) ? merket.v : -1;
-      const bort = minTilbake(sp);
+      const bort = minBorte(sp);
       return `
         ${hode}
         <section class="seksjon" data-hemmelig data-nett-valg="${esc(valgNokkel(sp))}">
@@ -377,13 +504,13 @@
         ${klarListe(sp)}
       </section>
       ${R.ui.dokk(
-        oppgave && R.nett.tilkoblet() && !R.nett.venter() ? R.ui.knapp2(R.t("Send på nytt"), "n-pek") : "",
         !oppgave && jeg >= 0 && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
         R.ui.lenkerad(avslutt),
       )}`;
   }
 
-  // The result on every phone: who got the card, the fingers and from whom, the points.
+  // The result on every phone: who got the card, the fingers and from whom, the points. A seat
+  // that left keeps the fingers pointed at it, marked as gone – it never gets the card.
   function nettVist(S) {
     const sp = S.spill;
     const s = sp.siste;
@@ -392,32 +519,40 @@
     const linjer = delt ? NETT_LINJER_DELT : NETT_LINJER;
     const siste = sisteKort(sp);
     const jeg = meg();
+    const gikk = (i) => !s.med.includes(i);
     const fikk = alle(sp)
       .filter((i) => s.fingre[i] > 0)
-      .sort((a, b) => s.fingre[b] - s.fingre[a] || a - b);
+      .sort((a, b) => gikk(a) - gikk(b) || s.fingre[b] - s.fingre[a] || a - b);
     const uten = s.med.filter((i) => s.pek[i] == null);
     const avslutt = R.ui.lenke(R.t("Avslutt"), "avslutt");
     const dokk = R.nett.erMeg(sp.leder)
       ? R.ui.dokk(R.ui.knapp(siste ? R.t("Til kåringen") : R.t("Neste kort"), "n-neste"), R.ui.lenkerad(siste ? "" : R.ui.lenke(R.t("Til kåringen"), "n-slutt"), avslutt))
       : R.ui.dokk(
           `<p class="nett-vent">${esc(R.t("{navn} går videre når dere er klare.", { navn: R.navn(sp.leder) }))}</p>`,
-          R.ui.lenkerad(jeg >= 0 && !ute(sp, jeg) ? R.ui.lenke(R.t("Gå videre uten {navn}", { navn: R.navn(sp.leder) }), "n-neste") : "", avslutt),
+          R.ui.lenkerad(jeg >= 0 && !ute(sp, jeg) && lenge(sp) ? R.ui.lenke(R.t("Gå videre uten {navn}", { navn: R.navn(sp.leder) }), "n-neste") : "", avslutt),
         );
-    return `
-      <div class="banner aksent peke-kaaret nett${delt ? " delt" : ""}">
-        <div class="peke-kaaret-figurer">${v.map((i) => R.avatar(i, delt ? "stor" : "gigant")).join("")}</div>
-        <h1 id="skjerm-tittel">${v.length > 3 ? esc(R.t("{n} spillere", { n: v.length })) : esc(navneliste(v))}</h1>
-        <div class="stempel-sted"><span class="stempel aksent">${esc(delt ? R.t("Delt!") : R.t("Mest sannsynlig!"))}</span></div>
-        <p class="peke-kaaret-til">${esc(R.t("… til å {utsagn}", { utsagn: ALLE[s.kort].t }))}</p>
-        <p class="peke-kaaret-linje"><b>${esc(plussTekst(v))}</b><span>${esc(linjer[(sp.fro + sp.nr) % linjer.length])}</span></p>
-      </div>
+    const banner = v.length
+      ? `<div class="banner aksent peke-kaaret nett${delt ? " delt" : ""}">
+          <div class="peke-kaaret-figurer">${v.map((i) => R.avatar(i, delt ? "stor" : "gigant")).join("")}</div>
+          <h1 id="skjerm-tittel">${v.length > 3 ? esc(R.t("{n} spillere", { n: v.length })) : esc(navneliste(v))}</h1>
+          <div class="stempel-sted"><span class="stempel aksent">${esc(delt ? R.t("Delt!") : R.t("Mest sannsynlig!"))}</span></div>
+          <p class="peke-kaaret-til">${esc(R.t("… til å {utsagn}", { utsagn: ALLE[s.kort].t }))}</p>
+          <p class="peke-kaaret-linje"><b>${esc(plussTekst(v))}</b><span>${esc(linjer[(sp.fro + sp.nr) % linjer.length])}</span></p>
+        </div>`
+      : `<div class="banner peke-kaaret nett">
+          <h1 id="skjerm-tittel">${esc(R.t("Ingen poeng"))}</h1>
+          <p class="peke-kaaret-til">${esc(R.t("… til å {utsagn}", { utsagn: ALLE[s.kort].t }))}</p>
+          <p class="peke-kaaret-linje"><span>${esc(R.t("Alle fingrene pekte på noen som forlot kampen."))}</span></p>
+        </div>`;
+    return `${rolig(sp)}
+      ${banner}
       <section class="seksjon" aria-labelledby="peke-fingre-tittel">
         <h2 id="peke-fingre-tittel">${esc(R.t("Hvem pekte på hvem?"))}</h2>
         <ul class="peke-fingre">${fikk
           .map(
-            (i) => `<li${v.includes(i) ? ' class="flest"' : ""}>
+            (i) => `<li${v.includes(i) ? ' class="flest"' : gikk(i) ? ' class="gikk"' : ""}>
               ${R.avatar(i)}
-              <span class="peke-fingre-hvem"><b>${esc(R.navn(i))}</b><small>${esc(R.t("Fra {navn}", { navn: navneliste(s.med.filter((x) => s.pek[x] === i)) }))}</small></span>
+              <span class="peke-fingre-hvem"><b>${esc(R.navn(i))}</b><small>${esc(R.t("Fra {navn}", { navn: navneliste(s.med.filter((x) => s.pek[x] === i)) }))}</small>${gikk(i) ? `<small class="peke-fingre-gikk">${esc(R.t("Forlot kampen – teller ikke"))}</small>` : ""}</span>
               <span class="peke-fingre-tall">${esc(R.flertall(s.fingre[i], "finger", "fingrer"))}</span>
             </li>`,
           )
@@ -459,7 +594,6 @@
         kort: null,
         fase: "pek", // pek → vist
         pek: [], // by seat: the seat it points at (null: not yet)
-        tilbake: [], // by seat: the seat that left with my finger at it (−1: none)
         siste: null, // the result on the table: { vinnere, kort, fingre, pek, med }
         fro: (okt.fro >>> 0) % 1000, // where this match starts in the lines under the stamp
         ute: [], // seats that left
@@ -476,9 +610,12 @@
       };
       nettNyttKort(sp, false);
       S.spill = sp;
-      skylder = null;
+      glemSkyld();
       sendtVed = -1;
       linjeBrutt = false;
+      forlot = { nokkel: "", v: -1 };
+      clearTimeout(vent.id);
+      vent = { nokkel: "", klar: false, id: null };
       antallTrekk = 0;
       merket = { nokkel: "", v: -1 };
       tegnes = false;
@@ -509,9 +646,11 @@
       } else return;
       if (!okt.gjenspill) tegnes = true;
     },
-    // The seat left: never waited for again and not ranked. Its own finger goes, and a finger
-    // pointed at it is taken back, so that player points again. A result already on the table
-    // stands. The next seat leads if it led.
+    // The seat left: never waited for again and not ranked. Its own finger goes. A finger pointed
+    // at it stays where it is – taking it back would show who pointed there – and counts for
+    // nobody: the result shows it at the seat that left. (A finger at it that is not in the list
+    // yet is refused when it comes, and that phone points again: see planlegg.) A result already
+    // on the table stands. The next seat leads if it led.
     borte(S, sete, okt) {
       const sp = S.spill;
       antallTrekk += 1;
@@ -522,11 +661,6 @@
         if (sp.leder === sete) sp.leder = forsteInne(sp, sete);
         if (sp.fase === "pek") {
           sp.pek[sete] = null;
-          for (const i of inne(sp)) {
-            if (sp.pek[i] !== sete) continue;
-            sp.pek[i] = null;
-            sp.tilbake[i] = sete;
-          }
           if (sp.pek.some((x) => x != null) && allePekt(sp)) nettAvslor(sp);
         }
       }
@@ -554,15 +688,13 @@
     },
     ferdig: (S) => !!S.spill && !!S.spill.ferdig,
     // After every live move, a replay, a move the room dropped, and when the line is back with
-    // nothing new: the finger this phone owes goes again when it is not in the room's list, nothing
-    // of ours is on its way, the line is up, and a move has been played since it was last sent (it
-    // took its place) or the line has been down since. Then the screen.
+    // nothing new: the finger this phone owes (planlegg – dropped when it can no longer count, sent
+    // again when the room turned it down or the line was down). Then the screen.
     etter(S) {
       const sp = S.spill;
       if (!paNett(sp)) return;
       if (!R.nett.tilkoblet()) linjeBrutt = true;
-      if (skylder && skylder.nokkel !== minOppgave(sp)) skylder = null;
-      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt) && sendNa()) tegnes = true;
+      if (planlegg(sp, false)) tegnes = true;
       if (tegnes) {
         tegnes = false;
         nettTegn(S);
@@ -631,7 +763,7 @@
             R.t("Venter dere på noen? Når minst to har pekt, kan dere gå videre uten dem som mangler."),
             R.t("Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle."),
             R.t("Pakkene og antall kort velger den som lager rommet. Pakkene merket 18+ er bare for voksne."),
-            R.t("Bare valgene går gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk."),
+            R.t("På nett går valgene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
           ],
         };
       }
@@ -861,16 +993,16 @@
         merket = { nokkel: oppgave, v: merket.nokkel === oppgave && merket.v === i ? -1 : i };
         R.vis();
       },
-      // «Pek på …»: from now on this phone owes the room that finger. («Send på nytt»: it goes again.)
+      // «Pek på …»: from now on this phone owes the room that finger, and sends it again by itself
+      // until it is in the list (planlegg). There is nothing to tap meanwhile.
       "n-pek"(el, e, S) {
         const sp = S.spill;
         const oppgave = minOppgave(sp);
-        if (!oppgave) return;
-        if (!skyldig(sp)) {
-          if (merket.nokkel !== oppgave || !inne(sp).includes(merket.v)) return;
-          skylder = { nokkel: oppgave, t: { pek: merket.v, s: sp.steg } };
-          sendtVed = -1;
-        } else if (R.nett.venter()) return;
+        if (!oppgave || skyldig(sp) || merket.nokkel !== oppgave || !inne(sp).includes(merket.v)) return;
+        glemSkyld();
+        skylder = { nokkel: oppgave, t: { pek: merket.v, s: sp.steg } };
+        sendtVed = -1;
+        forlot = { nokkel: "", v: -1 };
         sendNa();
         R.lyd.pek();
         R.vis();
@@ -883,9 +1015,11 @@
         const sp = S.spill;
         if (paNett(sp) && !sp.ferdig && kanBytte(sp) && !R.nett.venter()) R.nett.send({ bytt: sp.steg });
       },
+      // «Neste kort» from the leader – or «Gå videre uten …» from the others, once it has appeared.
       "n-neste"(el, e, S) {
         const sp = S.spill;
-        if (paNett(sp) && !sp.ferdig && sp.fase === "vist" && inne(sp).includes(meg()) && !R.nett.venter()) R.nett.send({ neste: sp.steg });
+        if (!paNett(sp) || sp.ferdig || sp.fase !== "vist" || !inne(sp).includes(meg()) || R.nett.venter()) return;
+        if (meg() === sp.leder || lenge(sp)) R.nett.send({ neste: sp.steg });
       },
       // The leader ends the match before the last card: straight to «Kåringen» on every phone.
       async "n-slutt"(el, e, S) {
