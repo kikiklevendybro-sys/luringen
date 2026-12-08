@@ -7,6 +7,8 @@
    «Fritt spill»: a grid from the free pool, as often as you like (best and last score on home).
    «Sammen»: two to eight players take turns on the same grid with the phone; at «Kåringen» a word
    that more than one player found is struck out (can be switched off), the rest score as usual.
+   On the net (R.nett): a phone each, the same grid, everyone hunts at the same time; the same
+   comparison when all have delivered their words.
    The grids and their answers are precomputed (data/rutenett.json, build/ordspill/lag-rutenett.mjs):
    a grid's answers are the words of the data's list that can be traced in it – the browser gets
    those words, never a whole dictionary.
@@ -182,11 +184,12 @@
   };
   const dagRute = (nr) => DAGER[indeksFor(nr, DAGER.length)];
   // The game being played on the board: today's, a free one, or the current player's go together.
-  const aktiv = (S) => (S.modus === "fri" ? S.fri : S.modus === "sammen" ? S.sammen : S.dag);
+  // (On the net: this phone's own go in the match, see mittSpill.)
+  const aktiv = (S) => (S.modus === "nett" ? mittSpill(S) : S.modus === "fri" ? S.fri : S.modus === "sammen" ? S.sammen : S.dag);
   const funnetAv = (S, sp) => (S.modus === "sammen" ? sp.funnet[sp.tur] : sp.funnet);
   const ferdig = (sp) => !!(sp && sp.ferdig);
   const dagenIGang = (S) => !!(S.dag && S.dag.nr === iDag() && !S.dag.ferdig && S.dag.igjen < TID * 1000);
-  const pagar = (S) => dagenIGang(S) || !!(S.fri && !S.fri.ferdig && S.fri.igjen < TID * 1000) || !!(S.sammen && !S.sammen.ferdig);
+  const pagar = (S) => (S.modus === "nett" ? !!(S.spill && !S.spill.ferdig) : dagenIGang(S) || !!(S.fri && !S.fri.ferdig && S.fri.igjen < TID * 1000) || !!(S.sammen && !S.sammen.ferdig));
   const info = (r, funnet) => {
     const svar = svarAv(r);
     const maks = sumPoeng(svar);
@@ -257,9 +260,11 @@
     const dt = na - sistTikk;
     sistTikk = na;
     if (!sp || S.skjerm !== "brett" || ferdig(sp) || (S.modus === "sammen" && sp.fase !== "spill")) return stoppKlokke();
-    if (document.hidden || R.arkApent()) return;
+    // (On the net the three minutes are on the wall clock: no pause.)
+    const nett = S.modus === "nett";
+    if (!nett && (document.hidden || R.arkApent())) return;
     const for_ = Math.ceil(sp.igjen / 1000);
-    sp.igjen = Math.max(0, sp.igjen - dt);
+    sp.igjen = nett ? R.klamp(sp.frist - Date.now(), 0, TID * 1000) : Math.max(0, sp.igjen - dt);
     const etter = Math.ceil(sp.igjen / 1000);
     tegnKlokke(sp);
     if (etter !== for_ && etter > 0 && etter <= 5) {
@@ -470,6 +475,7 @@
     const p = poeng(ord);
     const n = bokstaver(ord).length;
     if (S.modus === "dag" && sp.nr === iDag()) R.dagligIGang({ tekst: R.t("{n} ord", { n: funnet.length }) });
+    if (S.modus === "nett") lagreMitt();
     R.lagre();
     if (n >= 6) {
       lyd.langt();
@@ -499,6 +505,13 @@
     if (!tidlig) {
       R.lyd.alarm();
       R.vibrer([150, 80, 150]);
+    }
+    if (S.modus === "nett") {
+      // My go on the net is over: the words go to the room, and the others' are waited for.
+      sp.ferdig = true;
+      sp.igjen = 0;
+      lever(S);
+      return R.gaTil(NETT.skjerm(S));
     }
     if (S.modus === "sammen") {
       sp.igjen = 0;
@@ -539,7 +552,13 @@
     const dag = S.modus === "dag";
     const ok = await R.bekreft(
       R.t("Stoppe klokka?"),
-      dag ? R.t("Da er dagens rutenett ferdig, og du ser alle ordene. Du får ikke et nytt forsøk i dag.") : S.modus === "sammen" ? R.t("Da er turen din over, og mobilen går videre.") : R.t("Da er runden over, og du ser alle ordene."),
+      dag
+        ? R.t("Da er dagens rutenett ferdig, og du ser alle ordene. Du får ikke et nytt forsøk i dag.")
+        : S.modus === "nett"
+          ? R.t("Da er runden din over, og ordene dine leveres.")
+          : S.modus === "sammen"
+            ? R.t("Da er turen din over, og mobilen går videre.")
+            : R.t("Da er runden over, og du ser alle ordene."),
       R.t("Stopp"),
       R.t("Spill videre"),
     );
@@ -687,10 +706,234 @@
   const DATO = new Intl.DateTimeFormat(R.lokale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const datoFor = (nr) => DATO.format(new Date(nr * 86400000 + 12 * 3600000));
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // Every player on their own phone, 2–8: the same grid (from the room's seed) on every phone, and
+  // everyone hunts at the same time. The moves:
+  //   { ord: [3, 17, …] }   the words this phone found, as their places in the grid's own answer
+  //                         list (svarAv) – one move per player per match, sent when the phone's
+  //                         three minutes are out or the player stops the clock. A place outside
+  //                         the list, or one given twice, is dropped on every phone: nothing but
+  //                         words of the game's own list can be carried;
+  //   { lukk: 1 }           show «Kåringen» without the seats that have not delivered – from a seat
+  //                         that has delivered. Those seats get no words, and the state keeps who
+  //                         closed and who was left out (sp.lukket), so «Kåringen» can say it.
+  // Anything else, or anything the rules don't allow now, is ignored on every phone. When every
+  // seat still in has delivered, every phone shows the comparison «Sammen» has: a word that more
+  // than one found is struck out (the host's «Like ord strykes»), the rest score as usual. A seat
+  // that left is never waited for; its words no longer count (they strike nobody's) and it is not
+  // ranked. One grid per match; «Ny kamp» gives a new one.
+  // The three minutes run on each phone by itself, from when the match came up on it, and on the
+  // wall clock (no pause on the net). The words found and the end time are kept on the phone (the
+  // kit's own store for the match, R.nett.hemmelig – never sent), so a reload keeps the words and
+  // gives no new minutes. No move is ever sent on a repeating timer: a phone whose go is over OWES
+  // its words until they are in the room's list, and etter() sends them again when another move
+  // took their place and when the line is back.
+  // A phone that came late to the match (it slept in the lobby) starts its minutes late, and one
+  // whose tab was shut without leaving never delivers. So a phone that has delivered gets «Vis
+  // kåringen uten å vente» a little after its own time is out – one such phone is enough, or the
+  // last player could be stuck for good. The button names the ones still hunting and asks once
+  // more before the move goes, since they lose their words.
+  // Friends level: the grid's answers are on every phone, and the clock is each phone's own.
+  const MAKS_ORD = 240; // places in one move (a grid has at most some 180 answers: well under 1 KB)
+  const VENT_LUKK = 5000; // ms after this phone's own three minutes before it may close without the rest
+  const paNett = (sp) => !!sp && sp.nett === true && !!R.nett;
+  const meg = () => (R.nett ? R.nett.meg() : -1);
+  const uteNett = (sp, i) => sp.ute.includes(i);
+  const inneNett = (sp) => Array.from({ length: sp.antall }, (_, i) => i).filter((i) => !uteNett(sp, i));
+  const levert = (sp) => inneNett(sp).filter((i) => sp.inn[i] != null).length;
+  // The seats still in whose words are not in the room's list.
+  const leter = (sp) => inneNett(sp).filter((i) => sp.inn[i] == null);
+  // «Kåringen» can be shown without them: someone has delivered, and someone has not.
+  const kanLukke = (sp) => levert(sp) > 0 && leter(sp).length > 0;
+  let min = null; // this phone's own go: { n, r, funnet, igjen, ferdig, frist }
+  let skylder = null; // the words this phone owes: { oppgave, t }
+  let sendtVed = -1; // the moves played on this phone when they were last sent
+  let linjeBrutt = false; // the line has been down since then
+  let antallTrekk = 0; // moves played on this phone in this match
+  let tegnes = false; // a live move changed the state: etter() draws
+  let feireNett = false; // the match ended on this phone just now (not a replay)
+
+  // What this phone is to do now ("" = nothing): deliver its words.
+  function minOppgave(sp) {
+    const i = meg();
+    if (!paNett(sp) || sp.ferdig || i < 0 || uteNett(sp, i) || sp.inn[i] != null) return "";
+    return `ord:${sp.fro}`;
+  }
+  const plasser = (r, ord) => {
+    const svar = svarAv(r);
+    return [...new Set(ord.map((o) => svar.indexOf(o)).filter((k) => k >= 0))].sort((a, b) => a - b).slice(0, MAKS_ORD);
+  };
+  // On this phone only: the words so far, the end time and whether the phone owes them.
+  function lagreMitt() {
+    if (!min) return;
+    try {
+      R.nett.hemmelig({ n: min.n, f: plasser(min.r, min.funnet), slutt: min.frist, s: skylder ? 1 : 0 });
+    } catch (e) {
+      /* the store is closed or full: the go stays in memory */
+    }
+  }
+  // This phone's own go in the match: from memory, or – after a reload – from the phone's store.
+  // A new one gets its three minutes from now.
+  function mittSpill(S) {
+    const sp = S.spill;
+    const n = `ord:${sp.fro}`;
+    if (min && min.n === n) return min;
+    const svar = svarAv(sp.r);
+    min = { n, r: sp.r, funnet: [], igjen: TID * 1000, ferdig: false, frist: 0 };
+    let x = null;
+    try {
+      x = R.nett.hemmelig();
+    } catch (e) {
+      x = null;
+    }
+    if (x && typeof x === "object" && x.n === n && Array.isArray(x.f) && Number.isFinite(x.slutt)) {
+      min.funnet = [...new Set(x.f.filter((k) => Number.isInteger(k) && k >= 0 && k < svar.length))].slice(0, MAKS_ORD).map((k) => svar[k]);
+      min.frist = Math.min(x.slutt, Date.now() + TID * 1000);
+      if (x.s === 1 && minOppgave(sp)) {
+        // The go was over and its words never got to the room: the phone still owes them.
+        skylder = { oppgave: n, t: { ord: plasser(min.r, min.funnet) } };
+        linjeBrutt = true; // (whatever the page before this one sent is not on its way any more)
+      }
+    } else {
+      min.frist = Date.now() + TID * 1000;
+      lagreMitt();
+    }
+    min.igjen = R.klamp(min.frist - Date.now(), 0, TID * 1000);
+    if (skylder || !minOppgave(sp)) {
+      min.ferdig = true;
+      min.igjen = 0;
+    }
+    return min;
+  }
+  // I am hunting: my words are neither in the room's list nor owed.
+  const spillerNa = (S) => !!minOppgave(S.spill) && !mittSpill(S).ferdig;
+  // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
+  function sendNa() {
+    if (!skylder) return false;
+    if (!R.nett.tilkoblet()) linjeBrutt = true;
+    if (!R.nett.send(skylder.t)) return false;
+    sendtVed = antallTrekk;
+    linjeBrutt = false;
+    return true;
+  }
+  // My go is over (the clock, or «Stopp klokka»): from now on this phone owes its words.
+  function lever(S) {
+    const oppgave = minOppgave(S.spill);
+    if (!oppgave || !min) return;
+    skylder = { oppgave, t: { ord: plasser(min.r, min.funnet) } };
+    lagreMitt();
+    sendNa();
+  }
+  // «Kåringen» of a match on the net, as «Sammen» draws it: the seats still in and their words.
+  function nettKaaring(sp) {
+    const svar = svarAv(sp.r);
+    const med = inneNett(sp);
+    return { r: sp.r, spillere: med, funnet: med.map((i) => (sp.inn[i] || []).map((k) => svar[k])), stryk: sp.stryk, ferdig: true, registrert: true };
+  }
+  // After a live move: another screen when the state says so; the board itself is left alone while
+  // this phone is hunting.
+  function nettTegn(S) {
+    const sp = S.spill;
+    if (R.S !== S || !S.skjerm || S.skjerm === "nett" || !paNett(sp) || !R.$("#skjerm")) return;
+    const mal = NETT.skjerm(S);
+    if (S.skjerm !== mal) {
+      if (sp.ferdig) feireNett = true;
+      return R.gaTil(mal);
+    }
+    if (mal !== "brett") R.vis();
+  }
+
+  const NETT = {
+    min: 2,
+    maks: 8,
+    // The host's own setting: whether a word that more than one found is struck out.
+    oppsett: (S) => ({ stryk: S.oppsett.stryk !== false }),
+    oppsettTekst: (o) => ((o || {}).stryk === false ? R.t("Alle ord teller") : R.t("Like ord strykes")),
+    start(S, okt) {
+      const n = R.klamp(okt.antall || 2, 2, 8);
+      const i = Math.floor(R.nett.tilfeldig(okt.fro, "rutenett")() * FRI.length);
+      S.modus = "nett";
+      S.spill = { nett: true, fro: okt.fro >>> 0, antall: n, i, r: FRI[i], stryk: (okt.oppsett || {}).stryk !== false, inn: Array(n).fill(null), ute: [], ferdig: false, lukket: null };
+      min = null;
+      skylder = null;
+      sendtVed = -1;
+      linjeBrutt = false;
+      antallTrekk = 0;
+      tegnes = false;
+      feireNett = false;
+    },
+    trekk(S, t, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !t || typeof t !== "object" || !(sete >= 0 && sete < sp.antall) || uteNett(sp, sete)) return;
+      if (Array.isArray(t.ord)) {
+        if (sp.inn[sete] != null) return;
+        const antall = svarAv(sp.r).length;
+        sp.inn[sete] = [...new Set(t.ord.slice(0, MAKS_ORD).filter((k) => Number.isInteger(k) && k >= 0 && k < antall))].sort((a, b) => a - b);
+        if (levert(sp) === inneNett(sp).length) sp.ferdig = true;
+      } else if (t.lukk === 1) {
+        if (sp.inn[sete] == null || !kanLukke(sp)) return;
+        sp.lukket = { av: sete, uten: leter(sp) };
+        for (const i of sp.lukket.uten) sp.inn[i] = [];
+        sp.ferdig = true;
+      } else return;
+      if (!okt.gjenspill) tegnes = true;
+    },
+    // The seat left: never waited for again, its words no longer count, and it is not ranked.
+    borte(S, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !(sete >= 0 && sete < sp.antall) || uteNett(sp, sete)) return;
+      sp.ute.push(sete);
+      sp.inn[sete] = null;
+      const med = inneNett(sp).length;
+      if (med < 2 || (levert(sp) > 0 && levert(sp) === med)) sp.ferdig = true; // (under two: the room ends the match before this happens)
+      if (!okt.gjenspill) tegnes = true;
+    },
+    skjerm(S) {
+      const sp = S.spill;
+      if (!sp || sp.ferdig) return "kaaring";
+      return spillerNa(S) ? "brett" : "n-venter";
+    },
+    // Hunting: my turn while my words are not in, else the first one still to deliver.
+    tur(S) {
+      const sp = S.spill;
+      // (The kit asks whose turn it is also when the line goes: that is where this phone notices
+      // that whatever it had on its way is gone.)
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (!paNett(sp) || sp.ferdig) return null;
+      if (minOppgave(sp)) return meg();
+      const mangler = inneNett(sp).find((i) => sp.inn[i] == null);
+      return mangler == null ? null : mangler;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.ferdig,
+    // After every live move, a replay, a move the room dropped, and when the line is back with
+    // nothing new: the words this phone owes go again – once per call, never on a timer – when
+    // they are not in the room's list, nothing of ours is on its way, the line is up, and either a
+    // move has been played since they were last sent (it took their place) or the line has been
+    // down since. Then the screen.
+    etter(S) {
+      const sp = S.spill;
+      if (!paNett(sp)) return;
+      if (minOppgave(sp)) mittSpill(S);
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (skylder && skylder.oppgave !== minOppgave(sp)) {
+        skylder = null;
+        lagreMitt(); // (in the room's list: the phone owes nothing any more)
+      }
+      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
+      if (tegnes) {
+        tegnes = false;
+        nettTegn(S);
+      }
+    },
+  };
+
   R.start({
     id: "edderkoppen",
     versjon: 1,
     pagar,
+    nett: NETT,
     _motor: MOTOR,
     _svar: (r) => svarAv(r).slice(),
 
@@ -786,6 +1029,7 @@
         R.t("Dagens rutenett er det samme for alle. Målet er en femtedel av poengene i rutenettet."),
         R.t("Sammen: Alle får det samme rutenettet etter tur. Ord som flere har funnet, strykes – bare dine egne ord gir poeng."),
         R.t("Klokka står stille hvis du går ut av appen eller åpner reglene."),
+        R.t("På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden. Ordene sammenlignes når alle har levert, eller når en av dere viser kåringen uten å vente."),
         R.t("Ordlista bygger på Norsk ordbank – bokmål 2005 fra Språkbanken ved Nasjonalbiblioteket (CC BY 4.0). Stygge, grove og svært sjeldne ord er tatt ut."),
       ],
     },
@@ -812,6 +1056,7 @@
               dagKnapp +
               R.ui.knapp2(friIGang ? R.t("Fortsett fritt spill · {tid}", { tid: klokkeTekst(S.fri.igjen) }) : R.t("Fritt spill"), "fri") +
               R.ui.knapp2(grIGang ? R.t("Fortsett sammen") : R.t("Spill sammen"), "sammen") +
+              (R.nett ? R.nett.knapp() : "") +
               sist +
               R.ui.lenkerad(R.ui.lenke(R.t("Statistikk"), "statistikk"), R.ui.lenke(R.t("Slik spiller du"), "regler")),
             merker: [["4 × 4", R.t("bokstaver")], ["3:00", R.t("på klokka")], rekke ? [`🔥 ${rekke}`, rekke === 1 ? R.t("dag på rad") : R.t("dager på rad")] : ["1–8", R.t("spillere")]],
@@ -851,7 +1096,7 @@
         vis(S) {
           const sp = aktiv(S);
           const av = !kanSpille(S);
-          const tittel = S.modus === "dag" ? R.t("Dagens rutenett") : S.modus === "sammen" ? R.t("{navn} sin tur", { navn: R.navn(sp.spillere[sp.tur]) }) : R.t("Fritt spill");
+          const tittel = S.modus === "dag" ? R.t("Dagens rutenett") : S.modus === "nett" ? R.t("Spill sammen") : S.modus === "sammen" ? R.t("{navn} sin tur", { navn: R.navn(sp.spillere[sp.tur]) }) : R.t("Fritt spill");
           return `
             <h1 class="vh" id="skjerm-tittel">${esc(tittel)}</h1>
             ${infoHtml(S, sp)}
@@ -867,7 +1112,7 @@
           skrevet = "";
           melding = null;
           const sp = aktiv(S);
-          if (!sp || ferdig(sp)) return R.gaTil("hjem");
+          if (!sp || ferdig(sp)) return R.gaTil(S.modus === "nett" ? NETT.skjerm(S) : "hjem");
           R.holdVaken();
           startKlokke();
         },
@@ -879,6 +1124,37 @@
           clearTimeout(meldingId);
           meldingId = null;
           R.lagre();
+        },
+      },
+
+      // On the net: my go is over, the others are still hunting.
+      "n-venter": {
+        tittel: R.t("Spill sammen"),
+        tilbake: "hjem",
+        vis(S) {
+          const sp = S.spill;
+          const m = mittSpill(S);
+          const med = inneNett(sp).length;
+          const iLista = sp.inn[meg()] != null;
+          // Without the phones that have not delivered: only when this phone's own three minutes
+          // are well out (the button asks once more, and says who they are).
+          const lukk = iLista && kanLukke(sp) && Date.now() >= m.frist + VENT_LUKK;
+          return `
+            ${R.ui.banner({ etikett: R.t("Runden din er over"), tittel: R.t("Du fant {n} ord", { n: m.funnet.length }), tekst: R.t("{n} poeng", { n: sumPoeng(m.funnet) }) + (sp.stryk ? " · " + R.t("Et ord som flere har funnet, gir ingen poeng.") : ""), klasse: "ed-banner", stemning: "" })}
+            <p class="hjelp ed-nett-venter" role="status">${esc(iLista ? R.t("Venter på de andre …") : R.t("Leverer ordene dine …"))} ${esc(R.t("{n} av {m} har levert", { n: levert(sp), m: med }))}</p>
+            <section class="seksjon ed-ordene" aria-labelledby="ed-mine-tittel">
+              <div class="seksjon-hode"><h2 id="ed-mine-tittel">${esc(R.t("Ordene dine"))}</h2></div>
+              ${ordlisteHtml(m.funnet, { tom: R.t("Du har ikke funnet noen ord ennå.") })}
+            </section>
+            ${R.ui.dokk(lukk ? R.ui.knapp2(R.t("Vis kåringen uten å vente"), "n-lukk") : "", R.ui.lenkerad(R.ui.lenke(R.t("Forlat"), "nett-forlat")))}`;
+        },
+        inn(S) {
+          R.slippVaken();
+          // The link to go on without the rest comes when this phone's own time is well out (a
+          // redraw, never a move).
+          const m = mittSpill(S);
+          const fortsatt = R.vakt();
+          setTimeout(() => fortsatt() && R.S === S && S.skjerm === "n-venter" && R.vis(), Math.max(0, m.frist + VENT_LUKK - Date.now()) + 200);
         },
       },
 
@@ -943,7 +1219,8 @@
         tittel: R.t("Kåringen"),
         tilbake: "hjem",
         vis(S) {
-          const sp = S.sammen;
+          const nett = S.modus === "nett";
+          const sp = nett ? nettKaaring(S.spill) : S.sammen;
           const ut = sp.stryk ? stroket(sp.funnet) : new Set();
           const p = gruppePoeng(sp.funnet, sp.stryk);
           const rader = sp.spillere.map((i, k) => ({ i, poeng: p[k] }));
@@ -960,19 +1237,39 @@
             .join("");
           const svar = svarAv(sp.r);
           const ingen = svar.filter((w) => !sp.funnet.some((l) => l.includes(w)));
+          // On the net: someone showed the results before everyone had delivered – said plainly,
+          // so a player without words knows why.
+          const l = nett ? S.spill.lukket : null;
+          const uten = l ? l.uten.filter((i) => !uteNett(S.spill, i)) : [];
+          const lukket = uten.length ? `<p class="hjelp ed-lukket">${esc(R.t("{hvem} viste kåringen før {navn} hadde levert.", { hvem: R.navn(l.av), navn: R.ramsOpp(uten.map((i) => R.navn(i))) }))}</p>` : "";
           return `
             ${R.ui.banner({ tittel, etikett: sp.stryk ? R.t("Like ord er strøket") : R.t("Alle ord teller"), tekst: R.t("{n} ord i rutenettet", { n: svar.length }), stemning: vinnere.length ? "jubel" : "" })}
+            ${lukket}
             ${R.ui.pall(rader)}
             ${R.ui.poengliste(rader)}
             <section class="seksjon" aria-labelledby="ed-hver-tittel"><h2 id="ed-hver-tittel">${esc(R.t("Hva fant dere?"))}</h2>${miniHtml(sp.r)}${per}
               <details class="ed-spiller"><summary><b>${esc(R.t("Ord ingen fant"))}</b><span>${esc(R.t("{n} ord", { n: ingen.length }))}</span></summary>${ordlisteHtml(ingen, { tom: R.t("Dere fant alt!") })}</details>
             </section>
-            ${R.ui.flereSpill({ antall: sp.spillere.length })}
-            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen-sammen", { ikon: "🕸️" }), R.ui.lenkerad(R.ui.lenke(R.t("Del resultatet"), "del-sammen"), R.ui.lenke(R.t("Endre oppsett"), "oppsett"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
+            ${
+              nett
+                ? R.nett.sluttDokk()
+                : `${R.ui.flereSpill({ antall: sp.spillere.length })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen-sammen", { ikon: "🕸️" }), R.ui.lenkerad(R.ui.lenke(R.t("Del resultatet"), "del-sammen"), R.ui.lenke(R.t("Endre oppsett"), "oppsett"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`
+            }`;
         },
         inn(S) {
-          const sp = S.sammen;
           R.slippVaken();
+          if (S.modus === "nett") {
+            if (!feireNett) return; // a reload: the party was held already
+            feireNett = false;
+            const k = nettKaaring(S.spill);
+            if (Math.max(0, ...gruppePoeng(k.funnet, k.stryk)) > 0) {
+              R.lyd.fanfare();
+              if (!R.rolig()) R.konfetti();
+            } else R.lyd.pling();
+            return;
+          }
+          const sp = S.sammen;
           if (!sp || sp.registrert) return;
           sp.registrert = true;
           const p = gruppePoeng(sp.funnet, sp.stryk);
@@ -1072,6 +1369,21 @@
       },
       del(el, e, S) {
         if (S.dag && S.dag.ferdig) return R.del(NAVN, delTekst(S), DEL_URL + "#utfordring", { kort: delKort(S) });
+      },
+      // On the net: «Kåringen» without the phones that have not delivered. They lose their words,
+      // so the phone says who they are and asks once more.
+      async "n-lukk"(el, e, S) {
+        const kan = () => R.S === S && paNett(S.spill) && !S.spill.ferdig && S.spill.inn[meg()] != null && kanLukke(S.spill);
+        if (!kan()) return;
+        const hvem = leter(S.spill);
+        const fortsatt = R.vakt();
+        const ja = await R.bekreft(
+          R.t("Vise kåringen uten å vente?"),
+          R.t("{navn} leter fortsatt og får ingen poeng hvis du ikke venter.|{navn} leter fortsatt og får ingen poeng hvis du ikke venter.", { navn: R.ramsOpp(hvem.map((i) => R.navn(i))), n: hvem.length }),
+          R.t("Vis kåringen"),
+          R.t("Vent"),
+        );
+        if (ja && fortsatt() && kan() && !R.nett.venter()) R.nett.send({ lukk: 1 });
       },
       "del-sammen"(el, e, S) {
         const sp = S.sammen;

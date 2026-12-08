@@ -225,6 +225,26 @@ button.bw-valg:active {
   font-size: 1.05rem;
 }
 
+/* On the net: this phone's own answer is locked until everyone has answered */
+.bw-valg.last {
+  background: color-mix(in srgb, var(--vf) 20%, var(--natt-2));
+  box-shadow: inset 0 0 0 3px var(--vf);
+}
+
+.bw-valg.venter {
+  opacity: 0.45;
+}
+
+.bw-laast,
+.bw-hvem-rett,
+.bw-nett-linje {
+  text-align: center;
+}
+
+div.bw-klokke {
+  cursor: default;
+}
+
 /* After the reveal, keep what the quizmaster needs next above the dock */
 .bw-fakta,
 .bw-hvem-seksjon {
@@ -270,6 +290,12 @@ button.bw-valg:active {
 
 .bw-dom.feil .bw-dom-ord {
   color: var(--rod);
+}
+
+/* On the net: the answer came after the leader had shown the right one (a whole sentence, so smaller) */
+.bw-dom.sent .bw-dom-ord {
+  font-size: 1.3rem;
+  line-height: 1.15;
 }
 
 /* The fun fact */
@@ -698,4 +724,44 @@ button.bw-valg:active {
   color: var(--tekst);
   font: 900 1.3rem/1.2 var(--font-display);
   font-variant-numeric: tabular-nums;
+}
+
+/* Home on a phone in the browser (390 × 664): «Dagens fem», «Start quiz», «Spill med en venn på
+   nett», the rules link and the fact chips fit the first screen */
+@media (max-height: 700px) and (max-width: 767px) and (orientation: portrait) {
+  .skjerm-hjem .spillhjem {
+    gap: 6px;
+  }
+
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(22vw, 84px);
+  }
+
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2.2rem, 10.5vw, 2.9rem);
+  }
+
+  .skjerm-hjem .hjem-knapper {
+    gap: 8px;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp.stor {
+    min-height: 60px;
+    padding-block: 10px;
+    font-size: 1.3rem;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp-2 {
+    min-height: 48px;
+    padding-block: 8px;
+  }
+
+  .skjerm-hjem .hjem-knapper .lenke {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+
+  .skjerm-hjem .merker {
+    padding-bottom: 10px;
+  }
 }

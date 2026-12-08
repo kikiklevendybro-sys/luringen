@@ -8,6 +8,7 @@
   "alder": 6,
   "minutter": [10, 60],
   "mobiler": "hver",
+  "nett": true,
   "tagger": ["fest", "familie"],
   "rekkefolge": 41,
   "qr": true,

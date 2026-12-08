@@ -4,6 +4,8 @@
 // number, a card without bingo and the player's card, approves it, plays on for two rows and ends
 // at «Kåringen». The card is locked to the phone: leaving and joining again (link or typed code)
 // gives the same card. Then party bingo: the host's own card, a full row, and a full card.
+// The home screen has «Spill med en venn på nett» and still fits a phone in the browser (390 × 664).
+// (A match on the net – the room as the caller – is test/nett/bingoballen.mjs.)
 // Runs in every edition (node test/rusj-e2e.mjs --sprak en bingoballen): the texts are checked in
 // Norwegian only (t.norsk); elsewhere the numbers, the state and the links (t.forside, t.nokkel).
 import { startChrome } from "../chrome.mjs";
@@ -38,6 +40,21 @@ const gjest = (c, nokkel) => c.js(`JSON.parse(localStorage.getItem("${nokkel}") 
 export default async function (t) {
   await t.start();
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()"); // no "install as an app" sheet in the scripted run
+  t.sjekk(await t.finnes('.hjem-knapper [data-h="nett-apne"]'), "Hjem mangler «Spill med en venn på nett»");
+  const [B0, H0] = await t.js("[window.innerWidth, window.innerHeight]");
+  if (B0 <= H0) {
+    // A phone in the browser (390 × 664): the three buttons, the link and the fact chips fit the first screen
+    await t.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 2, mobile: true });
+    await t.sov(400);
+    // (On a busy machine the screen may still be sliding its 10 px into place: wait until it rests.)
+    await t.vent(`document.querySelector(".merker li:last-child").getBoundingClientRect().bottom <= 664`, 3000).catch(() => {});
+    const bunn = await t.js(`Math.round(document.querySelector(".merker li:last-child").getBoundingClientRect().bottom)`);
+    t.sjekk(bunn <= 664, `Hjem-skjermen får ikke plass på 390×664 (merkene slutter på ${bunn} px)`);
+    mkdirSync(BILDER, { recursive: true });
+    await t.skjermbilde(join(BILDER, "hjem-390x664.png"));
+    await t.send("Emulation.setDeviceMetricsOverride", { width: B0, height: H0, deviceScaleFactor: 2, mobile: true });
+    await t.sov(300);
+  }
   t.sjekk(await t.finnes('[data-h="bli-med"]'), "Mangler «Bli med i et spill» på hjem-skjermen");
   await t.klikk('[data-h="nytt"]');
   await t.vent("document.querySelector('.skjerm-oppsett')");

@@ -8,6 +8,7 @@
   "alder": 4,
   "minutter": [3, 20],
   "mobiler": "en",
+  "nett": true,
   "tagger": ["barn", "familie", "hukommelse"],
   "rekkefolge": 20,
   "farge": "#4fcfff",

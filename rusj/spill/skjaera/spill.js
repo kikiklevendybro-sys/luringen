@@ -7,6 +7,7 @@
    for every clean round until three feathers are lost (a record to beat).
    Together: «Rop det ut!» (everyone watches the same board, first to shout it gets the point) or
    turns with a board each, where a tie at the top is settled with extra, harder boards.
+   On the net: a phone each, the same board on every phone, everyone guesses in secret (see «On the net»).
    The board is drawn once per round; the phases (look → steal → find/shout → answer) change the DOM
    directly so the animations run undisturbed, and every phase is saved in S for reloads.
    The rules at the top are pure functions; test/skjaera.test.mjs loads this file without the kit. */
@@ -180,6 +181,10 @@
   const funnet = (b) => b.gjett.filter((x) => tatte(b).includes(x));
   const altFunnet = (b) => funnet(b).length === b.stjalet.length;
   const erAlene = (sp) => !!sp && (sp.modus === "solo" || sp.modus === "langt");
+  const paNett = (sp) => !!sp && sp.modus === "nett" && !!R.nett;
+  // On the net, this phone has no guesses of its own on the board: a tie-break between others –
+  // or, once the answer is out, a board it never finished.
+  const tilskuer = (sp) => paNett(sp) && (sp.fase === "svar" ? sp.inn[meg()] == null : !spillere(sp).includes(meg()));
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
 
   // What the board looks like now: gaps filled in the order things were found.
@@ -266,6 +271,7 @@
     const sp = S.spill;
     if (sp.modus === "flere") return `<p class="skj-hvem">${R.avatar(sp.tur)}<span>${esc(R.navn(sp.tur))}</span></p>`;
     if (sp.modus === "rop") return poengradHtml(sp);
+    if (sp.modus === "nett") return (sp.omkamp ? `<p class="skj-nett-omkamp">${esc(R.t("Omkamp"))}</p>` : "") + nettPoengradHtml(sp);
     if (sp.modus === "langt") {
       const mistet = sp.b.fase === "svar" && !altFunnet(sp.b);
       return `<p class="skj-status">${fjaerHtml(sp.fjaer, mistet)}<span class="skj-status-rek"><small>${esc(R.t("Rekord"))}</small> <b>${S.langt.rekord ? S.langt.rekord : "–"}</b></span></p>`;
@@ -277,7 +283,7 @@
     const k = b.stjalet.length;
     if (b.fase === "se") return R.t("Se godt!");
     if (b.fase === "finn" || b.fase === "rop") return R.t("Hva tok skjæra?");
-    if (sp.modus === "rop") return R.t("Dette tok skjæra!");
+    if (sp.modus === "rop" || tilskuer(sp)) return b.fase === "svar" ? R.t("Dette tok skjæra!") : R.t("Hva tok skjæra?");
     const fant = funnet(b).length;
     if (fant === k) return k === 1 ? R.t("Riktig!") : R.t("Du fant alt!");
     return fant ? R.t("{n} av {alle} riktig!", { n: fant, alle: k }) : R.t("Skjæra lurte deg!");
@@ -286,9 +292,10 @@
   function hodeHtml(S) {
     const sp = S.spill;
     const b = sp.b;
-    const rop = sp.modus === "rop";
+    const rop = sp.modus === "rop" || tilskuer(sp); // (nobody's guesses to show on this phone)
     const ikon = b.fase === "se" ? "👀" : b.fase === "finn" ? "🔍" : b.fase === "rop" ? "📣" : rop || !altFunnet(b) ? SKJAERA_IKON : "⭐";
-    const under = b.fase === "se" ? `<div class="skj-tid" aria-hidden="true"><i></i></div>` : b.fase === "rop" ? `<p class="skj-rop">${esc(R.t("Rop det ut!"))}</p>` : rop ? tokHtml(b) : lukerHtml(b);
+    const under =
+      b.fase === "se" ? `<div class="skj-tid" aria-hidden="true"><i></i></div>` : b.fase === "rop" ? `<p class="skj-rop">${esc(R.t("Rop det ut!"))}</p>` : sp.modus === "rop" ? tokHtml(b) : rop ? "" : lukerHtml(b);
     return `<div class="skj-hode">
       ${statusHtml(S)}
       <h1 id="skjerm-tittel" class="skj-tittel"><span class="skj-ikon" aria-hidden="true">${ikon}</span><span class="skj-tekst">${esc(tittelFor(sp, b))}</span></h1>
@@ -315,7 +322,8 @@
     const rader = Math.ceil(N.valg / kolonner(N.valg));
     const valg = rader * (lav ? 64 : 78) + (rader - 1) * 10;
     // «Hvor langt kommer du?» has «Avslutt» under the button after the answer: room for that too.
-    return sp.modus === "langt" ? Math.max(valg, (N.stjel > 1 ? 81 : 59) + knapp + lenke + 20) : valg;
+    // (On the net the answer has the leader's button under it.)
+    return sp.modus === "langt" || sp.modus === "nett" ? Math.max(valg, (N.stjel > 1 ? 81 : 59) + knapp + lenke + 20) : valg;
   }
 
   function valgHtml(b) {
@@ -353,6 +361,7 @@
     const sp = S.spill;
     const b = sp.b;
     if (sp.modus === "rop") return hvemHtml(sp);
+    if (sp.modus === "nett") return nettSvarHtml(S);
     const fant = funnet(b).length;
     const k = b.stjalet.length;
     const tekst = R.t("Skjæra tok: {ting}", { ting: tatte(b).map((x) => `${TING[x].e} ${TING[x].n}`).join(" · ") });
@@ -385,6 +394,7 @@
     const b = sp.b;
     if (b.fase === "se") return medFokus(R.ui.knapp(sp.modus === "rop" ? R.t("Vi er klare!") : R.t("Jeg er klar!"), "klar"));
     if (b.fase === "finn") return valgHtml(b);
+    if (b.fase === "levert") return nettVenterHtml(sp);
     if (b.fase === "rop") return `<p class="skj-rop-hjelp">${esc(b.stjalet.length === 1 ? R.t("Den som først roper hva som mangler, får poenget.") : R.t("Den som først roper alt som mangler, får poenget."))}</p>${medFokus(R.ui.knapp(R.t("Vis hva skjæra tok"), "vis"))}`;
     return svarHtml(S);
   }
@@ -611,11 +621,24 @@
     const fortsatt = R.vakt();
     const b = S.spill.b;
     const N = spes(b);
-    const forsinkelse = R.rolig() ? 150 : 350 + N.ting * 45;
+    const ms = N.sek * 1000;
+    let forsinkelse = R.rolig() ? 150 : 350 + N.ting * 45;
+    let brukt = 0;
+    if (S.spill.modus === "nett") {
+      // On the net the seconds end at a time on the wall clock that the phone keeps: a page loaded
+      // again goes on with what is left of them.
+      if (!b.frist) {
+        b.frist = Date.now() + forsinkelse + ms;
+        lagreMitt(S);
+      } else {
+        const igjen = Math.max(0, b.frist - Date.now());
+        brukt = Math.max(0, ms - igjen);
+        forsinkelse = igjen > ms ? igjen - ms : 150;
+      }
+    }
     setTimeout(() => {
       if (!fortsatt() || S.spill.b !== b || b.fase !== "se") return;
-      const start = performance.now();
-      const ms = N.sek * 1000;
+      const start = performance.now() - brukt;
       const bar = R.$(".skj-tid i");
       let sistSek = Math.ceil(ms / 1000);
       const steg = (na) => {
@@ -645,6 +668,11 @@
     const fortsatt = R.vakt();
     cancelAnimationFrame(seLoop);
     const N = spes(b);
+    if (sp.modus === "nett") {
+      // (from here on a page loaded again shows the board as robbed)
+      b.frist = Math.min(b.frist || Infinity, Date.now());
+      lagreMitt(S);
+    }
     settDokk(`<p class="skj-pst">${esc(R.t("Pssst … her kommer noen!"))}</p>`);
     settTittel(SKJAERA_IKON, R.t("Skjæra kommer!"));
     R.$(".skj-under").innerHTML = "";
@@ -696,8 +724,10 @@
     b.fase = sp.modus === "rop" ? "rop" : "finn";
     R.lagre();
     opptatt = false;
+    if (sp.modus === "nett" && !nettEtterTyveri(S)) return;
     settHode(S);
     settDokk(dokkInnhold(S));
+    if (b.fase === "levert") return R.si(R.t("Du ser på omkampen."));
     R.si(sp.modus === "rop" ? R.t("Hva tok skjæra? Rop det ut!") : `${tittelFor(sp, b)} ${R.t("Velg blant {n} ting.", { n: b.valg.length })}`);
   }
 
@@ -737,6 +767,7 @@
     const sp = S.spill;
     const b = sp && sp.b;
     if (!b || b.fase !== "finn" || b.gjett.length < b.stjalet.length) return false;
+    if (sp.modus === "nett") return nettLever(S); // (the points come with the answer, on every phone)
     const fant = funnet(b).length;
     if (sp.modus === "solo") {
       if (fant === b.stjalet.length) sp.perfekte += 1;
@@ -791,7 +822,7 @@
       await fly(mal, { retning: -1, bytte: mangler.map((x) => `<span data-ting="${x}">${esc(TING[x].e)}</span>`).join("") });
       if (!fortsatt()) return;
       // (in the shout-out mode nobody has guessed wrong: the magpie simply shows what it took)
-      if (sp.modus === "rop") R.lyd.pling();
+      if (sp.modus === "rop" || tilskuer(sp)) R.lyd.pling();
       else R.lyd.feil();
     } else {
       R.lyd.riktig();
@@ -835,7 +866,8 @@
   }
   const sumStjerner = (S) => stjerner(S).reduce((s, n) => s + (n || 0), 0);
   const stjerneRad = (n, maks = 3) => Array.from({ length: maks }, (_, i) => (i < n ? "★" : "☆")).join("");
-  const rader = (sp) => sp.poeng.map((p, i) => ({ i, poeng: p }));
+  // (On the net a seat that left is not ranked.)
+  const rader = (sp) => sp.poeng.map((p, i) => ({ i, poeng: p })).filter((r) => !paNett(sp) || !sp.ute.includes(r.i));
 
   // «Hvor langt kommer du?» is over: the biggest clean board is the result (and maybe the record).
   function ferdigLangt(S) {
@@ -896,11 +928,414 @@
       : R.t("Skjæra – Hvor langt kommer du?\n🪶 Jeg husket et brett med {n} ting. Klarer du flere?", { n: res.ting });
   }
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // Every player on their own phone, 2–8. The same board on every phone, from the room's seed: each
+  // phone looks, is robbed and guesses by itself and in secret, with the feedback the game has on
+  // one phone. The moves:
+  //   { gjett: [things], b }   my guesses on board b – one move per player per board, sent when my
+  //                            last guess is used;
+  //   { vis: b }               the leader shows the answer of board b without waiting for the phones
+  //                            that have not guessed (one that fell asleep) – after its own guesses;
+  //   { neste: steg }          the leader goes on: the next board, a tie-break board or «Kåringen».
+  // Anything else, or anything the rules don't allow now, is ignored on every phone. The leader is
+  // the host – or, when the host has left, the first seat still in. Level, number of boards and the
+  // Christmas set are the host's; the boards get harder as in «Etter tur». When everyone still in
+  // has guessed, the magpie brings back what each phone did not find, and every thing found is a
+  // point. A shared lead after the last board: up to three harder tie-break boards that only those
+  // leaders play (the others watch). A seat that left is never waited for and is not ranked.
+  // The seconds to look run on each phone by itself; no move is ever sent on a timer. A phone that
+  // has used its guesses OWES them until they are in the room's list: etter() sends them again
+  // when another move took their place, and when the line is back.
+  // Friends level: the guesses are a move from a seat in the room's list (kept in the room, deleted
+  // with it, at the latest after 24 hours) – numbers of things among the board's options, nothing
+  // typed. The screens show nobody's guesses before the answer, but a modified phone could read
+  // the list, and what the magpie takes follows from the seed on every phone.
+  const meg = () => (R.nett ? R.nett.meg() : -1);
+  const inne = (sp) => sp.poeng.map((_, i) => i).filter((i) => !sp.ute.includes(i));
+  const leder = (sp) => inne(sp)[0];
+  // Those who play the board on the table: everyone still in – on a tie-break board only the ones
+  // who share the lead.
+  const spillere = (sp) => sp.ko.filter((i) => !sp.ute.includes(i));
+  const styrer = (sp) => paNett(sp) && R.nett.erMeg(leder(sp));
+  const brettNokkel = (sp) => `brett:${sp.fro}:${sp.nr}`;
+  let skylder = null; // the guesses this phone owes: { oppgave, t }
+  let sendtVed = -1; // the moves played on this phone when they were last sent
+  let linjeBrutt = false; // the line has been down since then
+  let antallTrekk = 0; // moves played on this phone in this match
+  let vistBrett = ""; // the board this phone's screen has started (a new board is a new screen)
+  let avslort = ""; // the board whose answer this phone has shown
+  let feireNett = false; // the match ended on this phone just now (not a replay)
+  // This phone's own look and guesses live on the board object, so the screens are the ones the
+  // game has on one phone: b.fase ("se" → "finn" → "levert" → "svar"), b.gjett and b.frist (when
+  // the seconds to look are out). They never come from a move and no rule reads them. A copy is
+  // kept on the phone (R.nett.hemmelig), so a reload – or the list played again – never shows a
+  // board twice and gives no new seconds.
+  let egen = null; // { n, g, f, slutt }
+
+  // A list of guesses the board allows: things among its options, each once, at most as many as
+  // the magpie took.
+  function gyldige(b, liste) {
+    const ut = [];
+    for (const x of Array.isArray(liste) ? liste : []) {
+      if (Number.isInteger(x) && b.valg.includes(x) && !ut.includes(x) && ut.length < b.stjalet.length) ut.push(x);
+    }
+    return ut;
+  }
+  // Board number sp.nr, from the room's seed: the same on every phone.
+  function nettBrett(sp) {
+    const niva = nivaForRunde(sp);
+    sp.fase = "brett";
+    sp.inn = sp.poeng.map(() => null);
+    sp.rundePoeng = sp.poeng.map(() => 0);
+    sp.b = lagRunde(NIVAER[niva], R.nett.tilfeldig(sp.fro, "brett:" + sp.nr), { niva, jul: sp.jul });
+  }
+  // The answer is out: a point for every thing found.
+  function nettFasit(sp) {
+    const st = tatte(sp.b);
+    for (const i of spillere(sp)) {
+      const fant = (sp.inn[i] || []).filter((x) => st.includes(x)).length;
+      sp.rundePoeng[i] = fant;
+      sp.poeng[i] += fant;
+    }
+    sp.fase = "svar";
+  }
+  // What comes after the answer: another board, a tie-break board for those who share the lead,
+  // or the end.
+  function nettVidere(sp) {
+    if (!sp.omkamp && sp.runde + 1 < sp.runder) return "brett";
+    return ledere(sp.poeng, inne(sp)).length > 1 && sp.omkamp < OMKAMPER ? "omkamp" : "slutt";
+  }
+
+  // What this phone is to do now ("" = nothing): my guesses on the board.
+  function minOppgave(sp) {
+    const i = meg();
+    if (!paNett(sp) || sp.ferdig || i < 0 || sp.fase !== "brett" || sp.inn[i] != null || !spillere(sp).includes(i)) return "";
+    return brettNokkel(sp);
+  }
+  // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
+  function sendNa() {
+    if (!skylder) return false;
+    if (!R.nett.tilkoblet()) linjeBrutt = true;
+    if (!R.nett.send(skylder.t)) return false;
+    sendtVed = antallTrekk;
+    linjeBrutt = false;
+    return true;
+  }
+  function lagreMitt(S) {
+    const b = S.spill.b;
+    egen = { n: brettNokkel(S.spill), g: b.gjett.slice(), f: b.fase, slutt: b.frist || 0 };
+    try {
+      R.nett.hemmelig(egen);
+    } catch (e) {
+      /* nowhere to keep it: it lasts as long as the page */
+    }
+  }
+  // What this phone keeps about the board on the table: from memory, or – after a reload – from
+  // the phone's store. null: nothing (a board it has not shown before).
+  function egenFor(sp) {
+    const n = brettNokkel(sp);
+    if (egen && egen.n === n) return egen;
+    let x = null;
+    try {
+      x = R.nett.hemmelig();
+    } catch (e) {
+      x = null;
+    }
+    return x && typeof x === "object" && x.n === n ? x : null;
+  }
+  // The answer was shown («Vis svaret nå») before this phone's guesses got to the room: they do
+  // not count (the rule is the same on every phone), and this phone says so.
+  function forSent(sp) {
+    const i = meg();
+    if (sp.fase !== "svar" || !spillere(sp).includes(i) || sp.inn[i] != null) return false;
+    const x = egenFor(sp);
+    return !!x && x.f === "levert" && Array.isArray(x.g) && x.g.length > 0;
+  }
+  // The board on the table with this phone's own look and guesses on it (see `egen`).
+  function mitt(S) {
+    const sp = S.spill;
+    const b = sp.b;
+    const i = meg();
+    if (sp.fase === "svar") {
+      // The answer is out: what counts is what the room has from this phone.
+      if (b.fase !== "svar") {
+        b.gjett = (sp.inn[i] || []).slice();
+        b.fase = "svar";
+      }
+      b.mitt = true;
+      return b;
+    }
+    if (b.mitt) return b;
+    b.mitt = true;
+    if (sp.inn[i] != null) {
+      b.gjett = sp.inn[i].slice();
+      b.fase = "levert";
+      return b;
+    }
+    const n = brettNokkel(sp);
+    const x = egenFor(sp);
+    if (!x) return b; // a board this phone has not shown before
+    const spiller = spillere(sp).includes(i);
+    b.gjett = gyldige(b, x.g);
+    b.frist = Number.isFinite(x.slutt) ? x.slutt : 0;
+    if (x.f === "levert" || (spiller && b.gjett.length >= b.stjalet.length)) {
+      b.fase = "levert";
+      // (its guesses are not in the room's list: they are owed still)
+      if (spiller) {
+        skylder = { oppgave: n, t: { gjett: b.gjett.slice(), b: sp.nr } };
+        linjeBrutt = true;
+      }
+    } else if (x.f === "finn" || (b.frist && Date.now() >= b.frist)) b.fase = spiller ? "finn" : "levert";
+    return b;
+  }
+  // My last guess is used: from now on this phone owes its guesses to the room.
+  function nettLever(S) {
+    const sp = S.spill;
+    const oppgave = minOppgave(sp);
+    sp.b.fase = "levert";
+    if (oppgave) {
+      skylder = { oppgave, t: { gjett: sp.b.gjett.slice(), b: sp.nr } };
+      sendNa();
+    }
+    lagreMitt(S);
+    return true;
+  }
+  // The magpie has been here, on this phone. false: the screen was drawn anew instead (the answer
+  // came out while it flew, and the line was away).
+  function nettEtterTyveri(S) {
+    const sp = S.spill;
+    const b = sp.b;
+    if (sp.fase !== "brett") {
+      b.fase = "se";
+      mitt(S);
+      R.gaTil("brett");
+      return false;
+    }
+    if (!spillere(sp).includes(meg())) b.fase = "levert"; // a tie-break between others: this phone watches
+    lagreMitt(S);
+    // (a redraw in the middle of the theft – the line came back – may have put the things back)
+    const brett = R.$(".skj-brett");
+    if (brett && brett.querySelectorAll(".skj-rute.tom").length !== b.stjalet.length) brett.innerHTML = visning(b).map((x, p) => ruteHtml(p, x)).join("");
+    return true;
+  }
+  // The answer on this phone, once per board: the magpie brings back what it did not find.
+  function nettSvar(S) {
+    const sp = S.spill;
+    if (sp.fase !== "svar" || opptatt || avslort === brettNokkel(sp)) return;
+    avslort = brettNokkel(sp);
+    settDokk(`<p class="skj-pst">${esc(R.t("Nå får vi se …"))}</p>`);
+    avslor(S);
+  }
+  // The board screen has started on this phone.
+  function nettInn(S) {
+    const sp = S.spill;
+    vistBrett = brettNokkel(sp);
+    if (sp.fase === "svar") avslort = vistBrett; // (drawn as answered: the magpie has nothing left to show)
+  }
+  // After my last guess has landed: the answer if it is out already, else the wait for the others.
+  function nettEtterSiste(S) {
+    const sp = S.spill;
+    if (sp.fase === "svar") return nettSvar(S);
+    settHode(S);
+    settDokk(dokkInnhold(S));
+    R.si(`${tittelFor(sp, sp.b)} ${R.t("Venter på de andre …")}`);
+  }
+
+  // Everyone still in, avatar and points: a tick on those who have guessed, and after the answer
+  // what each found (the points before it, and «+n»). On a tie-break board those who only watch
+  // are dimmed.
+  function nettPoengradHtml(sp) {
+    const svar = sp.fase === "svar";
+    const med = spillere(sp);
+    return `<ul class="skj-poengrad" aria-label="${esc(R.t("Poeng"))}">${inne(sp)
+      .map((i) => {
+        const inn = med.includes(i) && sp.inn[i] != null;
+        const merke = !inn ? "" : svar ? `<em>+${sp.rundePoeng[i]}</em>` : `<em><span aria-hidden="true">✓</span><span class="vh">${esc(R.t("har svart"))}</span></em>`;
+        return `<li class="${inn && !svar ? "valgt" : ""}${med.includes(i) ? "" : " ser"}">${R.avatar(i)}<span class="vh">${esc(R.navn(i))}:</span><b>${sp.poeng[i] - (svar ? sp.rundePoeng[i] : 0)}</b>${merke}</li>`;
+      })
+      .join("")}</ul>`;
+  }
+  // Under the thumb while the others guess. The leader, with its own guesses in, may show the
+  // answer without waiting.
+  function nettVenterHtml(sp) {
+    const med = spillere(sp);
+    const i = meg();
+    const ser = !med.includes(i);
+    const kanVise = styrer(sp) && (ser || sp.inn[i] != null) && sp.inn.some((x) => x != null);
+    return `<p class="skj-pst skj-nett-venter">${esc(ser ? R.t("Du ser på omkampen.") : R.t("Venter på de andre …"))}<small>${esc(R.t("{n} av {m} har svart", { n: med.filter((k) => sp.inn[k] != null).length, m: med.length }))}</small></p>${
+      kanVise ? R.ui.lenkerad(R.ui.lenke(R.t("Vis svaret nå"), "n-vis")) : ""
+    }`;
+  }
+  // Under the thumb after the answer: what this phone found, what the magpie took, and the way on
+  // (the leader's button).
+  function nettSvarHtml(S) {
+    const sp = S.spill;
+    const i = meg();
+    const fant = sp.rundePoeng[i] || 0;
+    const poeng =
+      sp.inn[i] != null
+        ? `<b class="skj-pluss${fant ? "" : " null"}">${esc(fant ? R.t("+{n} poeng", { n: fant }) : R.t("0 poeng"))}</b>`
+        : forSent(sp)
+          ? `<b class="skj-pluss null">${esc(R.t("Svaret ditt kom for sent"))}</b>`
+          : "";
+    const tekst = R.t("Skjæra tok: {ting}", { ting: tatte(sp.b).map((x) => `${TING[x].e} ${TING[x].n}`).join(" · ") });
+    const videre = nettVidere(sp);
+    const knapp = styrer(sp)
+      ? medFokus(R.ui.knapp(videre === "slutt" ? R.t("Se vinneren") : videre === "omkamp" ? R.t("Start omkampen") : R.t("Neste brett"), "n-neste"))
+      : `<p class="skj-nett-linje">${esc(R.t("{navn} går videre når dere er klare.", { navn: R.navn(leder(sp)) }))}</p>`;
+    return `<div class="skj-svar"><p>${poeng}<span>${esc(tekst)}</span></p></div>${knapp}`;
+  }
+  // What the screen should show now. Safe to call at any time: a new board is a new screen, the
+  // answer comes with the magpie (or as it stands, on a phone that was still looking or guessing),
+  // and anything else only touches the row of points and the line under the thumb.
+  function nettTegn(S) {
+    const sp = S.spill;
+    if (R.S !== S || !S.skjerm || S.skjerm === "nett" || !paNett(sp) || !R.$("#skjerm")) return;
+    const mal = NETT.skjerm(S);
+    if (sp.ferdig) {
+      if (S.skjerm === mal) return R.vis();
+      feireNett = true;
+      return R.gaTil(mal);
+    }
+    const b = sp.b;
+    const n = brettNokkel(sp);
+    if (S.skjerm !== mal || vistBrett !== n) {
+      nyttBrett = true;
+      return R.gaTil(mal);
+    }
+    if (sp.fase === "svar" && b.fase !== "svar") {
+      const levert = b.fase === "levert";
+      mitt(S);
+      if (!levert) return R.gaTil(mal);
+      return nettSvar(S); // (a last guess still flying home shows the answer when it lands)
+    }
+    const rad = R.$(".skj-hode .skj-poengrad");
+    if (rad) rad.outerHTML = nettPoengradHtml(sp);
+    if (!opptatt && (b.fase === "levert" || b.fase === "svar")) settDokk(dokkInnhold(S));
+  }
+
+  const NIVANAVN = { lett: R.t("Lett"), middels: R.t("Middels"), vanskelig: R.t("Vanskelig") };
+  const nivaAv = (x) => (Object.keys(START).includes(x) ? x : "lett");
+  const NETT = {
+    min: 2,
+    maks: 8,
+    // The host's own settings: how hard, how many boards, and the Christmas set (in season).
+    oppsett: (S) => ({ niva: S.oppsett.niva, runder: S.oppsett.runder, jul: julPa(S) }),
+    oppsettTekst: (o) => {
+      const x = o || {};
+      return [NIVANAVN[nivaAv(x.niva)], R.t("{n} runder", { n: x.runder === 5 ? 5 : 3 }), x.jul === true ? R.t("🎄 Julebrett") : ""].filter(Boolean).join(" · ");
+    },
+    start(S, okt) {
+      const o = okt.oppsett || {};
+      const n = R.klamp(okt.antall || 2, 2, 8);
+      const null_ = () => Array.from({ length: n }, () => 0);
+      S.spill = {
+        nett: true,
+        modus: "nett",
+        fro: okt.fro >>> 0,
+        antall: n,
+        runder: o.runder === 5 ? 5 : 3,
+        runde: 0,
+        start: START[nivaAv(o.niva)],
+        jul: o.jul === true,
+        omkamp: 0,
+        ko: Array.from({ length: n }, (_, i) => i), // the seats that play the board on the table
+        nr: 0, // boards dealt before this one
+        fase: "brett", // "brett": everyone looks and guesses · "svar": the answer is out
+        inn: [], // each seat's guesses on the board, by seat
+        poeng: null_(),
+        rundePoeng: null_(),
+        ute: [],
+        steg: 0,
+        ferdig: false,
+        b: null,
+      };
+      nettBrett(S.spill);
+      skylder = null;
+      sendtVed = -1;
+      linjeBrutt = false;
+      antallTrekk = 0;
+      vistBrett = "";
+      avslort = "";
+      feireNett = false;
+      nyttBrett = true;
+    },
+    trekk(S, t, sete) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !t || typeof t !== "object" || !(sete >= 0 && sete < sp.antall) || sp.ute.includes(sete)) return;
+      if (sp.fase === "brett" && Array.isArray(t.gjett)) {
+        if (t.b !== sp.nr || sp.inn[sete] != null || !spillere(sp).includes(sete)) return;
+        sp.inn[sete] = gyldige(sp.b, t.gjett);
+        if (spillere(sp).every((i) => sp.inn[i] != null)) nettFasit(sp);
+      } else if (sp.fase === "brett" && Number.isInteger(t.vis)) {
+        // From the leader, who has guessed if it is to guess – and never before the first guesses are in.
+        if (t.vis !== sp.nr || sete !== leder(sp) || (spillere(sp).includes(sete) && sp.inn[sete] == null) || !sp.inn.some((x) => x != null)) return;
+        nettFasit(sp);
+      } else if (sp.fase === "svar" && Number.isInteger(t.neste)) {
+        if (t.neste !== sp.steg || sete !== leder(sp)) return;
+        sp.steg += 1;
+        const videre = nettVidere(sp);
+        if (videre === "slutt") sp.ferdig = true;
+        else {
+          if (videre === "omkamp") {
+            sp.omkamp += 1;
+            sp.ko = ledere(sp.poeng, inne(sp));
+          } else sp.runde += 1;
+          sp.nr += 1;
+          nettBrett(sp);
+        }
+      } else return;
+    },
+    // The seat left: never waited for again, the next seat leads if it led, and it is not ranked.
+    // When it shared the lead on a tie-break board and only one of those is left, the match is settled.
+    borte(S, sete) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !(sete >= 0 && sete < sp.antall) || sp.ute.includes(sete)) return;
+      sp.ute.push(sete);
+      if (inne(sp).length < 2) sp.ferdig = true; // (the room ends the match before this happens)
+      else if (sp.fase === "brett") {
+        const med = spillere(sp);
+        if (sp.omkamp && med.length < 2) sp.ferdig = true;
+        else if (med.every((i) => sp.inn[i] != null)) nettFasit(sp);
+      }
+    },
+    skjerm: (S) => (!S.spill || S.spill.ferdig ? "slutt" : "brett"),
+    // Guessing: my turn while I have not, else the first one still to; then the leader.
+    tur(S) {
+      const sp = S.spill;
+      // (The kit asks whose turn it is also when the line goes: that is where this phone notices
+      // that whatever it had on its way is gone.)
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (!paNett(sp) || sp.ferdig) return null;
+      if (sp.fase !== "brett") return leder(sp);
+      if (minOppgave(sp)) return meg();
+      const mangler = spillere(sp).find((i) => sp.inn[i] == null);
+      return mangler == null ? null : mangler;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.ferdig,
+    // After every live move, a replay, a move the room dropped, and when the line is back with
+    // nothing new: the guesses this phone owes go again – once per call, never on a timer – when
+    // they are not in the room's list, nothing of ours is on its way, the line is up, and either a
+    // move has been played since they were last sent (it took their place) or the line has been
+    // down since. Then the screen is brought up to date.
+    etter(S) {
+      const sp = S.spill;
+      if (!paNett(sp)) return;
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (skylder && skylder.oppgave !== minOppgave(sp)) skylder = null;
+      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
+      nettTegn(S);
+    },
+  };
+
   // ---------- Start ----------
 
   R.start({
     id: "skjaera",
     versjon: 1,
+    nett: NETT,
     liggende: true, // landscape phones: the kit may move every dock to the side column, also the one with the answers in it
     // A game (a level, a run or a game with friends) is in progress until its result screen.
     pagar,
@@ -984,6 +1419,7 @@
         R.t("Hvor langt kommer du? Brettet vokser med én ting hver gang du finner alt. Bommer du, tar skjæra en fjær – og du har bare tre."),
         R.t("Rop det ut: Alle ser på det samme brettet. Den som først roper alt som mangler, får poenget."),
         R.t("Etter tur: Alle får hvert sitt brett, og hver ting du finner, gir ett poeng. Står det likt til slutt, blir det omkamp."),
+        R.t("På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet, eller når verten velger «Vis svaret nå»."),
       ],
     },
 
@@ -1012,6 +1448,7 @@
               (aktiv ? R.ui.knapp(R.t("Fortsett · {hvor}", { hvor }), "fortsett") : "") +
               R.ui[aktiv ? "knapp2" : "knapp"](R.t("Spill alene"), "alene", { ikon: "⭐", variant: aktiv ? "" : "stor", tekstHtml: `${esc(R.t("Spill alene"))}${sum ? ` <small class="skj-sum">${sum} ★</small>` : ""}` }) +
               R.ui.knapp2(R.t("Spill sammen"), "sammen", { ikon: "🦊🐸" }) +
+              (R.nett ? R.nett.knapp() : "") +
               (rekord ? `<button class="skj-rek" data-h="langt"><span class="skj-rek-merke">${esc(R.t("Rekord"))}</span><b>${esc(R.t("{n} ting", { n: rekord }))}</b><span class="skj-rek-pil">${esc(R.t("Slå den"))} <i aria-hidden="true">➜</i></span></button>` : "") +
               (JUL.length && erJul(R.dag().tekst) ? R.ui.bryter("jul", S.oppsett.jul, R.t("🎄 Julebrett"), R.t("Skjæra stjeler julepynt og julegodt")) : "") +
               R.ui.lenke(R.t("Slik spiller du"), "regler"),
@@ -1146,7 +1583,7 @@
         liggende: "side", // the answers always go in the side column on a phone on its side, whatever the phase
         vis(S) {
           const sp = S.spill;
-          const b = sp.b;
+          const b = paNett(sp) ? mitt(S) : sp.b;
           const N = spes(b);
           const layout = b.fase === "se" ? b.brett : visning(b);
           const inn = nyttBrett && b.fase === "se";
@@ -1166,6 +1603,7 @@
         inn(S) {
           opptatt = false;
           R.holdVaken();
+          if (paNett(S.spill)) nettInn(S);
           // Never a dead board: a round whose guesses are all used is shown as answered.
           if (fullfor(S)) return R.vis();
           if (S.spill.b.fase === "se") {
@@ -1330,12 +1768,20 @@
           const liste = rader(sp);
           return `
             ${vinnerBanner(sp)}
-            ${sp.antall >= 3 ? R.ui.pall(liste) : ""}
+            ${liste.length >= 3 ? R.ui.pall(liste) : ""}
             ${R.ui.poengliste(liste)}
-            ${R.ui.flereSpill({ antall: sp.antall })}
-            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "sammen"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
+            ${
+              paNett(sp)
+                ? R.nett.sluttDokk()
+                : `${R.ui.flereSpill({ antall: sp.antall })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "sammen"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`
+            }`;
         },
         inn(S) {
+          if (paNett(S.spill)) {
+            if (!feireNett) return; // a reload: the party was held already
+            feireNett = false;
+          }
           if (Math.max(...S.spill.poeng) > 0) {
             R.lyd.fanfare();
             R.konfetti();
@@ -1448,6 +1894,8 @@
       gjett(el, e, S) {
         const b = S.spill && S.spill.b;
         if (!b || b.fase !== "finn" || opptatt) return;
+        const nett = paNett(S.spill);
+        if (nett && S.spill.fase !== "brett") return;
         const x = Number(el.dataset.v);
         if (!TING[x] || b.gjett.includes(x) || b.gjett.length >= b.stjalet.length) return;
         const st = tatte(b);
@@ -1458,6 +1906,9 @@
         // The last guess decides the round now (saved), the animations come afterwards.
         const ferdig = fullfor(S);
         R.lagre();
+        if (nett) lagreMitt(S);
+        // (on the net the answer waits for the others: this phone's guesses are on their way)
+        const etterSiste = () => (nett ? nettEtterSiste(S) : avslor(S));
         el.disabled = true;
         el.classList.add(rett ? "rett" : "feil");
         if (haddeFokus && !ferdig) {
@@ -1480,7 +1931,7 @@
               const p = Number(tom.dataset.pos);
               tom.outerHTML = ruteHtml(p, x, { merk: () => ({ klasse: "landet" }) });
               opptatt = false;
-              if (ferdig) avslor(S);
+              if (ferdig) etterSiste();
             });
             return;
           }
@@ -1489,7 +1940,7 @@
           R.vibrer([40, 40, 40]);
           R.si(R.t("Nei, ikke {ting}", { ting: TING[x].n }));
         }
-        if (ferdig) setTimeout(() => fortsatt() && avslor(S), R.rolig() ? 200 : 650);
+        if (ferdig) setTimeout(() => fortsatt() && etterSiste(), R.rolig() ? 200 : 650);
       },
       // Shout-out mode: everyone has shouted, the magpie shows what it took.
       vis(el, e, S) {
@@ -1598,6 +2049,15 @@
       del(el, e, S) {
         const r = S.spill && S.spill.res;
         if (r && r.ting) R.del(R.app.navn, delTekst(r), DEL_URL);
+      },
+      // On the net, from the leader: the answer without waiting for the last phones, and the way on.
+      "n-vis"(el, e, S) {
+        const sp = S.spill;
+        if (paNett(sp) && styrer(sp) && sp.fase === "brett" && !R.nett.venter()) R.nett.send({ vis: sp.nr });
+      },
+      "n-neste"(el, e, S) {
+        const sp = S.spill;
+        if (paNett(sp) && styrer(sp) && sp.fase === "svar" && !opptatt && !R.nett.venter()) R.nett.send({ neste: sp.steg });
       },
     }),
   });

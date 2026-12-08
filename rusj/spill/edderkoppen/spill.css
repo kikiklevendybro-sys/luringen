@@ -446,6 +446,65 @@
   }
 }
 
+/* Home on an ordinary phone (390 × 844): with four buttons the mascot gives way a little, so the
+   fact chips stay on the first screen */
+@media (max-height: 900px) and (max-width: 767px) and (orientation: portrait) {
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(26vw, 100px);
+  }
+}
+
+/* Home on a phone in the browser (390 × 664): the daily grid, free play, together, «Spill med en
+   venn på nett», the two links and the fact chips fit the first screen */
+@media (max-height: 700px) and (max-width: 767px) and (orientation: portrait) {
+  .skjerm-hjem .spillhjem {
+    gap: 4px;
+  }
+
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(20vw, 76px);
+  }
+
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2.1rem, 10vw, 2.7rem);
+  }
+
+  .skjerm-hjem .spillhjem .slagord {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .skjerm-hjem .hjem-knapper {
+    gap: 7px;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp.stor {
+    min-height: 56px;
+    padding-block: 8px;
+    font-size: 1.25rem;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp-2 {
+    min-height: 46px;
+    padding-block: 6px;
+  }
+
+  .skjerm-hjem .hjem-knapper .lenke {
+    min-height: 34px;
+    padding-block: 4px;
+  }
+
+  /* (Slimmer chips: the three stay on one row in every language – «3:00 on the clock».) */
+  .skjerm-hjem .merker {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+
+  .skjerm-hjem .merker li {
+    padding: 5px 9px;
+  }
+}
+
 /* ---------- A phone on its side: the grid on the left, the rest beside it ---------- */
 
 @media (orientation: landscape) and (max-height: 500px) {

@@ -8,6 +8,7 @@
   "minutter": [3, 20],
   "alder": 9,
   "mobiler": "en",
+  "nett": true,
   "tagger": ["daglig", "ord", "alene", "familie"],
   "rekkefolge": 98,
   "farge": "#9be36b",

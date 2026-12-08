@@ -5,7 +5,9 @@
    - Festbingo: 4×4 cards of party moments for a theme (julebord, bryllup, 17. mai …); mark what
      happens, and the first full row wins.
    A card is fixed to the phone as soon as it is shown – also after leaving and joining again with
-   the same code – so nobody can shop around for a better card. Nothing is sent anywhere. */
+   the same code – so nobody can shop around for a better card. Nothing is sent anywhere.
+   On the net (the NETT block below) number bingo has the room as its caller: the balls and every
+   phone's card come from the room's seed, and a «BINGO!» is checked by every phone. */
 (function () {
   "use strict";
 
@@ -185,7 +187,7 @@
           return `<button class="${klasse}" data-h="merk" data-v="${i}" aria-pressed="${pa}" aria-label="${bokstav(x)} ${x}">${x}</button>`;
         })
         .join("");
-      return `<div class="bb-brett fem${o.liten ? " liten" : ""}" role="group" aria-label="${esc(R.t("Bingobrett {nr}", { nr: g.nr }))}">${BOKSTAVER.map((b) => `<span class="bb-hode b-${b}" aria-hidden="true">${b}</span>`).join("")}${rader}</div>`;
+      return `<div class="bb-brett fem${o.liten ? " liten" : ""}" role="group" aria-label="${esc(g.nett ? R.t("Bingobrettet til {navn}", { navn: R.navn(g.nr) }) : R.t("Bingobrett {nr}", { nr: g.nr }))}">${BOKSTAVER.map((b) => `<span class="bb-hode b-${b}" aria-hidden="true">${b}</span>`).join("")}${rader}</div>`;
     }
     const T = tema(g.tema);
     const celler = festbrett(g.fro, g.tema, g.nr);
@@ -305,6 +307,414 @@
   // A quick double tap must not draw two balls (the first would only flash by).
   let sisteTrekk = -1e9;
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // Number bingo with the room as the caller, 3–20 phones. The order of the 75 balls comes from the
+  // room's seed, and so does every seat's card (tallbrett(seed, seat)): nothing is typed, and no
+  // card numbers are needed. The moves:
+  //   { ball: n }       the caller draws the next ball (n balls are drawn already) – one move per
+  //                     ball, from a tap, never on a timer;
+  //   { bingo: k, maal, ved }
+  //                     a seat shouts «Bingo!» for the k-th time (so a double tap counts once). The
+  //                     shout names what the phone saw when the button was tapped: the goal, and how
+  //                     many balls were drawn (ved). Every phone checks that seat's card against exactly
+  //                     those balls, for that goal. Right: it wins the goal, and the draw waits for
+  //                     the caller. Wrong: every phone says so, and the game goes on – that seat can
+  //                     shout again after the next ball. A shout that the caller's next ball crossed
+  //                     counts as it was made. So does one that crossed «play on»: the seat is a
+  //                     winner of the goal it shouted for (shared with the others), and the game
+  //                     goes on as it is. No clock is needed: a shout can name a goal that is closed
+  //                     only with balls drawn while it was open (sp.lukket), never a goal that is not
+  //                     reached or balls that are not drawn, and each seat's shouts only go forward;
+  //   { videre: steg }  the caller plays on for the next goal (two lines, a full house);
+  //   { slutt: steg }   the caller ends the game: «Kåringen».
+  // Anything else, or anything the rules don't allow now, is ignored on every phone. The caller is
+  // the host – or, when the host has left, the first seat still in. A seat that left is not
+  // listed among the winners. Every phone marks its own card by hand; the marks stay on the phone
+  // (R.nett.hemmelig) and only open the «BINGO!» button – what counts is the room's balls. A
+  // phone that has shouted OWES that shout until it is in the room's list: etter() sends it again
+  // when another move (a ball, another shout, «play on») took its place, and when the line is
+  // back; meanwhile the phone says that the shout is being sent. Only «Kåringen» can cross a shout
+  // for good – the room takes no moves after the end – and then the phone it came from says so.
+  // The caller's own tap for a ball is not owed: if another move took its place the caller taps
+  // again (after a right shout there is no ball to draw anyway).
+  // Festbingo is not played on the net: its moments happen in the room, so there is nothing a
+  // phone could check a «Bingo!» against.
+  // Friends level: the moves are counts (kept in the room, deleted with it, at the latest after
+  // 24 hours). The screens show no other card than the phone's own, but every card and the order
+  // of the balls follow from the seed on every phone.
+  const paNett = (sp) => !!sp && sp.nett === true && !!R.nett;
+  const meg = () => (R.nett ? R.nett.meg() : -1);
+  const inne = (sp) => range(sp.antall).filter((i) => !sp.ute.includes(i));
+  const leder = (sp) => inne(sp)[0];
+  const styrer = (sp) => paNett(sp) && R.nett.erMeg(leder(sp));
+  // The goals in the order they are played for, and a shout's place in a match: later goal, or
+  // the same goal and more balls, is a higher number (a seat's shouts only go forward).
+  const MAALREKKE = ["rekke", "to", "full"];
+  const ropRang = (maal, ball) => MAALREKKE.indexOf(maal) * 100 + ball;
+  const harMaal = (sp, sete, maal) => sp.vinnere.some((v) => v.sete === sete && v.maal === maal);
+  const harVunnet = (sp, sete) => harMaal(sp, sete, sp.maal);
+  // The winners of a goal that are still in.
+  const vinnereAv = (sp, maal) => sp.vinnere.filter((v) => v.maal === maal && !sp.ute.includes(v.sete));
+  let skylder = null; // the shout this phone owes: { oppgave, t }
+  let sendtVed = -1; // the moves played on this phone when it was last sent
+  let linjeBrutt = false; // the line has been down since then
+  let antallTrekk = 0; // moves played on this phone in this match
+  let vist = null; // what this phone's screen has shown of the match: { fro, trukket, ropt, maal }
+  let nyBall = false; // the ball on the screen has just been drawn (it rolls in once)
+  let feireNett = false; // the match ended on this phone just now (not a replay)
+  let mine = null; // this phone's marks in this match: { n, m: cells, f: lines celebrated }
+  let sistMelding = ""; // the notice over the buttons as it was last drawn (a new one pops once)
+  let forSent = 0; // the seed of the match that ended while this phone's shout was on its way
+
+  const mineNokkel = (sp) => `brett:${sp.fro}`;
+  function lagreMine(S) {
+    const g = S.gjest;
+    if (!g || !g.nett) return;
+    mine = { n: g.nett, m: g.merket.slice(), f: g.feiret || 0 };
+    if (skylder) mine.r = skylder.t; // (a shout that is on its way: owed after a reload too)
+    try {
+      R.nett.hemmelig(mine);
+    } catch (e) {
+      /* nowhere to keep them: they last as long as the page */
+    }
+  }
+  // This phone's card in the match, as S.gjest (what the card screen and «merk» work on): its
+  // number is the seat, and its marks are picked up from the phone's own store after a reload.
+  function nettGjest(S) {
+    const sp = S.spill;
+    const n = mineNokkel(sp);
+    if (S.gjest && S.gjest.nett === n) return S.gjest;
+    let x = mine && mine.n === n ? mine : null;
+    if (!x) {
+      try {
+        x = R.nett.hemmelig();
+      } catch (e) {
+        x = null;
+      }
+    }
+    if (!x || x.n !== n) x = null;
+    const merket = x && Array.isArray(x.m) ? [...new Set(x.m.filter((i) => Number.isInteger(i) && i >= 0 && i < 25))] : [];
+    if (!merket.includes(12)) merket.push(12);
+    S.gjest = { nett: n, modus: "tall", fro: sp.fro, nr: meg(), merket, feiret: x && Number.isInteger(x.f) ? x.f : 0 };
+    // A shout that had not got to the room when the page was loaded again is owed still.
+    const r = x && x.r;
+    if (!skylder && r && typeof r === "object" && minOppgave(sp) && r.bingo === sp.ropt[meg()] && MAALREKKE.includes(r.maal) && Number.isInteger(r.ved)) {
+      skylder = { oppgave: minOppgave(sp), t: { bingo: r.bingo, maal: r.maal, ved: r.ved } };
+      linjeBrutt = true; // (whatever the page before this one sent is not on its way any more)
+    }
+    return S.gjest;
+  }
+  // The marks on the card make up the goal (whether the numbers are drawn is for the room to say).
+  function merketHar(g, maal) {
+    const sett = new Set(g.merket);
+    return maal === "full" ? sett.size === 25 : hele(sett, 5).length >= (maal === "to" ? 2 : 1);
+  }
+  // The next shout from this phone ("" = it has none to make: out, or the game is over). A shout
+  // that is made is owed until the room's list has it – whatever the caller does meanwhile.
+  function minOppgave(sp) {
+    const i = meg();
+    if (!paNett(sp) || sp.ferdig || i < 0 || sp.ute.includes(i)) return "";
+    return `rop:${sp.fro}:${sp.ropt[i]}`;
+  }
+  // «BINGO!» can be tapped: the marks make up the goal, this seat does not have it already, no
+  // shout of its own is on its way, and it has not shouted since the last ball.
+  const kanRope = (sp, g) => !!g && !!minOppgave(sp) && !skylder && !harVunnet(sp, meg()) && ropRang(sp.maal, sp.trukket) > sp.sistRop[meg()] && merketHar(g, sp.maal);
+  // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
+  function sendNa() {
+    if (!skylder) return false;
+    if (!R.nett.tilkoblet()) linjeBrutt = true;
+    if (!R.nett.send(skylder.t)) return false;
+    sendtVed = antallTrekk;
+    linjeBrutt = false;
+    return true;
+  }
+  function nettRop(S) {
+    const sp = S.spill;
+    if (!kanRope(sp, S.gjest)) return;
+    skylder = { oppgave: minOppgave(sp), t: { bingo: sp.ropt[meg()], maal: sp.maal, ved: sp.trukket } };
+    lagreMine(S);
+    sendNa();
+    R.vis();
+  }
+
+  // The goal and the count, and under them the last balls – or who has bingo.
+  function nettToppHtml(sp) {
+    const n = sp.trukket;
+    const status = `<div class="bb-status"><span class="bb-maal">${esc(R.t("Spiller om"))} <b>${esc(MAAL[sp.maal].kort)}</b></span><span class="bb-teller"><b>${n}</b> / ${BALLER}</span></div>`;
+    if (sp.fase === "bingo") {
+      const v = vinnereAv(sp, sp.maal);
+      return `<div id="bb-nett-topp">${status}<div class="bb-nett-bingo"><span class="stempel lampe">${esc(R.t("Bingo!"))}</span>${
+        v.length ? `<p>${esc(R.t("{navn} har {maal}!|{navn} har {maal}!", { navn: R.ramsOpp(v.map((x) => R.navn(x.sete))), maal: MAAL[sp.maal].kort, n: v.length }))}</p>` : ""
+      }</div></div>`;
+    }
+    const siste = n ? sp.rekke[n - 1] : null;
+    const forrige = sp.rekke.slice(Math.max(0, n - 6), Math.max(0, n - 1)).reverse();
+    return `<div id="bb-nett-topp">${status}<div class="bb-nett-baller">
+        ${siste ? ballHtml(siste, `mellom${nyBall ? " inn" : ""}`) : `<span class="bb-trommel mellom" aria-hidden="true">🎱</span>`}
+        ${forrige.map((x) => ballHtml(x, "liten")).join("")}
+        <p class="vh">${esc(siste ? R.t("Siste ball: {ball}", { ball: `${bokstav(siste)} ${siste}` }) : R.t("Ingen baller er trukket ennå"))}</p>
+      </div></div>`;
+  }
+  // What a shout that was wrong says – on the phone that shouted, and on the others.
+  function feilRopTekst(sp) {
+    const antall = R.flertall(sp.rop.mangler, "tall", "tall");
+    return sp.rop.sete === meg() ? R.t("Ikke bingo ennå – du mangler {antall}. Sjekk tavla.", { antall }) : R.t("{navn} ropte bingo, men mangler {antall}. Spillet går videre.", { navn: R.navn(sp.rop.sete), antall });
+  }
+  // A right shout that got to the room after the caller had played on: it counted for its goal.
+  const sentRop = (sp) => !!sp.rop && sp.rop.ok && sp.rop.maal !== sp.maal;
+  function sentRopTekst(sp) {
+    const maal = MAAL[sp.rop.maal].kort;
+    return sp.rop.sete === meg() ? R.t("Ropet ditt telte: Du hadde også {maal}!", { maal }) : R.t("{navn} hadde også {maal}!", { navn: R.navn(sp.rop.sete), maal });
+  }
+  // The notice over the buttons: this phone's shout on its way, a shout that was wrong, one that
+  // counted late, a card that is ready, who decides, a new goal – or nothing. (Over the buttons,
+  // where it is seen on the smallest phone too, and not in a toast: a toast would lie over the
+  // balls.)
+  function nettMeldingHtml(S) {
+    const sp = S.spill;
+    let tekst = "";
+    if (skylder && skylder.oppgave === minOppgave(sp)) tekst = R.nett.tilkoblet() ? R.t("Sender ropet ditt …") : R.t("Ropet ditt går så snart mobilen er på nett igjen.");
+    else if (sp.rop && !sp.rop.ok) tekst = feilRopTekst(sp);
+    else if (sentRop(sp)) tekst = sentRopTekst(sp);
+    else if (kanRope(sp, S.gjest)) tekst = R.t("Du har {maal}! Trykk BINGO!", { maal: MAAL[sp.maal].kort });
+    else if (sp.fase === "bingo") tekst = styrer(sp) ? "" : R.t("{navn} bestemmer om dere spiller videre.", { navn: R.navn(leder(sp)) });
+    else if (sp.steg && sp.lukket[sp.steg - 1] === sp.trukket) tekst = R.t("Nå spiller dere om {maal}", { maal: MAAL[sp.maal].kort });
+    const ny = !!tekst && tekst !== sistMelding;
+    sistMelding = tekst;
+    return `<p class="bb-nett-melding${ny ? " ny" : ""}" id="bb-nett-melding" role="status">${esc(tekst)}</p>`;
+  }
+  // Under the thumb: «BINGO!» – and on the caller's phone the draw, or the way on after a bingo.
+  function nettDokk(S) {
+    const sp = S.spill;
+    const bingo = R.ui.knapp(R.t("BINGO!"), "bingo", { av: !kanRope(sp, S.gjest), variant: "rosa", id: "bb-bingo" });
+    const melding = nettMeldingHtml(S);
+    if (!styrer(sp)) return R.ui.dokk(melding, bingo);
+    const slutt = R.ui.knapp(R.t("Se kåringen"), "n-slutt", { ikon: "🏆" });
+    if (sp.fase === "bingo") {
+      const neste = sp.trukket < BALLER ? NESTE_MAAL[sp.maal] : null;
+      return R.ui.dokk(
+        melding,
+        neste ? R.ui.knapp(R.t("Spill videre om {maal}", { maal: MAAL[neste].kort }), "n-videre") : slutt,
+        kanRope(sp, S.gjest) ? bingo : "",
+        neste ? R.ui.lenkerad(R.ui.lenke(R.t("Se kåringen"), "n-slutt")) : "",
+      );
+    }
+    return R.ui.dokk(melding, `<div class="knapprad">${sp.trukket >= BALLER ? R.ui.knapp(R.t("Se kåringen"), "n-slutt") : R.ui.knapp(R.t("Trekk ball"), "n-trekk")}${bingo}</div>`);
+  }
+  function tavleArk(sp) {
+    return `<h2 id="ark-tittel">${esc(R.t("Tavla"))}</h2>${tavla(sp)}<button class="knapp" data-h="lukk-ark">${esc(R.t("Tilbake til brettet"))}</button>`;
+  }
+  // A ball has come: the roll, and the number for those who don't look. (No voice on the net:
+  // every phone shows the ball itself.)
+  function ballKom(S) {
+    const sp = S.spill;
+    const x = sp.rekke[sp.trukket - 1];
+    rulleLyd();
+    R.vibrer(20);
+    R.si(`${bokstav(x)} ${x}`);
+  }
+  // «Kåringen» on the net: who took each goal (seats still in), and the board.
+  function nettSluttHtml(S) {
+    const sp = S.spill;
+    const v = sp.vinnere.filter((x) => !sp.ute.includes(x.sete));
+    const sisteMaal = v.length ? v[v.length - 1].maal : null;
+    const toppen = v.filter((x) => x.maal === sisteMaal).map((x) => R.navn(x.sete));
+    const rader = ["rekke", "to", "full"]
+      .filter((m) => v.some((x) => x.maal === m))
+      .map(
+        (m) =>
+          `<li><span class="bb-premie">${esc(MAAL[m].navn)}</span><span class="bb-vinner">${esc(R.ramsOpp(v.filter((x) => x.maal === m).map((x) => R.navn(x.sete))))}</span><small>${esc(R.t("ball {n}", { n: Math.min(...v.filter((x) => x.maal === m).map((x) => x.ball)) }))}</small></li>`,
+      )
+      .join("");
+    return `
+      <div class="banner ${v.length ? "aksent" : ""}">
+        ${R.figur()}
+        <p class="etikett">${esc(R.t("Tallbingo"))} · ${esc(R.flertall(sp.trukket, "ball", "baller"))}</p>
+        <h1 id="skjerm-tittel">${esc(v.length ? R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(toppen), n: toppen.length }) : R.t("Ingen bingo denne gangen"))}</h1>
+      </div>
+      ${rader ? `<ul class="bb-premier">${rader}</ul>` : `<p class="ingress midt">${esc(R.t("Kanskje neste gang? Det er lov å prøve igjen."))}</p>`}
+      ${forSent === sp.fro ? `<p class="hjelp bb-for-sent" role="status">${esc(R.t("Ropet ditt kom for sent – spillet var alt avsluttet."))}</p>` : ""}
+      <section class="seksjon">
+        <div class="seksjon-hode"><h2>${esc(R.t("Tavla"))}</h2><span class="tall">${esc(R.flertall(sp.trukket, "ball", "baller"))}</span></div>
+        ${tavla(sp, { utenSiste: true })}
+      </section>
+      ${R.nett.sluttDokk()}`;
+  }
+  // What the screen should show now. Safe to call at any time. A new ball only touches the top of
+  // the screen, the notice over the buttons and the «BINGO!» button – the card stays as it is under
+  // the player's finger; anything else is a redraw.
+  function nettTegn(S) {
+    const sp = S.spill;
+    if (R.S !== S || !S.skjerm || S.skjerm === "nett" || !paNett(sp) || !R.$("#skjerm")) return;
+    const mal = NETT.skjerm(S);
+    const for_ = vist && vist.fro === sp.fro ? vist : null;
+    vist = { fro: sp.fro, trukket: sp.trukket, ropt: sp.ropt.reduce((a, b) => a + b, 0), maal: sp.maal };
+    if (S.skjerm !== mal) {
+      feireNett = sp.ferdig && !!for_; // (not after a reload: the party was held already)
+      return R.gaTil(mal);
+    }
+    if (sp.ferdig || !for_) return R.vis();
+    const ball = sp.trukket > for_.trukket;
+    const ark = R.$("#ark .bb-tavla");
+    if (ark) ark.outerHTML = tavla(sp);
+    if (ball && sp.fase === "trekk" && sp.trukket < BALLER && vist.ropt === for_.ropt && R.$("#bb-nett-topp")) {
+      nyBall = true;
+      R.$("#bb-nett-topp").outerHTML = nettToppHtml(sp);
+      nyBall = false;
+      const melding = R.$("#bb-nett-melding");
+      if (melding) melding.outerHTML = nettMeldingHtml(S);
+      const knapp = R.$("#bb-bingo");
+      if (knapp) knapp.disabled = !kanRope(sp, S.gjest);
+      const h1 = R.$("#skjerm-tittel");
+      if (h1) h1.textContent = R.t("Tallbingo: {n} av {alle} baller", { n: sp.trukket, alle: BALLER });
+      return ballKom(S);
+    }
+    nyBall = ball;
+    R.vis();
+    nyBall = false;
+    if (ball) ballKom(S);
+    if (vist.ropt > for_.ropt && sp.rop) {
+      const jeg = sp.rop.sete === meg();
+      if (sp.rop.ok) {
+        R.si(sentRop(sp) ? sentRopTekst(sp) : R.t("{navn} har {maal}!|{navn} har {maal}!", { navn: R.navn(sp.rop.sete), maal: MAAL[sp.maal].kort, n: 1 }));
+        if (jeg) {
+          R.lyd.fanfare();
+          R.vibrer([60, 30, 120]);
+          R.konfetti();
+        } else R.lyd.riktig();
+      } else {
+        R.si(feilRopTekst(sp));
+        if (jeg) {
+          R.lyd.feil();
+          R.vibrer(120);
+          const knapp = R.$("#bb-bingo");
+          if (knapp) knapp.classList.add("risting");
+        } else R.lyd.takk();
+      }
+    } else if (sp.maal !== for_.maal) R.si(R.t("Nå spiller dere om {maal}", { maal: MAAL[sp.maal].kort }));
+  }
+
+  const NETT = {
+    min: 3,
+    maks: 20,
+    // The room plays number bingo (see above); nothing of the host's own setup is needed.
+    oppsett: () => ({}),
+    oppsettTekst: () => `${R.t("Tallbingo")} · ${R.t("75 baller")}`,
+    start(S, okt) {
+      const n = R.klamp(okt.antall || 3, 3, 20);
+      const fro = okt.fro >>> 0;
+      S.spill = {
+        nett: true,
+        versjon: 2,
+        modus: "tall",
+        fro,
+        antall: n,
+        rekke: R.stokk(
+          range(BALLER).map((i) => i + 1),
+          R.nett.tilfeldig(fro, "baller"),
+        ),
+        trukket: 0,
+        maal: "rekke",
+        fase: "trekk", // "trekk": the caller draws · "bingo": someone has the goal, the caller decides
+        vinnere: [], // { sete, maal, ball }
+        rop: null, // the last shout: { sete, ok, mangler, maal } (told until the next ball)
+        ropt: range(n).map(() => 0), // shouts per seat
+        sistRop: range(n).map(() => -1), // each seat's last shout: its goal and ball count (ropRang)
+        lukket: [], // the ball count at which each goal was closed («play on»), in the order of the goals
+        ute: [],
+        steg: 0,
+        ferdig: false,
+      };
+      S.gjest = null; // (this phone's card is made when the screen is drawn: nettGjest)
+      skylder = null;
+      sendtVed = -1;
+      linjeBrutt = false;
+      antallTrekk = 0;
+      vist = null;
+      nyBall = false;
+      feireNett = false;
+      sistMelding = "";
+      forSent = 0;
+    },
+    trekk(S, t, sete) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !t || typeof t !== "object" || !(sete >= 0 && sete < sp.antall) || sp.ute.includes(sete)) return;
+      if (Number.isInteger(t.ball)) {
+        if (sp.fase !== "trekk" || t.ball !== sp.trukket || sete !== leder(sp) || sp.trukket >= BALLER) return;
+        sp.trukket += 1;
+        sp.rop = null;
+      } else if (Number.isInteger(t.bingo)) {
+        // The shout names its goal and its ball count. The goal is the one played for now, with
+        // balls that are drawn – or one that is closed, with balls drawn while it was open. One
+        // shout per seat per ball, only forwards, and none from a seat that has that goal already.
+        const nr = MAALREKKE.indexOf(t.maal);
+        if (t.bingo !== sp.ropt[sete] || nr < 0 || !Number.isInteger(t.ved)) return;
+        const apent = t.maal === sp.maal;
+        const tak = apent ? sp.trukket : sp.lukket[nr]; // (a goal that is not reached has none)
+        if (!(t.ved >= 0 && t.ved <= tak) || ropRang(t.maal, t.ved) <= sp.sistRop[sete] || harMaal(sp, sete, t.maal)) return;
+        sp.ropt[sete] += 1;
+        sp.sistRop[sete] = ropRang(t.maal, t.ved);
+        const res = sjekkBrett(sp.fro, sete, sp.rekke.slice(0, t.ved));
+        if (oppfyller(res, t.maal)) {
+          sp.vinnere.push({ sete, maal: t.maal, ball: t.ved });
+          if (apent) sp.fase = "bingo"; // (for a closed goal the game goes on as it is)
+          sp.rop = { sete, ok: true, mangler: 0, maal: t.maal };
+        } else sp.rop = { sete, ok: false, mangler: manglerTil(res, t.maal), maal: t.maal };
+      } else if (Number.isInteger(t.videre)) {
+        if (sp.fase !== "bingo" || t.videre !== sp.steg || sete !== leder(sp) || !NESTE_MAAL[sp.maal] || sp.trukket >= BALLER) return;
+        sp.lukket.push(sp.trukket);
+        sp.steg += 1;
+        sp.maal = NESTE_MAAL[sp.maal];
+        sp.fase = "trekk";
+        sp.rop = null;
+      } else if (Number.isInteger(t.slutt)) {
+        // After a bingo – or when the drum is empty.
+        if (t.slutt !== sp.steg || sete !== leder(sp) || !(sp.fase === "bingo" || sp.trukket >= BALLER)) return;
+        sp.steg += 1;
+        sp.ferdig = true;
+      }
+    },
+    // The seat left: the next seat draws if it was the caller, and it is not listed as a winner.
+    borte(S, sete) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !(sete >= 0 && sete < sp.antall) || sp.ute.includes(sete)) return;
+      sp.ute.push(sete);
+      if (inne(sp).length < 3) sp.ferdig = true; // (the room ends the match before this happens)
+    },
+    skjerm: (S) => (!S.spill || S.spill.ferdig ? "slutt" : "n-spill"),
+    // The caller's turn all along: to draw, or to decide after a bingo.
+    tur(S) {
+      const sp = S.spill;
+      // (The kit asks whose turn it is also when the line goes: that is where this phone notices
+      // that whatever it had on its way is gone.)
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      return !paNett(sp) || sp.ferdig ? null : leder(sp);
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.ferdig,
+    // After every live move, a replay, a move the room dropped, and when the line is back with
+    // nothing new: the shout this phone owes goes again – once per call, never on a timer – when
+    // it is not in the room's list, nothing of ours is on its way, the line is up, and either a
+    // move has been played since it was last sent (it took its place) or the line has been down
+    // since. Then the screen is brought up to date.
+    etter(S) {
+      const sp = S.spill;
+      if (!paNett(sp)) return;
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (!sp.ferdig && meg() >= 0) nettGjest(S); // (after a reload: the card, and a shout that is owed)
+      if (skylder && skylder.oppgave !== minOppgave(sp)) {
+        // In the room's list (every phone has checked it) – or the game ended before it got
+        // there: the room takes no more moves, so this phone says that it came too late.
+        if (sp.ferdig && !sp.ute.includes(meg()) && sp.ropt[meg()] === skylder.t.bingo) forSent = sp.fro;
+        skylder = null;
+        lagreMine(S);
+      }
+      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
+      nettTegn(S);
+    },
+  };
+
   // ---------- The app ----------
 
   const SPILLSKJERMER = ["kode", "trekk", "sjekk", "slutt"];
@@ -314,6 +724,7 @@
     id: "bingoballen",
     versjon: 1,
     pagar: (S) => pagar(S) || !!S.gjest,
+    nett: NETT,
 
     tilstand: () => ({
       oppsett: { modus: "tall", tema: TEMAER[0].id, auto: false, les: true },
@@ -367,6 +778,7 @@
         R.t("Midtruta i tallbingo er fri – den teller alltid som merket."),
         R.t("Festbingo passer til julebord, julaften, nyttårsaften, bryllup, 17. mai, hyttetur, bursdag og konfirmasjon."),
         R.t("Verten kan slå på automatisk trekning og spille selv med «Mitt brett»."),
+        R.t("På nett: Tallbingo der verten trekker ballene, og alle ser dem på sin egen mobil. Trykker du BINGO!, sjekker spillet brettet ditt med en gang."),
       ],
     },
 
@@ -464,6 +876,7 @@
                             ekstraHtml:
                 (S.gjest ? R.ui.knapp2(R.t("Til brettet ditt · nr. {nr}", { nr: S.gjest.nr }), "til-brett", { ikon: "🎟️" }) : "") +
                 R.ui.knapp2(R.t("Bli med i et spill"), "bli-med", { ikon: "📲" }) +
+                (R.nett ? R.nett.knapp() : "") +
                 R.ui.lenke(R.t("Slik spiller du"), "regler"),
             }),
             merker: [
@@ -647,6 +1060,7 @@
         tilbake: "hjem",
         vis(S) {
           const sp = S.spill;
+          if (paNett(sp)) return nettSluttHtml(S);
           const v = sp.vinnere;
           const sisteMaal = v.length ? v[v.length - 1].maal : null;
           const toppen = v.filter((x) => x.maal === sisteMaal).map((x) => x.nr);
@@ -672,6 +1086,17 @@
         },
         inn(S) {
           const sp = S.spill;
+          if (paNett(sp)) {
+            // (The kit keeps the statistics of a match on the net.) The party is held once.
+            if (!feireNett) return;
+            feireNett = false;
+            R.slippVaken();
+            if (sp.vinnere.some((x) => !sp.ute.includes(x.sete))) {
+              R.lyd.fanfare();
+              R.konfetti();
+            } else R.lyd.pling();
+            return;
+          }
           if (sp.ferdig) return;
           sp.ferdig = true;
           R.lagre();
@@ -682,6 +1107,27 @@
             R.konfetti();
           } else R.lyd.pling();
           visTipsSnart();
+        },
+      },
+
+      // ----- On the net: the balls, this phone's own card and «BINGO!» on one screen -----
+
+      "n-spill": {
+        tittel: R.t("Tallbingo"),
+        tilbake: "hjem",
+        vis(S) {
+          const sp = S.spill;
+          const g = nettGjest(S);
+          return `
+            <h1 class="vh" id="skjerm-tittel">${esc(R.t("Tallbingo: {n} av {alle} baller", { n: sp.trukket, alle: BALLER }))}</h1>
+            ${nettToppHtml(sp)}
+            ${brettHtml(g, { knapper: true, sist: sistMerket })}
+            <p class="hjelp bb-brett-hjelp">${esc(R.t("Trykk på tallene du har når de blir ropt opp."))}</p>
+            ${R.ui.lenkerad(R.ui.lenke(R.t("Se tavla"), "n-tavla"))}
+            ${nettDokk(S)}`;
+        },
+        etter() {
+          sistMerket = null;
         },
       },
 
@@ -950,6 +1396,8 @@
         const i = Number(el.dataset.v);
         const maks = g.modus === "tall" ? 25 : 16;
         if (!(i >= 0 && i < maks) || (g.modus === "tall" && i === 12)) return;
+        const nett = paNett(S.spill);
+        const kunne = nett && kanRope(S.spill, g);
         const for_ = gjestLinjer(g).length;
         const pa = !g.merket.includes(i);
         g.merket = pa ? [...g.merket, i] : g.merket.filter((x) => x !== i);
@@ -959,6 +1407,16 @@
         if (pa) R.lyd.pop();
         else R.lyd.takk();
         R.vibrer(pa ? 12 : 6);
+        if (nett) {
+          // On the net the marks stay on this phone, and the card is ready when they make up the goal.
+          lagreMine(S);
+          if (kunne || !kanRope(S.spill, g)) return;
+          R.lyd.riktig();
+          R.vibrer([40, 40, 80]);
+          const knapp = R.$("#bb-bingo");
+          if (knapp) knapp.classList.add("pop");
+          return R.si(R.t("Du har {maal}! Trykk BINGO!", { maal: MAAL[S.spill.maal].kort }));
+        }
         if (etter > for_ && etter > g.feiret) {
           g.feiret = etter;
           R.lagre();
@@ -971,6 +1429,7 @@
         if (g.modus === "fest" && pa && g.merket.length === 16) R.gaTil("bingo");
       },
       bingo(el, e, S) {
+        if (paNett(S.spill)) return nettRop(S);
         const g = S.gjest;
         if (!gjestLinjer(g).length) return;
         if (g.modus === "fest") return R.gaTil("bingo");
@@ -992,6 +1451,22 @@
           R.gaTil("hjem");
         }
       },
+
+      // On the net
+      "n-trekk"(el, e, S) {
+        const sp = S.spill;
+        if (!styrer(sp) || sp.fase !== "trekk" || performance.now() - sisteTrekk < 800) return;
+        if (R.nett.send({ ball: sp.trukket })) sisteTrekk = performance.now();
+      },
+      "n-videre"(el, e, S) {
+        const sp = S.spill;
+        if (styrer(sp) && sp.fase === "bingo") R.nett.send({ videre: sp.steg });
+      },
+      "n-slutt"(el, e, S) {
+        const sp = S.spill;
+        if (styrer(sp) && (sp.fase === "bingo" || sp.trukket >= BALLER)) R.nett.send({ slutt: sp.steg });
+      },
+      "n-tavla": (el, e, S) => (paNett(S.spill) ? R.ark(tavleArk(S.spill)) : null),
     }),
 
     // The pure parts, for the unit tests (test/bingoballen.test.mjs).
@@ -1013,7 +1488,7 @@
     const sk = DEF.skjermer[navn];
     const inn = sk.inn;
     sk.inn = (S) => {
-      if (S.spill) S.spill.skjerm = navn;
+      if (S.spill && !S.spill.nett) S.spill.skjerm = navn; // (a match on the net is not «continued»)
       if (inn) inn(S);
     };
   });

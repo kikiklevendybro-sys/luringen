@@ -1045,6 +1045,39 @@
   overflow-wrap: anywhere;
 }
 
+/* On the net: waiting for the others' guesses, and for the leader to go on. */
+.skj-nett-venter {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+
+.skj-nett-venter small {
+  font: 700 0.9rem/1.2 var(--font-tekst);
+}
+
+/* A tie-break board: a small label over the row of points, and those who only watch are dimmed. */
+.skj-nett-omkamp {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--lampe);
+  color: var(--blekk);
+  font: 900 0.72rem/1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.skj-poengrad li.ser {
+  opacity: 0.5;
+}
+
+.skj-nett-linje {
+  color: var(--tekst-2);
+  font: 700 0.95rem/1.3 var(--font-tekst);
+  text-align: center;
+  text-wrap: balance;
+}
+
 /* Short phones: a whole round (board and options) still fits on one screen. */
 @media (max-height: 699px) {
   .skjerm-brett {
@@ -1099,6 +1132,62 @@
 
   .skj-langt-fjaer {
     font-size: 1.7rem;
+  }
+}
+
+/* Home on a phone in the browser (390 × 664): alone, together, «Spill med en venn på nett», the
+   Christmas switch (in season), the link and the fact chips fit the first screen */
+@media (max-height: 700px) and (max-width: 767px) and (orientation: portrait) {
+  .skjerm-hjem .spillhjem {
+    gap: 4px;
+  }
+
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(22vw, 88px);
+  }
+
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2rem, 9.5vw, 2.5rem);
+  }
+
+  .skjerm-hjem .spillhjem .slagord {
+    font-size: 0.95rem;
+    line-height: 1.2;
+  }
+
+  .skjerm-hjem .hjem-knapper {
+    gap: 7px;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp.stor {
+    min-height: 56px;
+    padding-block: 8px;
+    font-size: 1.25rem;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp-2,
+  .skjerm-hjem .hjem-knapper .skj-rek {
+    min-height: 46px;
+    padding-block: 6px;
+  }
+
+  .skjerm-hjem .hjem-knapper .bryter {
+    min-height: 48px;
+    padding-block: 6px;
+  }
+
+  .skjerm-hjem .hjem-knapper .bryter small {
+    font-size: 0.78rem;
+    line-height: 1.15;
+  }
+
+  .skjerm-hjem .hjem-knapper .lenke {
+    min-height: 34px;
+    padding-block: 4px;
+  }
+
+  .skjerm-hjem .merker {
+    padding-bottom: 8px;
   }
 }
 

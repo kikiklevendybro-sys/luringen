@@ -932,7 +932,7 @@ test("the games that can be played online are flagged in the game list, and thei
   const liste = readFileSync(join(WEB, "felles/spilliste.js"), "utf8");
   const spill = JSON.parse(liste.slice(liste.indexOf("=") + 1, liste.indexOf(";\nwindow.RUSJ_TAGGSOK")));
   const paNett = spill.filter((g) => g.nett).map((g) => g.id).sort();
-  assert.deepEqual(paNett, ["admiralen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "elefanten", "fireren", "fiskeren", "flinkisen", "golfballen", "gradigper", "hjerteknuseren", "hopperen", "hviskeren", "kodeknekkeren", "lasesmeden", "lurendreieren", "lykkegrisen", "makkeren", "meyer", "molla", "narren", "nissen", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skronemakeren", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vriatter"]);
+  assert.deepEqual(paNett, ["admiralen", "bedreviteren", "bingoballen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "edderkoppen", "elefanten", "fireren", "fiskeren", "flinkisen", "golfballen", "gradigper", "hjerteknuseren", "hopperen", "hviskeren", "kodeknekkeren", "lasesmeden", "lurendreieren", "lykkegrisen", "makkeren", "meyer", "molla", "narren", "nissen", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skjaera", "skronemakeren", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vriatter"]);
   assert.ok(spill.filter((g) => !g.nett).every((g) => !("nett" in g)), "the flag is left out, not false");
   for (const id of spillIder) {
     const html = readFileSync(join(WEB, id, "index.html"), "utf8");
@@ -947,6 +947,15 @@ test("the games that can be played online are flagged in the game list, and thei
     assert.equal(spill.find((g) => g.id === id).mobiler, "en", `${id}: "mobiler" i spillista`);
     const fakta = (readFileSync(join(WEB, id, "index.html"), "utf8").match(/<ul class="om-fakta">([\s\S]*?)<\/ul>/) || [])[1] || "";
     assert.ok(fakta.includes("<li>1 mobil</li>") && !fakta.includes("1 eller flere mobiler") && fakta.includes("Også på nett, på hver sin mobil"), `${id}: fakta sier «${fakta.replace(/\s+/g, " ")}»`);
+  }
+  // «mobiler» says how a game is played without the room – the flag above gives «Også på nett» in
+  // the facts. A game that needs one phone offline stays «en» (never «1 eller flere mobiler»,
+  // which would say it twice); Bingoballen has cards on every phone offline too.
+  const mobiler = (id) => spill.find((g) => g.id === id).mobiler;
+  assert.deepEqual(["bedreviteren", "edderkoppen", "skjaera", "bingoballen"].map(mobiler), ["en", "en", "en", "hver"]);
+  for (const id of ["bedreviteren", "edderkoppen", "skjaera"]) {
+    const fakta = (readFileSync(join(WEB, id, "index.html"), "utf8").match(/<ul class="om-fakta">([\s\S]*?)<\/ul>/) || [])[1] || "";
+    assert.ok(fakta.includes("1 mobil") && !fakta.includes("1 eller flere mobiler"), `${id}: fakta om mobiler`);
   }
 });
 

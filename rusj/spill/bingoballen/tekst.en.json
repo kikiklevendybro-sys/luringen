@@ -148,5 +148,19 @@
   "Forlat": "Leave",
   "Bli": "Stay",
   "tall|tall": { "one": "number", "other": "numbers" },
-  "ball|baller": { "one": "ball", "other": "balls" }
+  "ball|baller": { "one": "ball", "other": "balls" },
+  "På nett: Tallbingo der verten trekker ballene, og alle ser dem på sin egen mobil. Trykker du BINGO!, sjekker spillet brettet ditt med en gang.": "Online: number bingo where the host draws the balls and everyone sees them on their own phone. Tap BINGO! and the game checks your card straight away.",
+  "{navn} har {maal}!|{navn} har {maal}!": {"one": "{navn} has {maal}!", "other": "{navn} have {maal}!"},
+  "{navn} vinner!|{navn} vinner!": {"one": "{navn} wins!", "other": "{navn} win!"},
+  "Ikke bingo ennå – du mangler {antall}. Sjekk tavla.": "Not a bingo yet – you're {antall} short. Check the board.",
+  "{navn} ropte bingo, men mangler {antall}. Spillet går videre.": "{navn} called bingo but is {antall} short. The game goes on.",
+  "Du har {maal}! Trykk BINGO!": "You have {maal}! Tap BINGO!",
+  "{navn} bestemmer om dere spiller videre.": "{navn} decides whether you play on.",
+  "Se tavla": "See the board",
+  "Sender ropet ditt …": "Sending your call …",
+  "Ropet ditt går så snart mobilen er på nett igjen.": "Your call goes as soon as the phone is online again.",
+  "Ropet ditt telte: Du hadde også {maal}!": "Your call counted: you had {maal} too!",
+  "{navn} hadde også {maal}!": "{navn} had {maal} too!",
+  "Ropet ditt kom for sent – spillet var alt avsluttet.": "Your call came too late – the game was already over.",
+  "Bingobrettet til {navn}": "{navn}'s bingo card"
 }

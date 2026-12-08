@@ -148,5 +148,19 @@
   "Forlat": "Forlad",
   "Bli": "Bliv",
   "tall|tall": { "one": "tal", "other": "tal" },
-  "ball|baller": { "one": "kugle", "other": "kugler" }
+  "ball|baller": { "one": "kugle", "other": "kugler" },
+  "På nett: Tallbingo der verten trekker ballene, og alle ser dem på sin egen mobil. Trykker du BINGO!, sjekker spillet brettet ditt med en gang.": "Online: Talbingo, hvor værten trækker kuglerne, og alle ser dem på hver sin mobil. Trykker du BINGO!, tjekker spillet din plade med det samme.",
+  "{navn} har {maal}!|{navn} har {maal}!": {"one": "{navn} har {maal}!", "other": "{navn} har {maal}!"},
+  "{navn} vinner!|{navn} vinner!": {"one": "{navn} vinder!", "other": "{navn} vinder!"},
+  "Ikke bingo ennå – du mangler {antall}. Sjekk tavla.": "Ikke bingo endnu – du mangler {antall}. Tjek tavlen.",
+  "{navn} ropte bingo, men mangler {antall}. Spillet går videre.": "{navn} råbte bingo, men mangler {antall}. Spillet fortsætter.",
+  "Du har {maal}! Trykk BINGO!": "Du har {maal}! Tryk BINGO!",
+  "{navn} bestemmer om dere spiller videre.": "{navn} bestemmer, om I spiller videre.",
+  "Se tavla": "Se tavlen",
+  "Sender ropet ditt …": "Sender dit råb …",
+  "Ropet ditt går så snart mobilen er på nett igjen.": "Dit råb sendes, så snart mobilen er online igen.",
+  "Ropet ditt telte: Du hadde også {maal}!": "Dit råb talte: Du havde også {maal}!",
+  "{navn} hadde også {maal}!": "{navn} havde også {maal}!",
+  "Ropet ditt kom for sent – spillet var alt avsluttet.": "Dit råb kom for sent – spillet var allerede slut.",
+  "Bingobrettet til {navn}": "Bingopladen til {navn}"
 }
