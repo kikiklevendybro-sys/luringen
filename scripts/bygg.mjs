@@ -221,6 +221,9 @@ for (const sprak of lurUtgaver) {
     .replace("<script>/*SKRIPT*/</script>", ""); // on the website the script is a file, deferred in the <head> (see hode() in rusj.mjs)
   const index = `${lagHode({
     sprak,
+    // The game's id for the anonymous counting (rusj/kit/stat.js): «luringen» in every edition,
+    // also where the address says something else (/da/snyderen/).
+    htmlAttr: ' data-spill="luringen"',
     alternativer: lurAlt,
     tittel: lurSeo.tittel,
     ogTittel: lurSeo.ogTittel,

@@ -51,7 +51,7 @@ and a beacon from such a page may arrive with `Origin: null`, which the Worker r
 | `unik.uke`, `unik.mnd` | with `enhet.*`, when the last visit was in another week (Mon–Sun) / month |
 | `app` | with `enhet.*`, when `display-mode: standalone` (or iOS `navigator.standalone`) |
 | `tid.1`, `tid.3`, `tid.10`, `tid.30` | the visit has now been on screen 1/3/10/30 minutes; each once per visit |
-| `start.<game>`, `ferdig.<game>` | from `R.statistikk("start" \| "ferdig", …)`. **Only the event name** is used; the data object is never sent. Other events (`visning`, `runde`, `kveld` …) are not sent. |
+| `start.<game>`, `ferdig.<game>` | from `R.statistikk("start" \| "ferdig", …)`. **Only the event name** is used; the data object is never sent. Other events (`visning`, `runde`, `slutt`, `kveld` …) are not sent. A match of several rounds says `ferdig` when its **first round** is over, once per started game (`{ underveis: true }`, see `rusj/KIT.md`). Luringen (`src/ui.js`, not on the kit) hands over the same two names itself: `start` when a game starts, `ferdig` when its first round reaches the reveal; its page has `<html data-spill="luringen">` in every edition. |
 | `daglig.<game>` | from `R.dagligFerdig`, the first time today's daily in that game is finished |
 | `dagens.<n>` (1–9) | with `daglig.*`: this device has now finished n of today's dailies |
 | `rekke.1/2/4/7/14/30` | with `dagens.1`: the site streak (DAGLIG.md rule) as a group: 1, 2–3, 4–6, 7–13, 14–29, 30+ |

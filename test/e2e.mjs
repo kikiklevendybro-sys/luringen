@@ -182,6 +182,27 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // a headless page has no focus: keys and focus events need it
+  // The anonymous counting: every word the game hands to the sender on the page (window.RusjStat,
+  // /felles/stat.js) is written down, across reloads. (The sender itself is silent in a test.)
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      try {
+        let ekte = null;
+        const skriv = (navn) => {
+          const logg = JSON.parse(sessionStorage.getItem("__stat") || "[]");
+          logg.push(navn);
+          sessionStorage.setItem("__stat", JSON.stringify(logg));
+        };
+        const teller = { hendelse: (...a) => { skriv(a.length === 1 ? a[0] : a); if (ekte) ekte.hendelse(...a); } };
+        Object.defineProperty(window, "RusjStat", { configurable: true, get: () => teller, set: (v) => { ekte = v; } });
+      } catch (e) { /* a page without storage (about:blank) */ }
+    })();`,
+  });
+  const talt = async () => JSON.parse(await js(`sessionStorage.getItem("__stat") || "[]"`));
+  const sjekkTalt = async (ventet, nar) => {
+    const er = await talt();
+    sjekk(JSON.stringify(er) === JSON.stringify(ventet), `Statistikk ${nar}: ventet ${JSON.stringify(ventet)}, fikk ${JSON.stringify(er)}`);
+  };
 
   // ---------- One phone, 4 players, level Lett ----------
   await lastSide(SIDE);
@@ -197,10 +218,15 @@ try {
   const potten = await tekst(".seksjon-hode .tall");
   if (!potten.includes(T("{n} ord i potten").replace("{n} ", ""))) feil.push(`Mangler ordtelling: ${potten}`);
   sjekk((await js("document.documentElement.lang")) === SPRAK, `<html lang> er ikke ${SPRAK}`);
+  // The page carries the game's id for the counting – «luringen» in every edition – and the sender.
+  sjekk((await js(`document.documentElement.getAttribute("data-spill")`)) === "luringen", "<html data-spill> er ikke «luringen»");
+  sjekk(await js(`!!document.querySelector('head script[src^="/felles/stat.js"]')`), "Siden laster ikke /felles/stat.js");
+  await sjekkTalt([], "før spillet er startet");
 
   await klikk('[data-h="start"]');
   await vent(`!document.querySelector("#s-del").hidden`);
   await bilde("del-spiller-1");
+  await sjekkTalt(["start"], "når spillet starter");
   const st = await tilstand();
   const runde1 = st.spill.r;
   if (st.spill.oppsett.spillere !== 4) feil.push("Feil antall spillere");
@@ -267,7 +293,11 @@ try {
   await klikk('[data-h="til-pek"]');
   await klikk(`[data-h="velg-mistenkt"][data-v="${runde1.luringer[0]}"]`);
   await bilde("pek");
+  await sjekkTalt(["start"], "før avsløringen i første runde");
   await klikk('[data-h="avslor"]');
+  // The first round has reached its reveal: «ferdig», once, and the mark is saved with the game.
+  await sjekkTalt(["start", "ferdig"], "når første runde er avslørt");
+  sjekk((await tilstand()).spill.talt === true, "Merket for at runden er talt, ble ikke lagret med spillet");
   await vent(`document.querySelector("#stempel-sted .stempel")`, 6000);
   await sov(600);
   await bilde("avslor-tatt");
@@ -280,6 +310,12 @@ try {
   const etter = await tilstand();
   const forventet = K.poengForRunde(4, runde1.luringer, false);
   if (JSON.stringify(etter.spill.poeng) !== JSON.stringify(forventet)) feil.push(`Feil poeng: ${etter.spill.poeng} (ventet ${forventet})`);
+
+  // A reload and «Fortsett»: the same game, nothing new is counted.
+  await lastSide(SIDE);
+  await klikk('[data-h="fortsett"]');
+  await vent(`!document.querySelector("#s-resultat").hidden`);
+  await sjekkTalt(["start", "ferdig"], "etter omlasting og «Fortsett»");
 
   await klikk('[data-h="ny-runde"]');
   await vent(`!document.querySelector("#s-del").hidden`);
@@ -313,6 +349,26 @@ try {
   await klikk('[data-h="lukk-ark"]');
   sjekk(await js(`document.activeElement === document.querySelector('[data-h="se-igjen"]') && !document.querySelector("#app").inert`), "Fokus kom ikke tilbake til «Se kortet igjen» da arket ble lukket");
 
+  // Round two to its reveal, after a reload in the middle of it: the game is not counted again.
+  await lastSide(SIDE);
+  await klikk('[data-h="fortsett"]');
+  await vent(`!document.querySelector("#s-diskusjon").hidden`);
+  await klikk('[data-h="til-pek"]');
+  await klikk('[data-h="velg-mistenkt"][data-v="0"]');
+  await klikk('[data-h="avslor"]');
+  await vent(`document.querySelector("#stempel-sted .stempel")`, 6000);
+  await sjekkTalt(["start", "ferdig"], "når andre runde er avslørt");
+  // «Endre oppsett» is the same game with its points: no new «start», no new «ferdig».
+  await vent(`document.querySelector('[data-h="vis-ordet"], [data-h="ferdig"]')`);
+  if (await js(`!!document.querySelector('[data-h="vis-ordet"]')`)) await klikk('[data-h="vis-ordet"]');
+  await klikk('[data-h="ferdig"]');
+  await vent(`!document.querySelector("#s-resultat").hidden`);
+  await klikk('[data-h="endre-oppsett"]');
+  await klikk('[data-h="start"]');
+  await vent(`!document.querySelector("#s-del").hidden`);
+  sjekk((await tilstand()).spill.talt === true, "«Endre oppsett» mistet merket for at spillet er talt");
+  await sjekkTalt(["start", "ferdig"], "etter «Endre oppsett»");
+
   // ---------- Each on their own phone: host ----------
   await klikk('[data-h="tilbake"]');
   // A game is in progress: «Fortsett» is the main button, and «Nytt spill» asks before the points go.
@@ -345,6 +401,8 @@ try {
   await bilde("oppsett-kategorier");
   await klikk('[data-h="start"]');
   await vent(`!document.querySelector("#s-kode").hidden`);
+  // «Nytt spill» is a new game: one more «start», and nothing else.
+  await sjekkTalt(["start", "ferdig", "start"], "når et nytt spill starter på hver sin mobil");
   if (!(await js(`document.querySelector("#vert-start").disabled`))) feil.push("Verten kan starte uten å ha valgt plass");
   await klikk('[data-h="vert-plass"][data-v="0"]');
   if (!(await js(`document.querySelector("#vert-start").disabled`))) feil.push("Verten kan starte uten å ha sett ordet");

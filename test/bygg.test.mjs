@@ -85,6 +85,8 @@ test("the build has the front page, the games and the pages about rusj", () => {
     const url = new RegExp(`<url><loc>https://rusj\\.no${sti}</loc>.*?</url>`).exec(kart);
     assert.ok(url, `${sti} mangler i sitemap.xml`);
     for (const l of ['hreflang="nb" href="https://rusj.no/luringen/"', 'hreflang="da" href="https://rusj.no/da/snyderen/"', 'hreflang="x-default" href="https://rusj.no/luringen/"']) assert.ok(url[0].includes(l), `${sti}: ${l}`);
+    // The anonymous counting knows both pages as «luringen» (rusj/kit/stat.js reads <html data-spill>).
+    assert.match(readFileSync(join(WEB, sti.slice(1), "index.html"), "utf8"), /^<!doctype html>\n<html lang="(nb|da)" data-spill="luringen">/, `${sti}: <html data-spill>`);
   }
   // + the collection pages (rusj/samlinger/*.json), one page each.
   const samlinger = readdirSync(join(ROT, "rusj/samlinger")).filter((f) => f.endsWith(".json")).length;
