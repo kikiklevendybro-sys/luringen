@@ -363,6 +363,7 @@
   }
 
   // av: no key can be tapped now; sendt: the letter of mine that is on its way to the room (the net).
+  const EKSTRA_TASTER = ["Æ", "Ø", "Å"]; // sprak-ok
   function tast(b, r, av, sendt) {
     const provd = r.gjettet.includes(b);
     const hint = r.hintB === b;
@@ -371,7 +372,9 @@
     const klasse = hint ? "hint" : provd ? (treff ? "riktig" : "feil") : underveis ? "sendt" : "";
     const etikett = hint ? R.t("{b}, vist med hint", { b }) : provd ? (treff ? R.t("{b}, finnes i ordet", { b }) : R.t("{b}, finnes ikke", { b })) : underveis ? R.t("{b}, sendes …", { b }) : "";
     // aria-disabled, not disabled: a used key keeps keyboard focus (the handler ignores it).
-    return `<button class="bl-tast ${klasse}" data-h="bokstav" data-v="${b}" data-stille${provd || hint || r.utfall || av ? ' aria-disabled="true"' : ""}${etikett ? ` aria-label="${esc(etikett)}"` : ""}>${b}</button>`;
+    // Æ, Ø and Å on an English phone (the net) are Norwegian letters, and say so (screen readers).
+    const lang = ENGELSK && EKSTRA_TASTER.includes(b) ? ' lang="nb"' : "";
+    return `<button class="bl-tast ${klasse}" data-h="bokstav" data-v="${b}" data-stille${provd || hint || r.utfall || av ? ' aria-disabled="true"' : ""}${etikett ? ` aria-label="${esc(etikett)}"` : ""}${lang}>${b}</button>`;
   }
 
   // o (the net only): { nett: true, les: the writer's phone – the keys show what the others have
