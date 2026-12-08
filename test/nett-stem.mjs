@@ -38,9 +38,9 @@
 // }
 // The pages are driven through hooks all three games share: [data-nett-valg] (the choosing part),
 // [data-nett-teller] (the count), [data-nett-sendt] (my choice is in the room's list), .sender (my
-// choice is on its way),
-// [data-h="n-lukk"] (go on without the missing ones), button[data-h="n-neste"] (the next card: a
-// .knapp for the one who leads; for the others a .lenke that appears after 20 s on their screen).
+// choice is on its way), [data-h="n-lukk"] (go on without the missing ones: after 20 s on the
+// card), button[data-h="n-neste"] (the next card: a .knapp for the one who leads; for the others a
+// .lenke that appears after 20 s on their screen).
 const LOKALE = ["Lokal Alfa", "Lokal Beta", "Lokal Gamma"];
 
 export async function stemRom(t, o) {
@@ -163,12 +163,13 @@ export async function stemRom(t, o) {
       t.sjekk(!(await velger(b)) && (await b.finnes("#skjerm [data-nett-sendt]")), "B må velge på nytt etter å ha kommet tilbake");
       await Promise.all(inne.filter((p) => p !== b).map((p) => velg(p, { steg })));
     } else if (tilbake && !uten && velgere.length === inne.length && inne.includes(c)) {
-      // C never answers this card. The others choose; one of them goes on without C.
+      // C never answers this card. The others choose; one of them goes on without C – once the
+      // card has been on its screen for 20 s (a choice held back in its turn has landed by then).
       uten = true;
       const andre = inne.filter((p) => p !== c);
       await Promise.all(andre.map((p) => velg(p, { steg })));
       let lukker = null;
-      for (let forsok = 0; forsok < 40 && !lukker; forsok++) {
+      for (let forsok = 0; forsok < 130 && !lukker; forsok++) {
         for (const p of andre) if (!lukker && (await p.finnes('#skjerm [data-h="n-lukk"]'))) lukker = p;
         if (!lukker) await t.sov(200);
       }

@@ -477,9 +477,10 @@
   // The result of a story the others went on without: the decision may still be on its way, so
   // the leader's way on (and «Til kåringen») waits as long as the others' link does – or, on the
   // phone that decides, until its own decision is in the list.
+  // (Not when the one who decides or the storyteller has left: then no decision can count.)
   function ventAvgjor(sp) {
     const u = sp.fase === "vist" && sp.siste && sp.siste.uten;
-    if (!u || borte(sp, u.sete)) return false;
+    if (!u || borte(sp, u.sete) || borte(sp, u.i)) return false;
     return meg() === u.sete ? skyldig(sp) : !lenge(sp);
   }
   function glemSkyld() {
@@ -555,15 +556,18 @@
     if (R.nett.venter()) stilleId = setTimeout(stille, STILLE_MS);
     else planlegg(sp, true);
   }
-  // Has this phone shown the story or the result (key: the step) for VENT_MS? Then the others may
-  // go on without the one they wait for. The first call for a step starts the clock; when it runs
-  // out the screen is drawn again (a local clock: it decides when a link appears, never anything in
-  // the game).
+  // Has this phone shown the step for VENT_MS? Then the others may go on without the one they wait
+  // for from a story or a result, and close a round without those still answering (a copy held
+  // back in its turn has landed by then). The key is the step – on a story also the one who decides,
+  // on a result the leader, so a new one in that place gets the whole wait. The first call for a key
+  // starts the clock; when it runs out the screen is drawn again (a local clock: it decides when a
+  // button or a link appears, never anything in the game).
+  const ventNokkel = (sp) => (sp.fase === "vist" ? `${fasenokkel(sp)}:${sp.leder}` : sp.fase === "fortell" ? `${fasenokkel(sp)}:${avgjor(sp)}` : fasenokkel(sp));
   // The screen is drawn again once the wait is over (the way on appeared): a marker for the CSS, so
   // the stamp, the figures and the hearts do not land a second time.
-  const rolig = (sp) => (vent.klar && vent.nokkel === fasenokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
+  const rolig = (sp) => (vent.klar && vent.nokkel === ventNokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
   function lenge(sp) {
-    const nokkel = fasenokkel(sp);
+    const nokkel = ventNokkel(sp);
     if (vent.nokkel === nokkel) return vent.klar;
     clearTimeout(vent.id);
     vent = { nokkel, klar: false, id: null };
@@ -571,7 +575,8 @@
       if (vent.nokkel !== nokkel) return;
       vent.klar = true;
       const S = R.S;
-      if (S && paNett(S.spill) && fasenokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S)) R.vis();
+      // (A phone still choosing has nothing new to show: it is not drawn again.)
+      if (S && paNett(S.spill) && ventNokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S) && !(minOppgave(S.spill) && !skyldig(S.spill))) R.vis();
     }, VENT_MS);
     return false;
   }
@@ -642,6 +647,7 @@
     const sp = S.spill;
     const jeg = meg();
     const oppgave = minOppgave(sp);
+    const klar = lenge(sp); // (the wait before the round can be closed starts with the step)
     const avslutt = R.ui.lenke(R.t("Avslutt"), "avslutt");
     const vh = (medId) => `<h1 class="vh"${medId ? ' id="skjerm-tittel"' : ""}>${esc(R.t("Kort {nr}: {kort}", { nr: sp.nr, kort: kortSetning(sp) }))}</h1>`;
     if (oppgave && !skyldig(sp)) {
@@ -669,7 +675,7 @@
         : !oppgave
           ? `✓ ${esc(R.t("Du har svart:"))} <b>${esc(svarTekst(mitt))}</b>`
           : `${esc(R.nett.tilkoblet() ? R.t("Sender svaret ditt …") : R.t("Svaret ditt sendes så snart mobilen er på nett igjen."))} <b>${esc(svarTekst(mitt))}</b>`;
-    return `
+    return `${rolig(sp)}
       ${vh(false)}
       ${kortet(S, true)}
       ${jeg >= 0 && !borte(sp, jeg) ? `<p class="sladre-mitt${oppgave ? " sender" : ""}" role="status"${mitt == null ? "" : " data-hemmelig"}${mitt == null || oppgave ? "" : " data-nett-sendt"}>${status}</p>` : ""}
@@ -679,11 +685,14 @@
         ${uteRad(sp)}
       </section>
       ${R.ui.dokk(
-        !oppgave && jeg >= 0 && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
+        !oppgave && jeg >= 0 && klar && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
         R.ui.lenkerad(avslutt),
       )}`;
   }
 
+  // My decision about the story, not in the room's list yet.
+  const minAvgjorelseSendes = () =>
+    `<p class="nett-vent sender" role="status">${esc(R.nett.tilkoblet() ? R.t("Sender avgjørelsen din …") : R.t("Avgjørelsen din sendes så snart mobilen er på nett igjen."))}</p>`;
   // The story: the one who decides has the two buttons (still while the decision is on its way);
   // the storyteller may pass; the others wait – and, once the story has been on their screen for
   // a while, may go on without the one who decides (a phone that is away stops nobody).
@@ -696,6 +705,7 @@
     const sender = skyldig(sp);
     const dokk = R.nett.erMeg(hvem)
       ? R.ui.dokk(
+          sender ? minAvgjorelseSendes() : "",
           `<div class="knapprad">${R.ui.knapp2(R.t("Videre"), "n-god", { v: 0, av: sender })}${R.ui.knapp(R.t("God historie! +1 liv"), "n-god", { v: 1, variant: "mynte", av: sender })}</div>`,
           R.ui.lenkerad(avslutt),
         )
@@ -723,7 +733,8 @@
       return `<li class="${v === 1 ? "har" : v === 0 ? "aldri" : "uten"}">${R.avatar(i)}<span class="sladre-svar-hvem"><b>${esc(R.navn(i))}</b><small>${esc(v === 1 ? R.t("Har gjort det") : v === 0 ? R.t("Har aldri") : R.t("Svarte ikke"))}</small></span>${hjerter(sp.liv[i])}</li>`;
     };
     const venter = ventAvgjor(sp);
-    const avgjores = () => `<p class="nett-vent">${esc(R.t("{navn} avgjør om historien gir livet tilbake.", { navn: R.navn(s.uten.sete) }))}</p>`;
+    // (On the phone that decides: its own decision is on its way.)
+    const avgjores = () => (jeg === s.uten.sete ? minAvgjorelseSendes() : `<p class="nett-vent">${esc(R.t("{navn} avgjør om historien gir livet tilbake.", { navn: R.navn(s.uten.sete) }))}</p>`);
     const dokk = R.nett.erMeg(sp.leder)
       ? venter
         ? R.ui.dokk(avgjores(), R.ui.lenkerad(avslutt))
@@ -834,7 +845,9 @@
         if (t.bytt !== sp.steg || sete !== sp.leder || sp.svar.some((x) => x != null)) return;
         nettNyttKort(sp, true);
       } else if (sp.fase === "fortell" && Number.isInteger(t.god)) {
-        // The one who decides: «God historie!» or «Videre». The storyteller: «Pass».
+        // The one who decides: «God historie!» or «Videre». The storyteller: «Pass» – which, like
+        // «Videre», ends the story: a decision still on its way when it lands is too late. (On
+        // purpose, as before: the storyteller may always pass.)
         const i = sp.historie.i;
         if (t.s !== sp.steg || (t.god !== 0 && t.god !== 1) || (sete !== avgjor(sp) && !(t.god === 0 && sete === i))) return;
         if (t.god === 1) livTilbake(sp, i);
@@ -1320,7 +1333,7 @@
       },
       "n-lukk"(el, e, S) {
         const sp = S.spill;
-        if (paNett(sp) && !sp.ferdig && kanLukkeFra(sp, meg()) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
+        if (paNett(sp) && !sp.ferdig && kanLukkeFra(sp, meg()) && lenge(sp) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
       },
       "n-bytt"(el, e, S) {
         const sp = S.spill;

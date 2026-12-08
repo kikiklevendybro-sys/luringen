@@ -396,14 +396,17 @@
       nettTegn(S);
     }
   }
-  // Has this phone shown the result (key: the step) for VENT_MS? Then the others may go on
-  // without the leader. The first call for a step starts the clock; when it runs out the screen is
-  // drawn again (a local clock: it decides when a link appears, never anything in the game).
+  // Has this phone shown the step for VENT_MS? Then the others may go on without the leader from a
+  // result, and close a round without those still pointing (a copy held back in its turn has landed
+  // by then). The key is the step – on a result also the leader, so a new leader gets the whole wait.
+  // The first call for a key starts the clock; when it runs out the screen is drawn again (a local
+  // clock: it decides when a button or a link appears, never anything in the game).
+  const ventNokkel = (sp) => (sp.fase === "vist" ? `${fasenokkel(sp)}:${sp.leder}` : fasenokkel(sp));
   // The screen is drawn again once the wait is over (the way on appeared): a marker for the CSS, so
   // the stamp and the figures do not land a second time.
-  const rolig = (sp) => (vent.klar && vent.nokkel === fasenokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
+  const rolig = (sp) => (vent.klar && vent.nokkel === ventNokkel(sp) ? '<i class="nett-rolig" hidden></i>' : "");
   function lenge(sp) {
-    const nokkel = fasenokkel(sp);
+    const nokkel = ventNokkel(sp);
     if (vent.nokkel === nokkel) return vent.klar;
     clearTimeout(vent.id);
     vent = { nokkel, klar: false, id: null };
@@ -411,7 +414,8 @@
       if (vent.nokkel !== nokkel) return;
       vent.klar = true;
       const S = R.S;
-      if (S && paNett(S.spill) && fasenokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S)) R.vis();
+      // (A phone still choosing has nothing new to show: it is not drawn again.)
+      if (S && paNett(S.spill) && ventNokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S) && !(minOppgave(S.spill) && !skyldig(S.spill))) R.vis();
     }, VENT_MS);
     return false;
   }
@@ -467,6 +471,7 @@
     const sp = S.spill;
     const jeg = meg();
     const oppgave = minOppgave(sp);
+    const klar = lenge(sp); // (the wait before the round can be closed starts with the step)
     const avslutt = R.ui.lenke(R.t("Avslutt"), "avslutt");
     const hode = `<h1 class="vh">${esc(R.t("Kort {nr}: hvem peker du på?", { nr: sp.nr }))}</h1>${kortet(S, true)}`;
     if (oppgave && !skyldig(sp)) {
@@ -489,7 +494,7 @@
     const mitt = oppgave ? skylder.t.pek : sp.pek[jeg];
     const mangler = inne(sp).filter((i) => sp.pek[i] == null);
     const status = !oppgave ? `✓ ${esc(R.t("Du har pekt."))}` : esc(R.nett.tilkoblet() ? R.t("Sender valget ditt …") : R.t("Valget ditt sendes så snart mobilen er på nett igjen."));
-    return `
+    return `${rolig(sp)}
       ${hode}
       ${
         mitt != null
@@ -504,7 +509,7 @@
         ${klarListe(sp)}
       </section>
       ${R.ui.dokk(
-        !oppgave && jeg >= 0 && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
+        !oppgave && jeg >= 0 && klar && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "",
         R.ui.lenkerad(avslutt),
       )}`;
   }
@@ -1009,7 +1014,7 @@
       },
       "n-lukk"(el, e, S) {
         const sp = S.spill;
-        if (paNett(sp) && !sp.ferdig && kanLukkeFra(sp, meg()) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
+        if (paNett(sp) && !sp.ferdig && kanLukkeFra(sp, meg()) && lenge(sp) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
       },
       "n-bytt"(el, e, S) {
         const sp = S.spill;
