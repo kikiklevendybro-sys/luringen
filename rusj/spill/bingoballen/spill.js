@@ -326,12 +326,16 @@
   //                     only with balls drawn while it was open (sp.lukket), never a goal that is not
   //                     reached or balls that are not drawn. And a seat's shout must be made after
   //                     its last one was judged (sp.sistRop keeps the goal and the ball count that
-  //                     one was judged at): however many shouts a phone sends, the rules judge at
-  //                     most one per seat per ball drawn for the goal played for, and one per seat
-  //                     for a goal that is closed. (Not «only the last ball or the one before»: a
-  //                     phone that was off the line over several balls still owes the shout it
-  //                     made, and that one counts with the balls it names.) So a seat whose wrong
-  //                     shout was crossed by a ball waits for the next one, as after any wrong shout;
+  //                     its next shout must pass): however many shouts a phone sends, the rules
+  //                     judge at most two per seat per ball drawn – one that an earlier ball count
+  //                     named, and one for the ball drawn now – and at most two for a goal that is
+  //                     closed. (Not «only the last ball or the one before»: a phone that was off
+  //                     the line over several balls still owes the shout it made, and that one
+  //                     counts with the balls it names.) A wrong shout that a ball crossed never
+  //                     blocks the shout that ball makes true: the player heard a number before her
+  //                     phone had it, tapped, and the ball that came gave her the line – she may
+  //                     shout again at once. After a wrong shout for the ball drawn now, she waits
+  //                     for the next one;
   //   { videre: steg }  the caller plays on for the next goal (two lines, a full house);
   //   { slutt: steg }   the caller ends the game: «Kåringen».
   // Anything else, or anything the rules don't allow now, is ignored on every phone. The caller is
@@ -642,7 +646,7 @@
         vinnere: [], // { sete, maal, ball }
         rop: null, // the last shout: { sete, ok, mangler, maal } (told until the next ball)
         ropt: range(n).map(() => 0), // shouts per seat
-        sistRop: range(n).map(() => -1), // each seat's last shout: its goal, and the ball count it was judged at (ropRang)
+        sistRop: range(n).map(() => -1), // the rank (ropRang) each seat's next shout must pass
         lukket: [], // the ball count at which each goal was closed («play on»), in the order of the goals
         ute: [],
         steg: 0,
@@ -669,14 +673,15 @@
         sp.rop = null;
       } else if (Number.isInteger(t.bingo)) {
         // The shout names its goal and its ball count (see ropTil for what the rules take). It is
-        // judged now: the seat's next shout must be made after this ball count – one judged shout
-        // per seat per ball for the goal played for, and one for a goal that is closed (its last
-        // ball count is the highest a shout for it can name).
+        // judged now: the seat's next shout must name more balls than this one did, and at least
+        // the ball count it was judged at (til: the balls drawn now, or a closed goal's last) – so
+        // a burst of shouts is at most two judged ones per ball, and a shout that a ball crossed
+        // never takes the place of the one that ball makes true.
         const til = ropTil(sp, sete, t);
         if (til < 0) return;
         const apent = t.maal === sp.maal;
         sp.ropt[sete] += 1;
-        sp.sistRop[sete] = ropRang(t.maal, til);
+        sp.sistRop[sete] = ropRang(t.maal, Math.max(t.ved, til - 1));
         const res = sjekkBrett(sp.fro, sete, sp.rekke.slice(0, t.ved));
         if (oppfyller(res, t.maal)) {
           sp.vinnere.push({ sete, maal: t.maal, ball: t.ved });
