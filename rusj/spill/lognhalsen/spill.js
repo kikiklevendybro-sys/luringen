@@ -612,7 +612,7 @@
       steg: [
         [R.t("Få et tema"), R.t("Den som forteller, får et tema – for eksempel «Et sted du har sovet». Tenk ut to sanne ting og en løgn.")],
         [R.t("Si det – eller skriv det"), R.t("Si påstandene høyt som nummer 1, 2 og 3. Eller skriv dem i hemmelighet, så blander appen dem.")],
-        [R.t("3 · 2 · 1 – pek!"), R.t("Alle viser 1, 2 eller 3 fingrer samtidig. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.")],
+        [R.t("3 · 2 · 1 – pek!"), R.t("Alle unntatt fortelleren viser 1, 2 eller 3 fingrer samtidig. Så trykker fortelleren inn fasiten på mobilen. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.")],
       ],
       tips: [
         R.t("Den beste løgnen er nesten sann. Den beste sannheten høres helt sprø ut."),
@@ -801,11 +801,11 @@
           const t = tellerAv(sp);
           if (sp.fase === "velg") {
             return `
-              <div class="lh-teller">${R.avatar(t, "stor")}<div><p class="etikett">${esc(R.navn(t))}</p><h1 id="skjerm-tittel">${esc(R.t("Hvilken var løgnen?"))}</h1></div></div>
-              <p class="lh-fingre"><span aria-hidden="true">✋</span> ${esc(R.t("Alle andre: hold fingrene oppe!"))}</p>
+              <p class="lh-fingre"><span aria-hidden="true">✋</span> ${esc(R.t("Alle andre: vis 1, 2 eller 3 fingrer – og hold dem oppe!"))}</p>
+              <div class="lh-teller">${R.avatar(t, "stor")}<div><p class="etikett">${esc(R.t("Bare {navn} trykker", { navn: R.navn(t) }))}</p><h1 id="skjerm-tittel">${esc(R.t("Hvilken var løgnen?"))}</h1></div></div>
               <div class="lh-figur">${R.figur()}</div>
               ${R.ui.dokk(
-                `<p class="hjelp">${esc(R.t("{navn} trykker på nummeret til løgnen", { navn: R.navn(t) }))}</p>`,
+                `<p class="hjelp">${esc(R.t("{navn} trykker inn fasiten. De andre svarer med fingrene.", { navn: R.navn(t) }))}</p>`,
                 `<div class="lh-tall-rad">${[0, 1, 2]
                   .map((i) => `<button class="lh-tall" data-h="velg-logn" data-v="${i}" aria-label="${esc(R.t("Løgnen var nummer {n}", { n: i + 1 }))}"><span class="lh-siffer">${i + 1}</span></button>`)
                   .join("")}</div>`,

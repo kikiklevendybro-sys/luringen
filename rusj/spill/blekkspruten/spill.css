@@ -945,3 +945,47 @@ html.bs-fast .skjerm {
 .bs-plass:empty {
   display: none;
 }
+
+/* ---------- Worked example in the rules sheet ---------- */
+
+.bs-eks {
+  display: grid;
+  gap: 6px;
+  justify-content: center;
+  margin: 4px 0 18px;
+  padding: 14px 16px 12px;
+  border-radius: 18px;
+  background: var(--papir);
+  color: var(--blekk);
+}
+
+.bs-eks-rad {
+  display: grid;
+  grid-template-columns: 4.2em repeat(5, 26px);
+  gap: 3px;
+  align-items: center;
+}
+
+.bs-eks-tall {
+  padding-right: 10px;
+  font: 800 1rem/1 var(--font-display);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bs-eks-rad i {
+  height: 26px;
+  border: 1.5px solid rgba(23, 14, 43, 0.3);
+  border-radius: 4px;
+}
+
+.bs-eks-rad i.fylt {
+  border-color: var(--blekk);
+  background: var(--blekk);
+}
+
+.bs-eks figcaption {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  text-align: center;
+}

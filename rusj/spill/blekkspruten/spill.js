@@ -486,6 +486,15 @@
   const ledAv = (sp) => M.ledetrader(sp.R, sp.C, losningAv(sp));
   const sted = (sp, i) => R.t("Rad {r}, kolonne {k}", { r: Math.floor(i / sp.C) + 1, k: (i % sp.C) + 1 });
   const lesHint = (h) => (h.length ? h.join(" ") : "0");
+  // A small worked example for the rules sheet: three rows of five squares with their numbers.
+  function eksempelHtml() {
+    const rader = [["3 1", "11101"], ["5", "11111"], ["1 1 1", "10101"]];
+    return `<figure class="bs-eks" role="img" aria-label="${esc(R.t("«3 1» gir tre ruter med blekk, én tom og én med blekk. «5» fyller hele rekka. «1 1 1» gir blekk i annenhver rute."))}">
+        ${rader.map(([tall, ruter]) => `<div class="bs-eks-rad" aria-hidden="true"><span class="bs-eks-tall">${tall}</span>${[...ruter].map((c) => `<i${c === "1" ? ' class="fylt"' : ""}></i>`).join("")}</div>`).join("")}
+        <figcaption aria-hidden="true">${esc(R.t("Eksempel: tallene til venstre og rutene de gir."))}</figcaption>
+      </figure>`;
+  }
+
   const TILSTAND = () => [R.t("tom"), R.t("fylt"), R.t("kryss")];
 
   function brettHtml(sp) {
@@ -1079,14 +1088,15 @@
     vedHash: (S, hash) => (hash === "dagens" ? apneDagens(S) : null),
 
     regler: {
-      intro: R.t("Tallene ved hver rad og over hver kolonne sier hvor lange strekene med blekk er, i riktig rekkefølge. Fyll rutene, så kommer et bilde fram."),
+      eksempelHtml: eksempelHtml(),
+      intro: R.t("Hver rute skal enten ha blekk eller være tom. Tallene langs kanten forteller hvor blekket skal. Når alt stemmer, kommer et bilde fram."),
       steg: [
-        [R.t("Les tallene"), R.t("«3 1» betyr tre fylte ruter på rad, minst én tom, og så én fylt rute. Et 0 betyr at hele linja er tom.")],
-        [R.t("Fyll og kryss"), R.t("Trykk på en rute for å fylle den med blekk. Velg Kryss for å merke ruter du vet er tomme. Dra fingeren for å ta mange på en gang.")],
-        [R.t("Ferdig når alt stemmer"), R.t("Når alle radene og kolonnene stemmer med tallene, er bildet ferdig. Tallene blir grå når en linje er riktig.")],
+        [R.t("Les tallene"), R.t("Tallene til venstre gjelder rekka bortover. Tallene øverst gjelder rekka nedover. Hvert tall er en gruppe ruter med blekk som henger sammen, i samme rekkefølge som tallene. Mellom to grupper er det minst én tom rute. 0 betyr at hele rekka er tom.")],
+        [R.t("Fyll og kryss"), R.t("Velg Blekk nederst og trykk på en rute for å fylle den. Vet du at en rute skal være tom, velg Kryss og trykk på den – det er bare en huskelapp for deg. Dra fingeren for å ta mange ruter på en gang.")],
+        [R.t("Ferdig når alt stemmer"), R.t("Når alle tallene stemmer, er bildet ferdig. Tallene blir grå når en rekke er riktig.")],
       ],
       tips: [
-        R.t("Begynn med de store tallene: en strek på 8 i en rad på 10 må dekke de seks midterste rutene uansett hvor den ligger."),
+        R.t("Begynn med de store tallene. Står det 5 i en rekke med 5 ruter, skal alle fylles. Står det 4, må de tre midterste ha blekk uansett."),
         R.t("Kryssene er bare notater for deg selv, men de gjør det mye lettere å se hva som er igjen."),
         R.t("Trykk på en rute med samme merke igjen for å viske den ut."),
         R.t("Hvert brett har bare én løsning, og du trenger aldri gjette. Hint fyller inn det som må stå i én linje, eller viser en rute som er feil."),

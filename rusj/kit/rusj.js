@@ -2696,6 +2696,7 @@
     R.ark(`
       <h2 id="ark-tittel">${esc(R.t("Slik spiller du {navn}", { navn: APP.navn }))}</h2>
       ${r.intro ? `<p class="ingress">${esc(r.intro)}</p>` : ""}
+      ${r.eksempelHtml || ""}
       ${r.steg ? `<ol class="steg">${r.steg.map(([t, x]) => `<li><b>${esc(t)}</b><span>${esc(x)}</span></li>`).join("")}</ol>` : ""}
       ${r.tips && r.tips.length ? `<h3>${esc(R.t("Tips"))}</h3><ul class="tips">${r.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
       ${r.ekstraHtml || ""}
