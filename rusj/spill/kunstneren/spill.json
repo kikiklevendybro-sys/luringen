@@ -10,6 +10,7 @@
   "mobiler": "en",
   "tagger": ["tegning", "fest", "familie", "barn"],
   "rekkefolge": 16,
+  "nett": true,
   "alias": ["tegn-og-gjett"],
   "sok": ["tegn og gjett", "tegnelek", "tegne", "tegnespill", "gjett tegningen", "hviskeleken"],
   "i18n": {

@@ -101,6 +101,8 @@ class Klokke {
   }
 }
 const STEMMER = new Set(["pekefingeren", "vinglepetter", "sladrehanken"]);
+// (Kunstneren's phones keep clocks too – the drawer's pace, waits, resends: never on the real one.)
+const EGEN_KLOKKE = new Set([...STEMMER, "kunstneren"]);
 
 // The game's data/ as the build gives it (window.RUSJ_DATA: one key per file, Norwegian).
 function spillData(id) {
@@ -124,7 +126,7 @@ function ordbank() {
 
 function telefon(id, meg, valg = {}) {
   const lager = new Map();
-  const klokke = valg.klokke || (STEMMER.has(id) ? new Klokke() : null);
+  const klokke = valg.klokke || (EGEN_KLOKKE.has(id) ? new Klokke() : null);
   const location = { protocol: "https:", origin: "https://rusj.no", pathname: `/${id}/`, hash: "", search: "" };
   const window = {
     RUSJ_SPILL: { id, navn: id },
@@ -8995,8 +8997,10 @@ test("Bingoballen: a shout that is owed does not follow the phone into a new mat
 // in (a reload, a late phone), then every move followed by etter(). It has a line of its own –
 // what it sends, whether something is on its way, whether the line is up – and counts what only
 // a live move may do: sounds, speech, confetti, new screens. The last screen drawn is p.html.
-function stemTelefon(id, r, meg, { antall, oppsett = {}, fro = 20261115, kamp = 1, klokke } = {}) {
+// hemmelig: { v } – what R.nett.hemmelig keeps on this phone (give a reload the same object).
+function stemTelefon(id, r, meg, { antall, oppsett = {}, fro = 20261115, kamp = 1, klokke, hemmelig } = {}) {
   const p = telefon(id, meg, { antall, klokke });
+  if (hemmelig) p.R.nett.hemmelig = (v) => (v === undefined ? hemmelig.v : void (hemmelig.v = somJson(v)));
   const linje = { sendt: [], oppe: true, paVei: false };
   const hendt = { lyd: 0, si: 0, konfetti: 0, gaTil: [], statistikk: [] };
   const tegn = () => {
@@ -11198,4 +11202,159 @@ test("Sladrehanken: the adult packs are behind the 18+ question – never into a
   // Every pack at once still fits in a setup.
   const alle = { pakker: p.window.RUSJ_DATA.kort.pakker.map((x) => x.id), regel: "forste" };
   assert.ok(new TextEncoder().encode(JSON.stringify(alle)).length < 512);
+});
+
+// ---------- Kunstneren: the drawer draws on their own phone, the others type; and Hviskeleken ----------
+
+// The setup the host's phone gives the room (NETT.oppsett).
+const KUNST = { modus: "tegn", niva: 0, kategorier: null, tid: 60, runder: 1, krav: false, lag: 0, htid: 30, lengde: 1, egen: false, sprak: "nb" };
+const HVISK = { ...KUNST, modus: "hvisk" };
+function kunstTelefon(r, meg, o) {
+  const p = stemTelefon("kunstneren", r, meg, o);
+  p.R.nedtelling = async () => true;
+  p.window.scrollTo = () => {};
+  p.K = p.window.KunstnerenNett;
+  // A form sent with one field in it, as the page has it.
+  p.skriv = (navn, tekst) => p.def.skjema[navn](p.S, { querySelector: () => ({ value: tekst, focus() {}, blur() {} }) });
+  // A stroke with the finger: logical points (0–900 × 0–1200).
+  p.strek = (pkt) => {
+    p.K.ned(p.S, pkt[0], pkt[1]);
+    p.K.flytt(p.S, pkt.slice(2));
+    p.K.opp(p.S);
+  };
+  return p;
+}
+// A room of phones that follow it live on one clock (and the room's own plain copies).
+function kunstRom(antall, oppsett = KUNST, { kamp = 1, hemmelig = [] } = {}) {
+  const klokke = new Klokke();
+  const r = rom("kunstneren", antall, oppsett, 20261115, kamp, { klokke });
+  const tlf = Array.from({ length: antall }, (_, i) => kunstTelefon(r, i, { antall, oppsett, kamp, klokke, hemmelig: hemmelig[i] }));
+  return { r, klokke, tlf, ny: (i, h) => kunstTelefon(r, i, { antall, oppsett, kamp, klokke, hemmelig: h }) };
+}
+// What the room has from a phone: the last move it sent, into the list.
+const inn = (r, p) => r.trekk(p.meg, p.linje.sendt.at(-1));
+const kortOrd = (p) => (p.def.hemmelig.innhold(p.S).html.match(/class="kort-ord[^"]*">([^<]+)</) || [])[1];
+
+test("Kunstneren: a whole match of Tegn og gjett on three phones – the word only on the drawer's card, the strokes come to the others in bits while they are drawn, a wrong guess stays on the phone, the first right one in the room's list scores for both, a drawing ends by the drawer's clock or, when that phone went quiet, by another seat; every phone ends in the same state", async () => {
+  const { r, klokke, tlf } = kunstRom(3);
+  const [a, b, c] = tlf;
+  const sp = () => somJson(r.tlf[0].S.spill);
+  assert.deepEqual(sp().rekke, [0, 1, 2]);
+  for (const p of tlf) assert.equal(p.S.skjerm, "n-klar");
+  assert.match(a.html, /Din tur å tegne!/);
+  assert.match(b.html, /Spiller 1 tegner snart/);
+  assert.equal(b.def.hemmelig.innhold(b.S).html, "", "only the drawer has a card");
+  // «Start» waits until the card has been looked at; then the start move carries the word.
+  assert.match(a.html, /data-h="n-start" disabled/);
+  await a.trykk("n-start");
+  assert.equal(a.linje.sendt.length, 0);
+  const ord = kortOrd(a);
+  assert.ok(ord);
+  a.def.hemmelig.sett(a.S);
+  assert.doesNotMatch(a.html, /data-h="n-start" disabled/);
+  await a.trykk("n-start");
+  const start = a.linje.sendt[0];
+  assert.equal(start.start, 0);
+  assert.equal(a.R.normaliser(start.o), a.R.normaliser(ord));
+  assert.equal(start.l, "nb");
+  for (const p of [b, c]) assert.ok(!p.html.toLowerCase().includes(start.o.toLowerCase()), "no guesser's page has the word");
+  inn(r, a);
+  for (const p of tlf) assert.equal(p.S.skjerm, "n-tegn");
+  assert.match(a.html, /class="kunst-ark levende"[^]*data-h="n-farge"[^]*data-h="n-opp"/);
+  assert.match(b.html, /class="kunst-ark skue"[^]*data-skjema="n-gjett"[^]*data-felt="n-gjett"/);
+  for (const p of [b, c]) assert.ok(!p.html.toLowerCase().includes(start.o.toLowerCase()), "nor while it is drawn");
+
+  // A stroke: the first point goes at once, then a bit at a time (the drawer's pace), then «done».
+  a.K.ned(a.S, 300, 300);
+  assert.deepEqual(a.linje.sendt[1], { d: 0, i: 0, o: [a.K.kodStrek(0, 0, [100, 100])], a: 1 });
+  a.K.flytt(a.S, [330, 330, 360, 360, 390, 420]);
+  assert.equal(a.linje.sendt.length, 2, "one move on its way at a time");
+  inn(r, a);
+  assert.deepEqual(somJson(b.S.spill.apen), { f: 0, s: 0, qp: [100, 100] });
+  assert.equal(a.linje.sendt.length, 2, "the drawer rests between two bits");
+  klokke.tick(700);
+  assert.equal(a.linje.sendt.length, 3);
+  const bit = a.linje.sendt[2];
+  assert.equal(bit.i, 1);
+  assert.equal(bit.a, 1);
+  assert.match(bit.o[0], /^\+/);
+  inn(r, a);
+  a.K.opp(a.S);
+  klokke.tick(700);
+  assert.deepEqual(a.linje.sendt[3], { d: 0, i: 2, o: ["."] });
+  inn(r, a);
+  assert.equal(b.S.spill.apen, null);
+  assert.equal(b.S.spill.strek.length, 1);
+  const s = a.K.lesStrek(b.S.spill.strek[0]);
+  assert.deepEqual(somJson([s.p.slice(0, 2), s.p.slice(-2)]), [[300, 300], [390, 420]]);
+  assert.deepEqual(somJson(a.K.lokalTegning(a.S).strek), somJson(b.S.spill.strek));
+  // A second stroke drawn and finished between two bits goes whole.
+  a.strek([600, 600, 630, 600, 660, 600]);
+  klokke.tick(700);
+  inn(r, a);
+  assert.equal(b.S.spill.strek.length, 2);
+  assert.deepEqual(somJson(a.K.lokalTegning(a.S).strek), somJson(b.S.spill.strek));
+  const sendtA = a.linje.sendt.length;
+
+  // A wrong guess stays on the guesser's phone; two right ones go, the first in the list counts.
+  b.skriv("n-gjett", "noe helt feil");
+  assert.equal(b.linje.sendt.length, 0);
+  b.R.vis();
+  assert.match(b.html, /«noe helt feil» var ikke riktig – prøv igjen!/);
+  b.skriv("n-gjett", `  ${start.o.toUpperCase()} `);
+  c.skriv("n-gjett", start.o);
+  assert.deepEqual(b.linje.sendt, [{ g: 0, t: start.o.toUpperCase() }]);
+  assert.equal(c.linje.sendt.length, 1);
+  const lyd = c.hendt.lyd;
+  inn(r, b);
+  assert.deepEqual(sp().poeng, [1, 1, 0]);
+  assert.deepEqual([sp().tur, sp().fase, sp().historikk[0].ok, sp().historikk[0].g], [1, "klar", true, 1]);
+  assert.ok(c.hendt.lyd > lyd);
+  for (const p of tlf) assert.equal(p.S.skjerm, "n-klar");
+  assert.match(c.html, /Ordet var[^]*Spiller 2 gjettet den: \+1 til Spiller 2 og Spiller 1\./);
+  klokke.tick(10000);
+  assert.equal(c.linje.sendt.length, 1, "C's guess is not owed any more: never sent again");
+  assert.equal(a.linje.sendt.length, sendtA);
+
+  // Drawing 2: B draws nothing, and B's own clock ends it.
+  b.def.hemmelig.sett(b.S);
+  await b.trykk("n-start");
+  inn(r, b);
+  klokke.tick(59000);
+  assert.equal(b.linje.sendt.length, 2);
+  assert.doesNotMatch(c.html, /data-h="n-ute"/);
+  klokke.tick(1000);
+  assert.deepEqual(b.linje.sendt.at(-1), { ute: 1 });
+  inn(r, b);
+  assert.deepEqual([sp().tur, sp().historikk[1].ok], [2, false]);
+  assert.match(a.html, /Ingen gjettet den\./);
+
+  // Drawing 3: C's line goes after the start. Twenty seconds after the clock, another seat may end it.
+  c.def.hemmelig.sett(c.S);
+  await c.trykk("n-start");
+  inn(r, c);
+  c.linje.oppe = false;
+  klokke.tick(60000);
+  assert.doesNotMatch(a.html, /data-h="n-ute"/);
+  a.trykk("n-ute");
+  assert.equal(a.linje.sendt.length, sendtA, "no link, no move");
+  klokke.tick(20000);
+  assert.match(a.html, /data-h="n-ute"/);
+  a.trykk("n-ute");
+  assert.deepEqual(a.linje.sendt.at(-1), { ute: 2 });
+  const konfetti = tlf.map((p) => p.hendt.konfetti);
+  inn(r, a);
+  assert.ok(sp().ferdig);
+  for (const p of tlf) assert.equal(p.S.skjerm, "n-slutt");
+  assert.deepEqual(tlf.map((p) => p.hendt.konfetti), konfetti.map((k) => k + 1), "the party once on every live phone");
+  assert.match(a.html, /Delt seier[^]*Spiller 1 og Spiller 2 vinner!/);
+  assert.match(a.html, /data-h="nett-ny"/);
+  for (const p of [b, c]) likt(a, p);
+  for (const p of r.tlf) likt(a, p);
+  // A reload on «Kåringen»: the same state, quiet.
+  const a2 = kunstTelefon(r, 0, { antall: 3, oppsett: KUNST, klokke });
+  likt(a2, a);
+  assert.equal(a2.S.skjerm, "n-slutt");
+  assert.deepEqual([a2.hendt.lyd, a2.hendt.si, a2.hendt.konfetti, a2.linje.sendt.length], [0, 0, 0, 0]);
+  for (const p of [...tlf, a2]) assert.deepEqual(p.hendt.statistikk, [], "the game counts nothing itself on the net");
 });
