@@ -21,6 +21,8 @@ function ren(id, navn) {
   vm.runInContext(readFileSync(join(ROT, `rusj/spill/${id}/spill.js`), "utf8"), k);
   return k.window[navn];
 }
+// Numbers over 999 have a narrow space in them (R.tall): written as a plain space here.
+const mellom = (x) => JSON.parse(JSON.stringify(x).replace(/[\u00a0\u202f]/g, " "));
 const dagerFra = (start, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${start}T12:00:00Z`) + i * 86400000).toISOString().slice(0, 10));
 // A page with a statistics sender that writes down what it is handed.
 function sideMedStat(id, lager, dag) {
@@ -240,4 +242,208 @@ test("Slangen: the shares hold results only – no name, no board; the challenge
   S.spill.poeng = 3;
   G.ferdigstill(S);
   assert.equal(G.rundeDeling(S, S.spill), null);
+});
+
+// ---------- Bobla ----------
+
+const BobleA = ren("bobla", "Bobla").Boble;
+const BobleB = ren("bobla", "Bobla").Boble;
+// A daily board as everyone gets it: the board and the first 20 bubbles (all kinds still there).
+function bobleBrett(Boble, dato) {
+  const b = Boble.dagBrett(dato);
+  const f = Boble.farger(b);
+  return { rader: b.rader, kuler: Array.from({ length: 20 }, (_, i) => Boble.dagKule(dato, i, f)) };
+}
+// A simple player: aim at the landing cell that pops the most; else the shot that lands highest.
+function spillUt(Boble, sp, maks = 200) {
+  let i = 0;
+  while (!sp.slutt && i++ < maks) {
+    let best = null;
+    for (let v = -1.36; v <= 1.36; v += 0.04) {
+      const ba = Boble.bane(sp.brett, v);
+      const kopi = Boble.kopi(sp.brett);
+      kopi.rader[ba.r][ba.c] = sp.kule;
+      const kl = Boble.klynge(kopi, ba.r, ba.c).length;
+      const verdi = (kl >= 3 ? 100 + kl : kl) - ba.r * 0.01;
+      if (!best || verdi > best.verdi) best = { v, verdi };
+    }
+    Boble.skyt(sp, best.v);
+  }
+  return sp;
+}
+
+test("Bobla, dagens brett: the same board and bubble order for a date on every run – and a new one each day", () => {
+  for (const d of ["2026-12-09", "2027-02-28", "2030-07-01"]) assert.deepEqual(j(bobleBrett(BobleA, d)), j(bobleBrett(BobleB, d)), d);
+  const sett = new Set(dagerFra("2026-12-09", 120).map((d) => hash(bobleBrett(BobleA, d))));
+  assert.equal(sett.size, 120);
+  // A whole game with the same shots ends the same way on two phones.
+  const a = spillUt(BobleA, BobleA.dagSpill("2026-12-09"));
+  const b = spillUt(BobleB, BobleB.dagSpill("2026-12-09"));
+  assert.deepEqual(j(a), j(b));
+});
+
+test("Bobla, dagens brett: the first days are locked (a published board never changes)", () => {
+  const LAST = [
+    ["2026-12-09", "92e8e7b162eeb316"],
+    ["2026-12-10", "b131bd621cec738f"],
+    ["2026-12-11", "7f2452cf82834421"],
+    ["2026-12-12", "a80f42d2a41925c4"],
+    ["2026-12-13", "5962a81f08be881d"],
+    ["2026-12-14", "27d268de1c92d41b"],
+    ["2026-12-15", "1b39755f9f1788fb"],
+    ["2027-01-01", "1abccdb86f82fe48"],
+    ["2027-06-15", "aea108a5669e77df"],
+  ];
+  for (const [d, h] of LAST) assert.equal(hash(bobleBrett(BobleA, d)), h, `brettet for ${d} er endret`);
+});
+
+test("Bobla, dagens brett: every board of three years is fair, and the shots never use Math.random", () => {
+  for (const d of dagerFra("2026-12-01", 3 * 365)) {
+    const b = BobleA.dagBrett(d);
+    assert.ok(BobleA.gyldigBrett(b), `${d}: ugyldig brett`);
+    const f = BobleA.farger(b);
+    assert.ok(f.length >= 3 && f.length <= BobleA.DAG_FARGER, `${d}: ${f.length} sorter`);
+    assert.ok(BobleA.antall(b) >= 20, `${d}: bare ${BobleA.antall(b)} bobler`);
+    assert.ok(BobleA.nederst(b) < BobleA.LINJE - 3, `${d}: starter for nær streken`);
+    assert.ok(b.rader[0].filter(Boolean).length >= 4, `${d}: henger i for få bobler`);
+    // The first two bubbles are kinds on the board.
+    const sp = BobleA.dagSpill(d);
+    assert.ok(f.includes(sp.kule) && f.includes(sp.neste), `${d}: første boble finnes ikke på brettet`);
+  }
+  // Played to the end with Math.random switched off: the daily order alone hands out the bubbles.
+  const k = { window: {}, console };
+  vm.createContext(k);
+  vm.runInContext(readFileSync(join(ROT, "rusj/spill/bobla/spill.js"), "utf8"), k);
+  vm.runInContext("Math.random = () => { throw new Error('Math.random'); }", k);
+  const Boble = k.window.Bobla.Boble;
+  let vunnet = 0;
+  for (const d of dagerFra("2026-12-09", 40)) {
+    const sp = spillUt(Boble, Boble.dagSpill(d));
+    assert.ok(sp.slutt, `${d}: ble aldri ferdig`);
+    if (sp.slutt === "vunnet") vunnet++;
+  }
+  assert.ok(vunnet >= 36, `bare ${vunnet} av 40 dagens brett klart av den enkle spilleren`);
+});
+
+test("Bobla: the first run of the day counts, the rest is practice; levels, stars and the endless record untouched", () => {
+  const lager = new Map();
+  lager.set("rusj.felles", JSON.stringify({ lyd: false, navn: ["Testnavn"] }));
+  const { S, window, stat, def, R } = sideMedStat("bobla", lager, "2026-12-09");
+  const G = window.Bobla.spill;
+  const Boble = window.Bobla.Boble;
+  Object.assign(S, { niva: 4, stjerner: { 1: 3, 2: 2, 3: 1 }, rekord: 2500, sist: { modus: "uendelig", poeng: 2500 } });
+  G.nyttSpill(S, "brett", 4);
+  S.spill.skudd = 2;
+  S.spill.poeng = 60;
+  // Today's board: the level waits beside it.
+  assert.equal(def.vedHash(S, "dagens"), "spill");
+  assert.equal(S.spill.modus, "dag");
+  assert.equal(S.spill.ovelse, false);
+  assert.equal(S.parkert.niva, 4);
+  assert.equal(def.pagar(S), true);
+  S.spill.brett = Boble.tomt();
+  Object.assign(S.spill, { slutt: "vunnet", poeng: 1230, skudd: 14 });
+  G.ferdigstill(S);
+  assert.deepEqual(j(S.daglig.dager), { "2026-12-09": { vunnet: true, stjerner: 3, poeng: 1230, skudd: 14, falt: 0, igjen: 0 } });
+  assert.equal(S.daglig.rekke, 1);
+  assert.equal(S.daglig.rekord, 1230);
+  assert.equal(S.spill.resultat.teller, true);
+  assert.deepEqual(j({ niva: S.niva, stjerner: S.stjerner, rekord: S.rekord, sist: S.sist }), { niva: 4, stjerner: { 1: 3, 2: 2, 3: 1 }, rekord: 2500, sist: { modus: "uendelig", poeng: 2500 } });
+  const forside = JSON.parse(lager.get("rusj.daglig")).bobla;
+  assert.deepEqual(mellom({ nr: forside.nr, vunnet: forside.vunnet, rekke: forside.rekke, res: forside.res }), { nr: R.dag().nr, vunnet: true, rekke: 1, res: "★★★ 1 230" });
+  // Practice: a better run changes nothing but today's practice best.
+  def.handlinger.ov(null, null, S);
+  assert.equal(S.spill.ovelse, true);
+  Object.assign(S.spill, { slutt: "vunnet", poeng: 4000, skudd: 9 });
+  G.ferdigstill(S);
+  assert.equal(S.daglig.dager["2026-12-09"].poeng, 1230);
+  assert.equal(S.daglig.dager["2026-12-09"].ovelse, 4000);
+  assert.equal(S.daglig.rekord, 1230);
+  assert.equal(S.spill.resultat.teller, false);
+  assert.equal(def.vedHash(S, "dagens"), "dagens");
+  // The level is still there to continue.
+  def.handlinger.fortsett(null, null, S);
+  assert.equal(S.spill.niva, 4);
+  assert.equal(S.spill.poeng, 60);
+  assert.deepEqual(stat, ["start", "start", "daglig:1", "ferdig", "start", "ferdig"]);
+});
+
+test("Bobla: the streak counts boards cleared day after day; a board not cleared ends it", () => {
+  const lager = new Map();
+  const spill = (dag, vunnet) => {
+    const { S, window } = side("bobla", lager, { dag });
+    const G = window.Bobla.spill;
+    G.nyDag(S);
+    if (vunnet) S.spill.brett = window.Bobla.Boble.tomt();
+    Object.assign(S.spill, { slutt: vunnet ? "vunnet" : "tapt", poeng: 300, skudd: 20 });
+    G.ferdigstill(S);
+    lager.set("rusj.bobla.v1", JSON.stringify(S));
+    return S;
+  };
+  assert.equal(spill("2026-12-09", true).daglig.rekke, 1);
+  assert.equal(spill("2026-12-10", true).daglig.rekke, 2);
+  let S = spill("2026-12-11", false);
+  assert.equal(S.daglig.rekke, 0, "et brett som ikke ble klart, nullstiller rekka");
+  assert.ok(S.daglig.dager["2026-12-11"].igjen > 0);
+  assert.equal(spill("2026-12-12", true).daglig.rekke, 1);
+  S = spill("2026-12-14", true);
+  assert.equal(S.daglig.rekke, 1, "en hoppet dag nullstiller rekka");
+  assert.equal(S.daglig.beste, 2);
+  const forside = JSON.parse(lager.get("rusj.daglig")).bobla;
+  assert.equal(forside.rekke, 1);
+});
+
+test("Bobla: a save from before today's board loads, its game too; yesterday's board is dropped", () => {
+  const Boble = ren("bobla", "Bobla").Boble;
+  const lager = new Map();
+  const gml = Boble.nyttSpill("brett", 3, 99);
+  gml.skudd = 4;
+  lager.set("rusj.bobla.v1", JSON.stringify({ skjerm: "spill", niva: 3, stjerner: { 1: 3, 2: 1 }, rekord: 800, sist: null, spill: gml }));
+  const { S, def } = side("bobla", lager, { dag: "2026-12-09" });
+  assert.equal(S.spill.niva, 3);
+  assert.equal(S.spill.skudd, 4);
+  assert.equal(S.parkert, null);
+  assert.deepEqual(j(S.daglig), { dager: {}, rekke: 0, beste: 0, sistNr: 0, rekord: 0 });
+  assert.equal(S.rekord, 800);
+  assert.equal(def.pagar(S), true);
+  // Yesterday's unfinished board is gone after midnight; the ordinary game is kept.
+  const igar = Boble.dagSpill("2026-12-08");
+  Object.assign(igar, { dagNr: 20795, ovelse: false, skudd: 3 });
+  const lager2 = new Map();
+  lager2.set("rusj.bobla.v1", JSON.stringify({ skjerm: "spill", niva: 3, stjerner: {}, rekord: 0, sist: null, spill: igar, parkert: gml, daglig: { dager: { "2026-12-07": { vunnet: true, stjerner: 2, poeng: 500, skudd: 30, igjen: 0 }, x: 1 }, rekke: 1, beste: 1, sistNr: 20794, rekord: 500 } }));
+  const ny = side("bobla", lager2, { dag: "2026-12-09" });
+  assert.equal(ny.S.spill.modus, "brett");
+  assert.equal(ny.S.parkert, null);
+  assert.equal(ny.S.skjerm, "spill");
+  assert.deepEqual(Object.keys(ny.S.daglig.dager), ["2026-12-07"]);
+  assert.equal(ny.def.vedHash(ny.S, "dagens"), "spill");
+  assert.equal(ny.S.spill.dagens, "2026-12-09");
+  assert.equal(ny.S.parkert.niva, 3);
+});
+
+test("Bobla: the daily share holds results only, with the challenge link", () => {
+  const lager = new Map();
+  lager.set("rusj.felles", JSON.stringify({ lyd: false, navn: ["Testnavn"] }));
+  const { S, window } = side("bobla", lager, { dag: "2026-12-09" });
+  const G = window.Bobla.spill;
+  assert.equal(G.dagDeling(S, "2026-12-09"), null);
+  G.nyDag(S);
+  S.spill.brett.tak = 2;
+  for (const rad of S.spill.brett.rader) rad.fill(0);
+  Object.assign(S.spill, { slutt: "vunnet", poeng: 1230, skudd: 14 });
+  G.ferdigstill(S);
+  let d = mellom(G.dagDeling(S, "2026-12-09"));
+  assert.equal(d.tekst, "🫧 Bobla · Dagens brett 9.12 · ★★☆ · 1 230 poeng · 14 skudd. Klarer du det bedre?");
+  assert.equal(d.url, "https://rusj.no/bobla/#utfordring");
+  assert.deepEqual(j(d.kort), { tittel: "Dagens brett 9.12", linjer: ["★★☆", "1 230 poeng", "14 skudd"] });
+  assert.ok(!JSON.stringify(d).includes("Testnavn"));
+  // A board not cleared: the points and the bubbles left.
+  const tapt = side("bobla", new Map(), { dag: "2026-12-10" });
+  tapt.window.Bobla.spill.nyDag(tapt.S);
+  Object.assign(tapt.S.spill, { slutt: "tapt", poeng: 340, skudd: 30 });
+  tapt.window.Bobla.spill.ferdigstill(tapt.S);
+  d = tapt.window.Bobla.spill.dagDeling(tapt.S, "2026-12-10");
+  const igjen = tapt.S.daglig.dager["2026-12-10"].igjen;
+  assert.equal(d.tekst, `🫧 Bobla · Dagens brett 10.12 · 340 poeng · ${igjen} bobler igjen. Klarer du det bedre?`);
+  assert.equal(JSON.parse(tapt.lager.get("rusj.daglig")).bobla.res, "340 poeng");
 });
