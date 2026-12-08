@@ -10,6 +10,7 @@
   "mobiler": "en",
   "tagger": ["fest", "familie", "sporsmal"],
   "rekkefolge": 4,
+  "nett": true,
   "alias": ["pekeleken", "hvem-er-mest-sannsynlig"],
   "sok": ["pekeleken", "pekelek", "hvem er mest sannsynlig", "mest sannsynlig", "peke", "spørsmålskort"],
   "i18n": {
