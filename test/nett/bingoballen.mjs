@@ -5,9 +5,13 @@
 // «BINGO!»: every phone is told (over its buttons) it was wrong and how much is missing, and the
 // game goes on. B
 // closes its tab and comes back to its card with its marks. C looks at the board (the sheet keeps
-// up with the next ball). The first full line wins «én rekke» on every phone; A plays on for two
-// lines (every phone says so) and then ends at «Kåringen». «Ny kamp» gives new cards and a new order. Then a room of
-// four where D leaves mid-match and the three others play on to the first line.
+// up with the next ball). Nobody shouts before two cards have a line: then one of them shouts and
+// wins «én rekke» on every phone, the other taps «BINGO!» into a line that has just died (its
+// phone says the shout is being sent), and A plays on for two lines before that shout gets there
+// (every phone says so). When the line is back the shout goes by itself and still counts: two
+// winners of the line, and the game goes on for two lines. Then A ends at «Kåringen». «Ny kamp»
+// gives new cards and a new order. Then a room of four where D leaves mid-match and the three
+// others play on to the first line.
 import { hintRom } from "../nett-hint.mjs";
 
 const nokkel = (sp) => sp; // (everything in the room's state is shared: the marks never get there)
@@ -68,7 +72,8 @@ export default async function (t) {
   }
 
   // One step of a match. plan: { for(tlf, sp, ctx, lokale) → true when a special step was taken,
-  // bestem(sp) → what the caller taps after a bingo ("n-videre" | "n-slutt") }
+  // bestem(sp) → what the caller taps after a bingo ("n-videre" | "n-slutt"),
+  // holdRop(sp) → true while nobody is to tap «BINGO!» by itself (optional) }
   const lagSteg = (plan) => {
     let sistTrekk = 0;
     return async function steg(tlf, sp, ctx) {
@@ -100,7 +105,7 @@ export default async function (t) {
       if (merket) for (const p of tlf) lokale.set(p, await lokal(p));
       // A card that has the goal: «BINGO!» – and every phone knows who has it.
       for (const p of tlf) {
-        if (!lokale.get(p).kanRope) continue;
+        if (!lokale.get(p).kanRope || (plan.holdRop && plan.holdRop(sp))) continue;
         t.sjekk(lokale.get(p).viktig, `${p.navn} får ikke vite at brettet har ${sp.maal}`);
         const for_ = sp.vinnere.length;
         await ctx.klar(p);
@@ -139,6 +144,7 @@ export default async function (t) {
   let bTilbake = false;
   let tavle = 0; // 0: not yet · 1: C has the sheet open · 2: checked and closed
   let nyttMaal = false;
+  let krysset = false; // a shout crossed «Spill videre» and counted all the same
   let froForst = null;
   const { tlf } = await hintRom(t, {
     antall: 3,
@@ -156,9 +162,59 @@ export default async function (t) {
     },
     steg: lagSteg({
       bestem: (sp) => (sp.maal === "rekke" ? "n-videre" : "n-slutt"),
+      // (nobody shouts for the line before two cards have it: see below)
+      holdRop: (sp) => !krysset && sp.maal === "rekke",
       async for(tlf, sp, ctx, lokale) {
         const [a, b, c] = tlf;
         const lb = lokale.get(b);
+        const klare = tlf.filter((p) => lokale.get(p).kanRope);
+        if (!krysset && bTilbake && sp.maal === "rekke" && sp.fase === "trekk" && klare.length >= 2) {
+          // Two cards have a line. X shouts and wins it. Y taps «BINGO!» too – into a line that has
+          // just died – and the caller plays on for two lines before Y's shout gets to the room.
+          const y = klare.find((p) => p.sete !== 0);
+          const x = klare.find((p) => p !== y);
+          const yNavn = await a.js(`Rusj.navn(${y.sete})`);
+          await ctx.klar(x);
+          await x.klikk("#bb-bingo");
+          for (const p of tlf) await p.vent(`Rusj.S.spill.fase === "bingo"`, 8000);
+          await y.js(`(() => { window.__ekteSend = WebSocket.prototype.send; window.__slukt = 0; WebSocket.prototype.send = function (m) { window.__ws = this; if (m !== "ping") window.__slukt += 1; }; })()`);
+          t.sjekk((await lokal(y)).kanRope, `${y.navn} har også en rekke, men kan ikke rope etter at ${x.navn} ropte`);
+          await y.klikk("#bb-bingo");
+          await y.vent(`window.__slukt >= 1 && document.querySelector("#bb-bingo").disabled`, 5000).catch(() => t.feil(`${y.navn} sendte ikke ropet, eller knappen er ikke grå mens det er på vei`));
+          let ly = await lokal(y);
+          t.sjekk(ly.viktig && !ly.kanRope && (!t.norsk || ly.melding === "Sender ropet ditt …"), `${y.navn} får ikke vite at ropet er på vei («${ly.melding}»)`);
+          await y.bilde("sender-ropet");
+          await ctx.klar(a);
+          await a.klikk('#skjerm [data-h="n-videre"]');
+          for (const p of tlf) await p.vent(`Rusj.S.spill.steg === 1`, 8000);
+          let etter = await a.spill();
+          t.sjekk(etter.maal === "to" && etter.fase === "trekk" && etter.vinnere.length === 1 && etter.vinnere[0].sete === x.sete, `Verten kom ikke videre til to rekker (${JSON.stringify(etter.vinnere)})`);
+          for (const p of tlf) {
+            const l = await lokal(p);
+            if (p === y) t.sjekk(l.viktig && (!t.norsk || l.melding === "Sender ropet ditt …"), `${p.navn}: ropet er fortsatt på vei, men skjermen sier «${l.melding}»`);
+            else if (!l.kanRope) t.sjekk(l.viktig && (!t.norsk || (l.melding === "Nå spiller dere om to rekker" && l.maal === "to rekker")), `${p.navn} får ikke vite at dere spiller videre om to rekker («${l.melding}», «${l.maal}»)`);
+          }
+          await (y === b ? c : b).bilde("to-rekker");
+          nyttMaal = true;
+          // The line is back (close code 1006, as a dead line gives): the phone connects again and
+          // sends what it owes by itself. Every phone checks Y's card for the line with the balls
+          // drawn then: a second winner of the line, and the game goes on for two lines.
+          await y.js(`(() => { WebSocket.prototype.send = window.__ekteSend; const ws = window.__ws; ws.onclose(new CloseEvent("close", { code: 1006 })); ws.close(); })()`);
+          for (const p of tlf) await p.vent(`Rusj.S.spill.vinnere.length === 2`, 20000).catch(() => t.feil(`${p.navn}: ropet til ${y.navn} kom aldri fram etter at linja var tilbake`));
+          await ctx.likt(a, "et rop som krysset «Spill videre»");
+          etter = await a.spill();
+          const v = etter.vinnere[1] || {};
+          t.sjekk(v.sete === y.sete && v.maal === "rekke" && v.ball === sp.trukket && etter.maal === "to" && etter.fase === "trekk" && etter.steg === 1 && etter.trukket === sp.trukket, `Ropet som krysset «Spill videre», telte ikke for én rekke (${JSON.stringify(etter.vinnere)}, ${etter.maal}, ${etter.fase})`);
+          for (const p of tlf) {
+            const l = await lokal(p);
+            const ventet = p === y ? "Ropet ditt telte: Du hadde også én rekke!" : `${yNavn} hadde også én rekke!`;
+            t.sjekk(l.viktig && l.trekk === (p.sete === 0 ? 1 : 0) && !l.stempel && (!t.norsk || l.melding === ventet), `${p.navn} får ikke vite at ropet til ${y.navn} telte («${l.melding}»)`);
+          }
+          await y.bilde("ropet-telte");
+          await a.bilde("ropet-telte-hos-verten");
+          krysset = true;
+          return true;
+        }
         if (froForst == null) {
           froForst = sp.fro;
           t.sjekk(sp.antall === 3 && sp.trukket === 0 && sp.maal === "rekke", `Kampen starter feil (${sp.antall} plasser, ${sp.trukket} baller, ${sp.maal})`);
@@ -251,7 +307,7 @@ export default async function (t) {
   // (Everyone has left: A is back in the bingo it had going on the phone, one ball drawn.)
   const hjemme = await tlf[0].spill();
   t.sjekk(hjemme && !hjemme.nett && hjemme.trukket === 1 && !!hjemme.kode, "A fikk ikke tilbake bingoen den hadde på mobilen");
-  t.sjekk(falsk && ryddet && tavle === 2 && bTilbake && nyttMaal, `For lite testet: feil rop ${falsk}, tavla ${tavle}, B tilbake ${bTilbake}, nytt mål ${nyttMaal}`);
+  t.sjekk(falsk && ryddet && tavle === 2 && bTilbake && nyttMaal && krysset, `For lite testet: feil rop ${falsk}, tavla ${tavle}, B tilbake ${bTilbake}, nytt mål ${nyttMaal}, rop som krysset ${krysset}`);
   t.sjekk(sjekketBrett > 60 && baller >= 8, `For lite testet: brett sjekket ${sjekketBrett}, baller ${baller}`);
 
   // ---------- Four phones: D leaves mid-match, the three others play to the first line ----------

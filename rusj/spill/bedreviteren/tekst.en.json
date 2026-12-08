@@ -141,13 +141,17 @@
   "poeng|poeng": { "one": "point", "other": "points" },
   "{n} av {m} har svart": "{n} of {m} have answered",
   "Klokke, {n} sekunder.": "Clock, {n} seconds.",
-  "Trykk på svaret ditt. Fasiten kommer når alle har svart.": "Tap your answer. The right one is shown when everyone has answered.",
   "Jeg vet ikke": "I don't know",
   "Svaret ditt er låst.": "Your answer is locked in.",
   "Du svarte «vet ikke».": "You answered ‘don't know’.",
   "Vis svaret nå": "Show the answer now",
   "{navn} går videre når dere er klare.": "{navn} moves on when you're ready.",
   "Alle kategorier": "All categories",
-  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart.": "Online, everyone has the same question on their own phone and answers in secret. The right answer is shown when everyone has answered.",
-  "kategori|kategorier": {"one": "category", "other": "categories"}
+  "kategori|kategorier": {"one": "category", "other": "categories"},
+  "Trykk på svaret ditt.": "Tap your answer.",
+  "Fasiten kommer når alle har svart, eller når du viser den.": "The right one is shown when everyone has answered, or when you show it.",
+  "Fasiten kommer når alle har svart, eller når {navn} viser den.": "The right one is shown when everyone has answered, or when {navn} shows it.",
+  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå».": "Online, everyone has the same question on their own phone and answers in secret. The right answer is shown when everyone has answered, or when the host chooses ‘Show the answer now’.",
+  "Svaret ditt kom for sent": "Your answer came too late",
+  "{navn} viste fasiten før det kom fram.": "{navn} showed the right answer before it arrived."
 }

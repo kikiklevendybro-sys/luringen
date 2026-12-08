@@ -1030,6 +1030,27 @@
       /* nowhere to keep it: it lasts as long as the page */
     }
   }
+  // What this phone keeps about the board on the table: from memory, or – after a reload – from
+  // the phone's store. null: nothing (a board it has not shown before).
+  function egenFor(sp) {
+    const n = brettNokkel(sp);
+    if (egen && egen.n === n) return egen;
+    let x = null;
+    try {
+      x = R.nett.hemmelig();
+    } catch (e) {
+      x = null;
+    }
+    return x && typeof x === "object" && x.n === n ? x : null;
+  }
+  // The answer was shown («Vis svaret nå») before this phone's guesses got to the room: they do
+  // not count (the rule is the same on every phone), and this phone says so.
+  function forSent(sp) {
+    const i = meg();
+    if (sp.fase !== "svar" || !spillere(sp).includes(i) || sp.inn[i] != null) return false;
+    const x = egenFor(sp);
+    return !!x && x.f === "levert" && Array.isArray(x.g) && x.g.length > 0;
+  }
   // The board on the table with this phone's own look and guesses on it (see `egen`).
   function mitt(S) {
     const sp = S.spill;
@@ -1052,15 +1073,8 @@
       return b;
     }
     const n = brettNokkel(sp);
-    let x = egen && egen.n === n ? egen : null;
-    if (!x) {
-      try {
-        x = R.nett.hemmelig();
-      } catch (e) {
-        x = null;
-      }
-    }
-    if (!x || x.n !== n) return b; // a board this phone has not shown before
+    const x = egenFor(sp);
+    if (!x) return b; // a board this phone has not shown before
     const spiller = spillere(sp).includes(i);
     b.gjett = gyldige(b, x.g);
     b.frist = Number.isFinite(x.slutt) ? x.slutt : 0;
@@ -1158,7 +1172,12 @@
     const sp = S.spill;
     const i = meg();
     const fant = sp.rundePoeng[i] || 0;
-    const poeng = sp.inn[i] != null ? `<b class="skj-pluss${fant ? "" : " null"}">${esc(fant ? R.t("+{n} poeng", { n: fant }) : R.t("0 poeng"))}</b>` : "";
+    const poeng =
+      sp.inn[i] != null
+        ? `<b class="skj-pluss${fant ? "" : " null"}">${esc(fant ? R.t("+{n} poeng", { n: fant }) : R.t("0 poeng"))}</b>`
+        : forSent(sp)
+          ? `<b class="skj-pluss null">${esc(R.t("Svaret ditt kom for sent"))}</b>`
+          : "";
     const tekst = R.t("Skjæra tok: {ting}", { ting: tatte(sp.b).map((x) => `${TING[x].e} ${TING[x].n}`).join(" · ") });
     const videre = nettVidere(sp);
     const knapp = styrer(sp)
@@ -1400,7 +1419,7 @@
         R.t("Hvor langt kommer du? Brettet vokser med én ting hver gang du finner alt. Bommer du, tar skjæra en fjær – og du har bare tre."),
         R.t("Rop det ut: Alle ser på det samme brettet. Den som først roper alt som mangler, får poenget."),
         R.t("Etter tur: Alle får hvert sitt brett, og hver ting du finner, gir ett poeng. Står det likt til slutt, blir det omkamp."),
-        R.t("På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet."),
+        R.t("På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet, eller når verten velger «Vis svaret nå»."),
       ],
     },
 

@@ -156,5 +156,11 @@
   "{navn} ropte bingo, men mangler {antall}. Spillet går videre.": "{navn} called bingo but is {antall} short. The game goes on.",
   "Du har {maal}! Trykk BINGO!": "You have {maal}! Tap BINGO!",
   "{navn} bestemmer om dere spiller videre.": "{navn} decides whether you play on.",
-  "Se tavla": "See the board"
+  "Se tavla": "See the board",
+  "Sender ropet ditt …": "Sending your call …",
+  "Ropet ditt går så snart mobilen er på nett igjen.": "Your call goes as soon as the phone is online again.",
+  "Ropet ditt telte: Du hadde også {maal}!": "Your call counted: you had {maal} too!",
+  "{navn} hadde også {maal}!": "{navn} had {maal} too!",
+  "Ropet ditt kom for sent – spillet var alt avsluttet.": "Your call came too late – the game was already over.",
+  "Bingobrettet til {navn}": "{navn}'s bingo card"
 }

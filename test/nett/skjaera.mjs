@@ -2,7 +2,8 @@
 // a fourth phone is told the match has begun. The same board is on every phone; each looks, is
 // robbed and guesses by itself, and no phone shows the answer, the points or a mark for another
 // phone's guess before everyone has guessed. On the first board C lets its seconds run out; on
-// the second the host shows the answer without the last phone; on the third B closes its tab while
+// the second the host shows the answer while the last phone's guesses are on their way (into a
+// line that has just died): they do not count, and that phone is told so; on the third B closes its tab while
 // it guesses and comes back to the robbed board (not to a new look). A and B share the lead, so a
 // harder tie-break board follows that C only watches. «Ny kamp» gives new boards. Then a room with
 // the host's own level: B reloads between its two guesses and keeps the first, C leaves mid-match,
@@ -140,17 +141,35 @@ export default async function (t) {
         forste = forste || JSON.stringify(sp.b.brett);
         if (sp.nr === 0 && !klokkeGikk && lokale.get(c) && lokale.get(c).fase === "finn") klokkeGikk = true;
         if (sp.nr === 1 && !vist && sp.inn[0] != null && sp.inn[1] != null && lokale.get(c) && lokale.get(c).fase === "finn") {
-          // The host shows the answer without the last phone (only the host has the link).
+          // The host shows the answer without the last phone (only the host has the link) – whose
+          // guesses are on their way just then, into a line that has died. They do not count, and
+          // that phone is told they came too late (it found everything, and gets no points).
           await a.vent(`document.querySelector('#skjerm [data-h="n-vis"]')`, 8000);
           t.sjekk(!(await b.finnes('#skjerm [data-h="n-vis"]')), "B har «Vis svaret nå»");
           await a.bilde("venter-paa-en");
+          await c.js(`(() => { window.__ekteSend = WebSocket.prototype.send; window.__slukt = 0; WebSocket.prototype.send = function (m) { window.__ws = this; if (m !== "ping") window.__slukt += 1; }; })()`);
+          for (const [k, x] of tatt(sp).entries()) {
+            await c.klikk(`#skjerm .skj-valg[data-v="${x}"]`);
+            await c.vent(`Rusj.S.spill.b.gjett.length > ${k}`, 8000);
+            await t.sov(300);
+          }
+          await c.vent(`window.__slukt >= 1 && Rusj.S.spill.b.fase === "levert"`, 8000).catch(() => t.feil("C sendte ikke gjettene sine"));
           await ctx.klar(a);
           await a.klikk('#skjerm [data-h="n-vis"]');
-          await a.vent(`Rusj.S.spill.fase === "svar"`, 8000);
+          for (const p of tlf) await p.vent(`Rusj.S.spill.fase === "svar"`, 8000);
           const etter = await a.spill();
-          t.sjekk(etter.inn[2] == null && etter.poeng[2] === 0, "Den som ikke gjettet, fikk et svar likevel");
+          t.sjekk(etter.inn[2] == null && etter.poeng[2] === 0, "Den som ikke rakk å gjette, fikk et svar likevel");
           await c.vent(`document.querySelector("#skjerm .skj-svar")`, 8000).catch(() => t.feil("C fikk ikke svaret da verten viste det"));
-          t.sjekk(!(await c.finnes("#skjerm .skj-valg")) && !(await c.finnes("#skjerm .skj-pluss")), "C kan fortsatt gjette, eller fikk poeng uten å gjette");
+          const sagt = await c.js(`(document.querySelector("#skjerm .skj-svar .skj-pluss") || {}).textContent || ""`);
+          t.sjekk(!(await c.finnes("#skjerm .skj-valg:not([disabled])")) && !!sagt && !/\d/.test(sagt), `C kan fortsatt gjette, fikk poeng, eller får ikke vite at gjettene kom for sent («${sagt}»)`);
+          if (t.norsk) t.sjekk(sagt === "Svaret ditt kom for sent", `C: «${sagt}»`);
+          for (const p of [a, b]) t.sjekk(/\d/.test(await p.js(`(document.querySelector("#skjerm .skj-svar .skj-pluss") || {}).textContent || ""`)), `${p.navn} ser ikke poengene sine`);
+          await c.bilde("for-sent");
+          // The line is back: nothing more is sent for the board that is closed.
+          await c.js(`(() => { WebSocket.prototype.send = window.__ekteSend; const ws = window.__ws; ws.onclose(new CloseEvent("close", { code: 1006 })); ws.close(); })()`);
+          await c.vent("Rusj.nett.tilkoblet()", 20000).catch(() => t.feil("C kom ikke på nett igjen"));
+          await t.sov(600);
+          t.sjekk((await a.spill()).inn[2] == null && (await a.spill()).fase === "svar", "Gjettene som kom for sent, ble sendt likevel");
           vist = true;
           return true;
         }

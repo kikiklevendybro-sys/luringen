@@ -292,6 +292,12 @@ div.bw-klokke {
   color: var(--rod);
 }
 
+/* On the net: the answer came after the leader had shown the right one (a whole sentence, so smaller) */
+.bw-dom.sent .bw-dom-ord {
+  font-size: 1.3rem;
+  line-height: 1.15;
+}
+
 /* The fun fact */
 .bw-fakta {
   display: grid;

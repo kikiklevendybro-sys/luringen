@@ -103,10 +103,15 @@
   "Dere fant alt!": "I fandt det hele!",
   "Endre oppsett": "Ændr opsætning",
   "Da er runden din over, og ordene dine leveres.": "Så er din runde forbi, og dine ord bliver afleveret.",
-  "På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden, og ordene sammenlignes når alle har levert.": "Online leder alle samtidig i det samme net på hver sin mobil. Der går uret hele tiden, og ordene sammenlignes, når alle har afleveret.",
   "Runden din er over": "Din runde er forbi",
   "Venter på de andre …": "Venter på de andre …",
   "Leverer ordene dine …": "Afleverer dine ord …",
   "{n} av {m} har levert": "{n} af {m} har afleveret",
-  "Vis kåringen uten å vente": "Vis kåringen uden at vente"
+  "Vis kåringen uten å vente": "Vis kåringen uden at vente",
+  "På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden. Ordene sammenlignes når alle har levert, eller når en av dere viser kåringen uten å vente.": "Online leder alle samtidig i det samme net på hver sin mobil. Der går uret hele tiden. Ordene sammenlignes, når alle har afleveret, eller når en af jer viser kåringen uden at vente.",
+  "Vise kåringen uten å vente?": "Vis kåringen uden at vente?",
+  "{navn} leter fortsatt og får ingen poeng hvis du ikke venter.|{navn} leter fortsatt og får ingen poeng hvis du ikke venter.": {"one": "{navn} leder stadig og får ingen point, hvis du ikke venter.", "other": "{navn} leder stadig og får ingen point, hvis du ikke venter."},
+  "Vis kåringen": "Vis kåringen",
+  "Vent": "Vent",
+  "{hvem} viste kåringen før {navn} hadde levert.": "{hvem} viste kåringen, før {navn} havde afleveret."
 }

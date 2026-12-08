@@ -156,5 +156,11 @@
   "{navn} ropte bingo, men mangler {antall}. Spillet går videre.": "{navn} råbte bingo, men mangler {antall}. Spillet fortsætter.",
   "Du har {maal}! Trykk BINGO!": "Du har {maal}! Tryk BINGO!",
   "{navn} bestemmer om dere spiller videre.": "{navn} bestemmer, om I spiller videre.",
-  "Se tavla": "Se tavlen"
+  "Se tavla": "Se tavlen",
+  "Sender ropet ditt …": "Sender dit råb …",
+  "Ropet ditt går så snart mobilen er på nett igjen.": "Dit råb sendes, så snart mobilen er online igen.",
+  "Ropet ditt telte: Du hadde også {maal}!": "Dit råb talte: Du havde også {maal}!",
+  "{navn} hadde også {maal}!": "{navn} havde også {maal}!",
+  "Ropet ditt kom for sent – spillet var alt avsluttet.": "Dit råb kom for sent – spillet var allerede slut.",
+  "Bingobrettet til {navn}": "Bingopladen til {navn}"
 }

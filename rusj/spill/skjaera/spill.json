@@ -7,7 +7,7 @@
   "spillere": [1, 8],
   "alder": 4,
   "minutter": [3, 20],
-  "mobiler": "begge",
+  "mobiler": "en",
   "nett": true,
   "tagger": ["barn", "familie", "hukommelse"],
   "rekkefolge": 20,

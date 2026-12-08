@@ -3,10 +3,14 @@
 // taps its own answer (or «Jeg vet ikke») and no phone shows the right answer, who got it or
 // another phone's choice before all three are in; then every phone has the right answer, who got
 // it and the fun fact, and only the host has «Neste spørsmål». Once the host shows the answer
-// without the last phone. B closes its tab mid-question and comes back; after ten questions every
-// phone is on «Kåringen»; «Ny kamp» gives new questions. Then a room with the host's clock: a phone
-// that does nothing answers «vet ikke» by itself when its twenty seconds are out; C leaves
-// mid-match and A and B play on to the end.
+// while the last phone's answer is on its way (into a line that has just died): it does not count,
+// and that phone is told it came too late. B closes its tab mid-question and comes back; after ten
+// questions every phone is on «Kåringen»; «Ny kamp» gives new questions. Then a room with the
+// host's clock: a phone that does nothing answers «vet ikke» by itself when its twenty seconds are
+// out; B's line goes and it sleeps through «Neste spørsmål» – back on the line its clock for the
+// new question runs, and answers for it when it is out; C leaves mid-match; B answers with a dead
+// line and reloads after its clock ran out – its answer goes, not «vet ikke»; A and B play on to
+// the end.
 import { hintRom } from "../nett-hint.mjs";
 
 const nokkel = (sp) => [sp.nr, sp.fase, sp.inn, sp.riktige, sp.poeng, sp.treff, sp.ute, sp.steg, sp.ferdig, sp.liste, sp.rekke, sp.utslag];
@@ -26,6 +30,16 @@ export default async function (t) {
   let vist = false;
   let tidUte = false;
   let fasit = 0;
+  let forSent = false; // an answer that crossed «Vis svaret nå» was told so
+  let sovet = false; // a phone slept through «Neste spørsmål» and got its clock
+  let lastet = false; // an answer given with a dead line went after a reload
+
+  // The line of this phone dies quietly: what it sends from now on goes nowhere (what the others
+  // send still comes in).
+  const dodLinje = (p) => p.js(`(() => { window.__ekteSend = WebSocket.prototype.send; window.__slukt = 0; WebSocket.prototype.send = function (m) { window.__ws = this; if (m !== "ping") window.__slukt += 1; }; })()`);
+  // … and the phone notices (close code 1006, as a dead line gives) and connects again.
+  const linjeTilbake = (p) => p.js(`(() => { WebSocket.prototype.send = window.__ekteSend; const ws = window.__ws; ws.onclose(new CloseEvent("close", { code: 1006 })); ws.close(); })()`);
+  const valgSel = (v) => (v < 0 ? '#skjerm .dokk [data-h="n-svar"][data-v="-1"]' : `#skjerm .bw-valgliste [data-h="n-svar"][data-v="${v}"]`);
 
   const lagSteg = (valg = {}) =>
     async function steg(tlf, sp, ctx) {
@@ -47,22 +61,111 @@ export default async function (t) {
           return true;
         }
         if (!vist && !valg.klokke && sp.nr === 1 && mangler.length === 1 && mangler[0].sete !== 0) {
-          // The host shows the answer without the last phone (only the host has the link).
+          // The host shows the answer without the last phone (only the host has the link) – whose
+          // answer is on its way just then, into a line that has died. The answer does not count,
+          // and that phone is told it came too late (the others see nothing of it).
           const a = pa(0);
+          const sist = mangler[0];
           await a.vent(`document.querySelector('#skjerm [data-h="n-vis"]')`, 8000);
           t.sjekk(!(await pa(1).finnes('#skjerm [data-h="n-vis"]')), "B har «Vis svaret nå»");
           await a.bilde("venter-paa-en");
+          await dodLinje(sist);
+          await sist.klikk(valgSel(await sist.js(RIKTIG)));
+          await sist.vent(`window.__slukt >= 1 && document.querySelector("#skjerm .bw-laast")`, 5000).catch(() => t.feil(`${sist.navn} sendte ikke svaret sitt`));
           await ctx.klar(a);
           await a.klikk('#skjerm [data-h="n-vis"]');
-          await a.vent(`Rusj.S.spill.fase === "svar"`, 8000);
-          t.sjekk((await a.spill()).inn[mangler[0].sete] == null, "Den som ikke svarte, fikk et svar likevel");
+          for (const p of tlf) await p.vent(`Rusj.S.spill.fase === "svar"`, 8000);
+          t.sjekk((await a.spill()).inn[sist.sete] == null, "Den som ikke rakk å svare, fikk et svar likevel");
+          await sist.vent(`document.querySelector("#skjerm .bw-dom.sent")`, 5000).catch(() => t.feil(`${sist.navn} får ikke vite at svaret kom for sent`));
+          const dom = await sist.js(`(document.querySelector("#skjerm .bw-dom") || {}).innerText || ""`);
+          if (t.norsk) t.sjekk(/Svaret ditt kom for sent/.test(dom) && /Spiller 1 viste fasiten før det kom fram\./.test(dom) && !/Ingen poeng/.test(dom), `${sist.navn}: «${dom.replace(/\s+/g, " ")}»`);
+          for (const p of tlf) if (p !== sist) t.sjekk(!(await p.finnes("#skjerm .bw-dom.sent")), `${p.navn} får også «for sent»`);
+          await sist.bilde("for-sent");
+          // The line is back: nothing more is sent for the question that is closed.
+          await linjeTilbake(sist);
+          await sist.vent("Rusj.nett.tilkoblet()", 20000).catch(() => t.feil(`${sist.navn} kom ikke på nett igjen`));
+          await t.sov(600);
+          t.sjekk((await a.spill()).inn[sist.sete] == null && (await a.spill()).fase === "svar" && (await sist.finnes("#skjerm .bw-dom.sent")), "Svaret som kom for sent, ble sendt likevel – eller beskjeden ble borte");
+          forSent = true;
           vist = true;
+          return true;
+        }
+        if (valg.klokke && tidUte && !sovet && mangler.length === tlf.length && tlf.length === 3) {
+          // B answers, and then its line goes for good (no new one to be had): it sleeps through
+          // the others' answers, the reveal and «Neste spørsmål».
+          const [a, b, c] = [pa(0), pa(1), pa(2)];
+          await b.js(`(() => { window.__ekteSend = WebSocket.prototype.send; WebSocket.prototype.send = function (m) { window.__ws = this; return window.__ekteSend.call(this, m); }; })()`);
+          await ctx.klar(b);
+          await b.klikk(valgSel(await b.js(RIKTIG)));
+          await a.vent(`Rusj.S.spill.inn[1] != null`, 8000);
+          await b.js(`(() => {
+            window.__EkteWS = window.WebSocket;
+            window.__EkteWS.prototype.send = window.__ekteSend;
+            window.WebSocket = function () { throw new Error("ingen linje"); };
+            const ws = window.__ws;
+            ws.onclose(new CloseEvent("close", { code: 1006 }));
+            ws.close();
+          })()`);
+          for (const p of [a, c]) {
+            await ctx.klar(p);
+            await p.klikk(valgSel(await p.js(RIKTIG)));
+            await a.vent(`Rusj.S.spill.inn[${p.sete}] != null || Rusj.S.spill.fase === "svar"`, 8000);
+          }
+          await a.vent(`document.querySelector('#skjerm [data-h="n-neste"]')`, 8000);
+          await ctx.klar(a);
+          await a.klikk('#skjerm [data-h="n-neste"]');
+          for (const p of [a, c]) await p.vent(`Rusj.S.spill.nr === ${sp.nr + 1} && Rusj.S.spill.fase === "sporsmal"`, 8000);
+          t.sjekk((await b.spill()).nr === sp.nr && !(await b.js("Rusj.nett.tilkoblet()")), "B fikk med seg neste spørsmål uten linje");
+          // The line is back. The kit replays what B missed and redraws the question screen that
+          // was there: the new question's clock must run on it – nobody enters a screen here.
+          await b.js(`(() => { window.WebSocket = window.__EkteWS; window.dispatchEvent(new Event("online")); })()`);
+          await b.vent(`Rusj.nett.tilkoblet() && Rusj.S.spill.nr === ${sp.nr + 1} && Rusj.S.spill.fase === "sporsmal"`, 20000).catch(() => t.feil("B kom ikke tilbake til det nye spørsmålet"));
+          await b.vent(`document.querySelector("#skjerm #bw-klokke") && Rusj.timer("bw-klokke") && Rusj.timer("bw-klokke").kjorer`, 3000).catch(() => t.feil("Klokka hos B står stille etter at linja kom tilbake"));
+          const tid1 = Number(await b.js(`document.querySelector("#bw-klokke .bw-tid").textContent`));
+          await t.sov(2200);
+          const tid2 = Number(await b.js(`(document.querySelector("#bw-klokke .bw-tid") || {}).textContent`));
+          t.sjekk(tid1 > 14 && tid1 <= 20 && tid2 < tid1, `Klokka hos B teller ikke ned etter at linja kom tilbake (${tid1} → ${tid2})`);
+          await b.bilde("klokke-etter-linjebrudd");
+          // A and C answer; B taps nothing: its own clock answers «vet ikke» when it is out.
+          for (const p of [a, c]) {
+            if (!(await p.finnes(valgSel(0)))) continue; // (its clock ran out meanwhile)
+            await ctx.klar(p);
+            await p.klikk(valgSel(await p.js(RIKTIG)));
+          }
+          await a.vent(`Rusj.S.spill.fase === "svar"`, 30000).catch(() => t.feil("B sin klokke svarte aldri for den"));
+          const etter = await a.spill();
+          t.sjekk(etter.nr === sp.nr + 1 && etter.inn[1] === -1, `B sin klokke skulle svare «vet ikke» (${JSON.stringify(etter.inn)})`);
+          await ctx.likt(a, "at B sov seg gjennom «Neste spørsmål»");
+          sovet = true;
+          return true;
+        }
+        if (valg.klokke && sovet && !lastet && mangler.length === tlf.length && tlf.length === 2) {
+          // B taps its answer with a dead line, and loads the page again when its twenty seconds
+          // are long out: it is that answer that goes to the room, not «vet ikke» from the clock.
+          const [a, b] = [pa(0), pa(1)];
+          const v = await b.js(RIKTIG);
+          await dodLinje(b);
+          await b.klikk(valgSel(v));
+          await b.vent(`window.__slukt >= 1 && document.querySelector("#skjerm .bw-laast")`, 5000).catch(() => t.feil("B sendte ikke svaret sitt"));
+          t.sjekk((await b.js("Rusj.nett.hemmelig().v")) === v && (await a.spill()).inn[1] == null, "Svaret B skylder, ligger ikke på mobilen (eller kom fram gjennom en død linje)");
+          await b.js(`Rusj.nett.hemmelig(Object.assign({}, Rusj.nett.hemmelig(), { slutt: Date.now() - 5000 }))`);
+          // (the tab is closed and the game opened again, as t.gjenoppkoble does it)
+          await b.js("location.href = 'about:blank'");
+          await t.sov(1200);
+          await b.lastSide(b.side, "document.querySelector('#skjerm h1')");
+          await b.vent("window.Rusj && Rusj.nett && Rusj.nett.aktiv()", 15000);
+          await a.vent(`Rusj.S.spill.inn[1] != null || Rusj.S.spill.nr !== ${sp.nr}`, 10000).catch(() => t.feil("Svaret til B kom aldri fram etter omlastingen"));
+          const etter = await a.spill();
+          t.sjekk(etter.nr === sp.nr && etter.inn[1] === v, `B sitt svar etter omlasting skulle være ${v}, ble ${JSON.stringify(etter.inn)}`);
+          t.sjekk(await b.finnes("#skjerm .bw-laast"), "B blir spurt på nytt etter omlasting");
+          await b.bilde("svar-etter-omlasting");
+          lastet = true;
           return true;
         }
         const p = mangler[0];
         await p.ventSkjerm("sporsmal");
         const v = svarFor(p.sete, sp.nr, await p.js(RIKTIG));
-        const sel = v < 0 ? '#skjerm .dokk [data-h="n-svar"][data-v="-1"]' : `#skjerm .bw-valgliste [data-h="n-svar"][data-v="${v}"]`;
+        const sel = valgSel(v);
         if (!(await p.finnes(sel))) return false; // (its clock ran out meanwhile)
         await ctx.klar(p);
         await p.klikk(sel);
@@ -132,7 +235,7 @@ export default async function (t) {
       }
     },
   });
-  t.sjekk(vist && skjult > 20 && fasit >= 2, `For lite testet: vist uten å vente ${vist}, skjult sjekket ${skjult}, fasit ${fasit}`);
+  t.sjekk(vist && forSent && skjult > 20 && fasit >= 2, `For lite testet: vist uten å vente ${vist}, for sent ${forSent}, skjult sjekket ${skjult}, fasit ${fasit}`);
 
   await hintRom(t, {
     antall: 3,
@@ -155,5 +258,5 @@ export default async function (t) {
       },
     },
   });
-  t.sjekk(tidUte, "Klokka gikk aldri ut på nett");
+  t.sjekk(tidUte && sovet && lastet, `For lite testet med klokke: tiden ute ${tidUte}, sov gjennom neste ${sovet}, svar etter omlasting ${lastet}`);
 }

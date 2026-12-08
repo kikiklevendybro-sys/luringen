@@ -189,5 +189,6 @@
   "Vis svaret nå": "Vis svaret nu",
   "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
   "Du ser på omkampen.": "Du ser med på omkampen.",
-  "På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet.": "Online: Alle ser det samme bræt på hver sin mobil og gætter i hemmelighed. Svaret kommer, når alle har gættet."
+  "På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet, eller når verten velger «Vis svaret nå».": "Online: Alle ser det samme bræt på hver sin mobil og gætter i hemmelighed. Svaret kommer, når alle har gættet, eller når værten vælger »Vis svaret nu«.",
+  "Svaret ditt kom for sent": "Dit svar kom for sent"
 }

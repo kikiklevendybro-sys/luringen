@@ -616,9 +616,15 @@
   // only those leaders answer. A seat that left is never waited for and is not ranked.
   // The clock (the host's choice) runs on each phone by itself: twenty seconds from when the
   // question came up on it (the end time is kept on the phone, R.nett.hemmelig, so a reload gives
-  // no new ones); when they are out the phone answers −1 – once. No move is ever sent on a
-  // repeating timer. A phone that has answered OWES its answer until it is in the room's list:
-  // etter() sends it again when another move took its place, and when the line is back.
+  // no new ones); when they are out the phone answers −1 – once. The clock is started where a
+  // question screen is entered AND from etter(): after a replay (the line was down) the kit only
+  // redraws the screen that is there, and the question on it may be a new one. No move is ever
+  // sent on a repeating timer. A phone that has answered OWES its answer until it is in the room's
+  // list: etter() sends it again when another move took its place, and when the line is back. The
+  // answer is kept on the phone with the clock's end time, so a reload sends that answer – it never
+  // asks again, and a clock that ran out meanwhile never answers in its place.
+  // «Vis svaret nå» closes the question for everyone: an answer that was on its way then is not
+  // counted (the rule is the same on every phone), and the phone it came from says so.
   // Friends level: an answer is a move from its seat in the room's list (kept in the room, deleted
   // with it, at the latest after 24 hours). The screens show nobody's answer before the reveal (this
   // phone's own choice is marked on this phone alone), but a modified phone could read the list –
@@ -634,6 +640,8 @@
   let antallTrekk = 0; // moves played on this phone in this match
   let tegnes = false; // a live move changed the state: etter() draws
   let vistFase = ""; // the phase this phone's screen shows (a new question is drawn as a new screen)
+  let eget = null; // this phone's own answer to the question on the table: { n, v } (v null: none given)
+  let klokkeFor = ""; // the question this phone's running clock belongs to
   let feireNett = false; // the match ended on this phone just now (not a replay)
 
   // The questions of a match, in the room's order: the same plan as lagRunde, and up to three more
@@ -704,17 +712,60 @@
     sp.nr += 1;
     sp.fase = "sporsmal";
     sp.riktige = [];
+    sp.vistAv = null;
     sp.inn = Array(sp.deltakere).fill(null);
   }
 
+  const oppgaveNa = (sp) => `svar:${sp.fro}:${sp.nr}`;
   // What this phone is to do now ("" = nothing): my answer.
   function minOppgave(sp) {
     const i = meg();
     if (!paNett(sp) || sp.ferdig || i < 0 || sp.fase !== "sporsmal" || sp.inn[i] != null || !svarere(sp).includes(i)) return "";
-    return `svar:${sp.fro}:${sp.nr}`;
+    return oppgaveNa(sp);
+  }
+  // On this phone only (the kit's own store for the match, never sent): the end of the clock for
+  // the question on the table, and the answer this phone gave to it.
+  function lesMitt(n) {
+    try {
+      const x = R.nett.hemmelig();
+      return x && typeof x === "object" && x.n === n ? x : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function lagreMitt(n, felt) {
+    try {
+      R.nett.hemmelig(Object.assign({ n }, lesMitt(n), felt));
+    } catch (e) {
+      /* the store is closed or full: it stays in memory */
+    }
+  }
+  // This phone's own answer to the question on the table (v: null when it has given none): from
+  // memory, or – after a reload – from the phone's store. One that is not in the room's list is
+  // owed still. Asked before anything is drawn, started or sent.
+  function mittSvar(sp) {
+    const n = oppgaveNa(sp);
+    if (eget && eget.n === n) return eget;
+    eget = { n, v: null };
+    const x = lesMitt(n);
+    if (x && Number.isInteger(x.v) && x.v >= -1 && x.v <= 3) {
+      eget.v = x.v;
+      if (minOppgave(sp) === n) {
+        skylder = { oppgave: n, t: { svar: x.v, q: sp.nr } };
+        linjeBrutt = true; // (whatever the page before this one sent is not on its way any more)
+      }
+    }
+    return eget;
   }
   // The options can be tapped: I am to answer and have not chosen.
-  const kanSvare = (sp) => !!minOppgave(sp) && !(skylder && skylder.oppgave === minOppgave(sp));
+  const kanSvare = (sp) => {
+    const oppgave = minOppgave(sp);
+    if (!oppgave) return false;
+    mittSvar(sp);
+    return !(skylder && skylder.oppgave === oppgave);
+  };
+  // The answer was shown («Vis svaret nå») before this phone's answer got to the room.
+  const forSent = (sp) => paNett(sp) && !sp.ferdig && sp.fase === "svar" && sp.vistAv != null && svarere(sp).includes(meg()) && sp.inn[meg()] == null && mittSvar(sp).v != null && mittSvar(sp).v >= 0;
   const styrer = (sp) => paNett(sp) && R.nett.erMeg(leder(sp));
   const fasenokkel = (sp) => (sp.ferdig ? "slutt" : `${sp.fase}:${sp.nr}`);
   const tellerTekst = (sp) => {
@@ -737,6 +788,8 @@
     if (!oppgave || !kanSvare(sp)) return;
     R.stoppTimere();
     skylder = { oppgave, t: { svar: v, q: sp.nr } };
+    eget = { n: oppgave, v };
+    lagreMitt(oppgave, { v });
     sendNa();
     if (S === R.S && S.skjerm === "sporsmal") R.vis();
   }
@@ -749,18 +802,20 @@
       <span class="timer-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="spor" cx="60" cy="60" r="54"/><circle class="fyll" cx="60" cy="60" r="54"/></svg><span class="bw-tid">${t ? Math.ceil(t.igjen) : SEKUNDER}</span></span>
     </div>`;
   }
+  // Safe to call at any time: the clock of the question this phone is to answer runs once, and a
+  // clock of anything else is stopped.
   function nettKlokke(S) {
     const sp = S.spill;
-    if (!sp.klokke || !kanSvare(sp) || !R.$("#bw-klokke")) return;
-    const oppgave = minOppgave(sp);
-    let slutt = 0;
-    try {
-      const x = R.nett.hemmelig();
-      if (x && x.n === oppgave && Number.isFinite(x.slutt)) slutt = x.slutt;
-      else R.nett.hemmelig({ n: oppgave, slutt: (slutt = Date.now() + SEKUNDER * 1000) });
-    } catch (e) {
-      slutt = Date.now() + SEKUNDER * 1000; // (the store is closed: the clock still runs)
-    }
+    const oppgave = sp.klokke && kanSvare(sp) ? minOppgave(sp) : "";
+    const gammel = R.timer("bw-klokke");
+    if (gammel && oppgave && klokkeFor === oppgave && !gammel.ferdig) return; // it runs already
+    if (gammel) gammel.stopp();
+    klokkeFor = "";
+    if (!oppgave || !R.$("#bw-klokke")) return;
+    const x = lesMitt(oppgave);
+    let slutt = x && Number.isFinite(x.slutt) ? x.slutt : 0;
+    if (!slutt) lagreMitt(oppgave, { slutt: (slutt = Date.now() + SEKUNDER * 1000) }); // (a closed store: the clock still runs)
+    klokkeFor = oppgave;
     new R.Timer({
       id: "bw-klokke",
       sekunder: R.klamp((slutt - Date.now()) / 1000, 0.05, SEKUNDER),
@@ -791,7 +846,8 @@
     if (sp.fase === "sporsmal") {
       const kan = kanSvare(sp);
       if (kan) {
-        const hint = utslag || (sp.nr === 0 ? `<p class="hjelp bw-hint">${esc(R.t("Trykk på svaret ditt. Fasiten kommer når alle har svart."))}</p>` : "");
+        const nar = styrer(sp) ? R.t("Fasiten kommer når alle har svart, eller når du viser den.") : R.t("Fasiten kommer når alle har svart, eller når {navn} viser den.", { navn: R.navn(leder(sp)) });
+        const hint = utslag || (sp.nr === 0 ? `<p class="hjelp bw-hint">${esc(R.t("Trykk på svaret ditt."))} ${esc(nar)}</p>` : "");
         return `${statusHtml(sp)}${kortHtml(sp, q)}${valgHtml(sp, q, "n-svar", { trykkbar: true })}${hint}${R.ui.dokk(R.ui.knapp(R.t("Jeg vet ikke"), "n-svar", { variant: "papir", v: -1 }), lenker())}`;
       }
       // My own choice, on this phone alone: in the room's list, or on its way there.
@@ -808,6 +864,9 @@
     if (sp.riktige.includes(i)) dom = `<p class="bw-dom riktig" role="status"><span class="bw-dom-ord">${esc(R.t("Riktig!"))}</span> <span>+${poengTekst(q.n)}</span></p>`;
     else if (mitt != null && mitt >= 0)
       dom = `<p class="bw-dom feil" role="status"><span class="bw-dom-ord">${esc(R.t("Feil"))}</span> <span>${esc(R.t("Riktig svar er {bokstav}", { bokstav: BOKSTAVER[riktigVis] }))}</span></p>`;
+    else if (forSent(sp))
+      // (The leader showed the answer while this phone's answer was on its way: it does not count.)
+      dom = `<p class="bw-dom sent" role="status"><span class="bw-dom-ord">${esc(R.t("Svaret ditt kom for sent"))}</span> <span>${esc(R.t("{navn} viste fasiten før det kom fram.", { navn: R.navn(sp.vistAv) }))}</span></p>`;
     else if (med.includes(i)) dom = `<p class="bw-dom" role="status"><span class="bw-dom-ord">${esc(R.t("Fasit"))}</span> <span>${esc(R.t("Ingen poeng denne gangen"))}</span></p>`;
     const hvem = `<p class="hjelp bw-hvem-rett">${esc(R.t("Riktig: {navn}", { navn: sp.riktige.length ? oppramsing(sp.riktige.map((k) => R.navn(k))) : R.t("Ingen") }))}</p>`;
     const tilSlutt = sp.nr + 1 >= sp.liste.length && !blirUtslag(sp);
@@ -902,6 +961,7 @@
         steg: 0,
         utslag: null,
         utslagNr: 0,
+        vistAv: null,
       };
       skylder = null;
       sendtVed = -1;
@@ -910,6 +970,8 @@
       tegnes = false;
       vistFase = "";
       feireNett = false;
+      eget = null;
+      klokkeFor = "";
     },
     trekk(S, t, sete, okt) {
       const sp = S.spill;
@@ -923,6 +985,7 @@
         // From the leader, who has answered if it is to answer – and never before the first answer is in.
         if (t.vis !== sp.nr || sete !== leder(sp) || (svarere(sp).includes(sete) && sp.inn[sete] == null) || !sp.inn.some((x) => x != null)) return;
         nettAvslor(sp);
+        sp.vistAv = sete; // (who closed the question without waiting: a phone whose answer came too late names it)
       } else if (sp.fase === "svar" && Number.isInteger(t.neste)) {
         if (t.neste !== sp.steg || sete !== leder(sp)) return;
         sp.steg += 1;
@@ -967,15 +1030,22 @@
     // nothing new: the answer this phone owes goes again – once per call, never on a timer – when
     // it is not in the room's list, nothing of ours is on its way, the line is up, and either a move
     // has been played since it was last sent (it took its place) or the line has been down since.
+    // Then the screen: after a live move the game draws it. After a replay or with nothing new the
+    // kit has only redrawn the screen that was there – no screen was entered – so the clock of
+    // the question on it is started here (a phone that slept through «Neste spørsmål»).
     etter(S) {
       const sp = S.spill;
       if (!paNett(sp)) return;
+      if (!sp.ferdig) mittSvar(sp);
       if (!R.nett.tilkoblet()) linjeBrutt = true;
       if (skylder && skylder.oppgave !== minOppgave(sp)) skylder = null;
       if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
       if (tegnes) {
         tegnes = false;
         nettTegn(S);
+      } else if (R.S === S && S.skjerm === "sporsmal" && R.$("#skjerm")) {
+        vistFase = fasenokkel(sp);
+        nettKlokke(S);
       }
     },
   };
@@ -1050,7 +1120,7 @@
         R.t("Trykket feil? «Angre» øverst på neste spørsmål tar poengene tilbake."),
         R.t("«Blandet» starter lett og blir vanskeligere mot slutten."),
         R.t("Dagens fem: fem nye spørsmål hver dag, de samme for alle. Når du deler resultatet, røper du ikke svarene."),
-        R.t("På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart."),
+        R.t("På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå»."),
       ],
     },
 

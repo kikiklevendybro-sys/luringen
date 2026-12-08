@@ -39,12 +39,20 @@ export default async function (t) {
     await p.lastSide(p.side, "document.querySelector('#skjerm h1')");
     await p.vent("window.Rusj && Rusj.nett && Rusj.nett.aktiv()", 15000);
   };
-  // Three words of the grid, longest first: everyone finds the first, B alone the second, C alone the third.
+  // Three words of the grid, longest first: everyone finds the first, B alone the second, C alone
+  // the third. None of them is a part of another («designe» in «designer»): the checks below look
+  // for each word on the other phones' screens.
   const ordFor = async (p) => {
     const svar = await p.js("Rusj.app._svar(Rusj.S.spill.r)");
     const lange = svar.slice().sort((x, y) => Array.from(y).length - Array.from(x).length);
-    return { svar, felles: lange[0], b: lange[1], c: lange[2] };
+    const valgt = [];
+    for (const o of lange) {
+      if (valgt.length < 3 && !valgt.some((v) => v.includes(o) || o.includes(v))) valgt.push(o);
+    }
+    return { svar, felles: valgt[0], b: valgt[1], c: valgt[2] };
   };
+  // The word stands on the screen as a word of its own.
+  const harOrd = (tekst, o) => new RegExp(`(^|[^\\p{L}])${STOR(o)}($|[^\\p{L}])`, "u").test(tekst);
   const poeng = (p, ord) => p.js(`Rusj.app._motor.poeng(${JSON.stringify(ord)})`);
   const summer = (p) => p.js(`[...document.querySelectorAll("#skjerm .poengliste .sum")].map((el) => Number(el.textContent))`);
 
@@ -57,7 +65,7 @@ export default async function (t) {
       const tekst = await synligTekst(p);
       for (const [sete, ord] of Object.entries(unike)) {
         if (Number(sete) === p.sete) continue;
-        for (const o of ord) if (tekst.includes(STOR(o))) t.feil(`${p.navn} viser «${o}», som bare plass ${sete} har funnet`);
+        for (const o of ord) if (harOrd(tekst, o)) t.feil(`${p.navn} viser «${o}», som bare plass ${sete} har funnet`);
         skjult++;
       }
     }
@@ -230,23 +238,44 @@ export default async function (t) {
       },
       async (tlf, sp, ctx) => {
         await stopp(tlf[0], ctx);
-        t.sjekk(!(await tlf[0].finnes('#skjerm [data-h="n-lukk"]')), "A kan vise kåringen alene");
+        t.sjekk(!(await tlf[0].finnes('#skjerm [data-h="n-lukk"]')), "A kan vise kåringen før tiden dens er ute");
       },
       async (tlf, sp, ctx) => {
         await stopp(tlf[1], ctx);
       },
       async (tlf, sp, ctx) => {
-        // A's own three minutes are well out: the button comes, and «Kåringen» is shown without C.
+        // A's own three minutes are well out: the button comes. It says who is still hunting and
+        // asks once more; «Vent» sends nothing, «Vis kåringen» shows «Kåringen» without C – and
+        // «Kåringen» says so on every phone.
         const a = tlf[0];
         await snartUte(a, -6000);
         await a.ventSkjerm("n-venter");
         await a.vent(`document.querySelector('#skjerm [data-h="n-lukk"]')`, 8000);
         await a.bilde("kan-lukke");
+        await a.klikk('#skjerm [data-h="n-lukk"]');
+        await a.vent(`!document.querySelector("#ark").hidden && document.querySelector('#ark [data-h="ark-svar"][data-v="ja"]')`, 3000);
+        const spurt = await a.js(`document.querySelector("#ark-innhold").innerText`);
+        t.sjekk(spurt.includes("Testspiller C") && !spurt.includes("Testspiller B"), `Spørsmålet sier ikke hvem som leter fortsatt («${spurt.replace(/\s+/g, " ")}»)`);
+        if (t.norsk) t.sjekk(/Testspiller C leter fortsatt og får ingen poeng hvis du ikke venter\./.test(spurt), `Feil tekst i spørsmålet («${spurt.replace(/\s+/g, " ")}»)`);
+        await a.bilde("lukke-sporsmal");
+        await a.klikk('#ark [data-h="ark-svar"][data-v="nei"]');
+        await t.sov(500);
+        const ventet = await tlf[1].spill();
+        t.sjekk(!ventet.ferdig && ventet.inn[2] == null && (await a.js("Rusj.S.skjerm")) === "n-venter", "«Vent» viste kåringen likevel");
         await ctx.klar(a);
         await a.klikk('#skjerm [data-h="n-lukk"]');
+        await a.vent(`!document.querySelector("#ark").hidden && document.querySelector('#ark [data-h="ark-svar"][data-v="ja"]')`, 3000);
+        await a.klikk('#ark [data-h="ark-svar"][data-v="ja"]');
         for (const p of tlf) await p.ventSkjerm("kaaring");
         const etterpa = await tlf[2].spill();
         t.sjekk(etterpa.ferdig && etterpa.inn[2].length === 0, "C ble ikke stående uten ord");
+        for (const p of tlf) {
+          const linje = await p.js(`(document.querySelector("#skjerm .ed-lukket") || {}).innerText || ""`);
+          const vert = await p.js("Rusj.navn(0)"); // (the host typed no nickname)
+          t.sjekk(linje.startsWith(vert) && linje.includes("Testspiller C") && !linje.includes("Testspiller B"), `${p.navn}: kåringen sier ikke hvem som viste den uten hvem («${linje}»)`);
+          if (t.norsk) t.sjekk(linje === `${vert} viste kåringen før Testspiller C hadde levert.`, `${p.navn}: feil tekst («${linje}»)`);
+        }
+        await tlf[2].bilde("lukket-uten-meg");
       },
     ]),
     hemmelig,

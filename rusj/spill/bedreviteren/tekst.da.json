@@ -141,13 +141,17 @@
   "poeng|poeng": { "one": "point", "other": "point" },
   "{n} av {m} har svart": "{n} af {m} har svaret",
   "Klokke, {n} sekunder.": "Ur, {n} sekunder.",
-  "Trykk på svaret ditt. Fasiten kommer når alle har svart.": "Tryk på dit svar. Facit kommer, når alle har svaret.",
   "Jeg vet ikke": "Jeg ved det ikke",
   "Svaret ditt er låst.": "Dit svar er låst.",
   "Du svarte «vet ikke».": "Du svarede »ved ikke«.",
   "Vis svaret nå": "Vis svaret nu",
   "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
   "Alle kategorier": "Alle kategorier",
-  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart.": "Online har alle det samme spørgsmål på hver sin mobil og svarer i hemmelighed. Facit kommer, når alle har svaret.",
-  "kategori|kategorier": {"one": "kategori", "other": "kategorier"}
+  "kategori|kategorier": {"one": "kategori", "other": "kategorier"},
+  "Trykk på svaret ditt.": "Tryk på dit svar.",
+  "Fasiten kommer når alle har svart, eller når du viser den.": "Facit kommer, når alle har svaret, eller når du viser det.",
+  "Fasiten kommer når alle har svart, eller når {navn} viser den.": "Facit kommer, når alle har svaret, eller når {navn} viser det.",
+  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå».": "Online har alle det samme spørgsmål på hver sin mobil og svarer i hemmelighed. Facit kommer, når alle har svaret, eller når værten vælger »Vis svaret nu«.",
+  "Svaret ditt kom for sent": "Dit svar kom for sent",
+  "{navn} viste fasiten før det kom fram.": "{navn} viste facit, før det nåede frem."
 }

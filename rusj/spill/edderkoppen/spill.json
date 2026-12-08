@@ -7,7 +7,7 @@
   "spillere": [1, 8],
   "minutter": [3, 20],
   "alder": 9,
-  "mobiler": "begge",
+  "mobiler": "en",
   "nett": true,
   "tagger": ["daglig", "ord", "alene", "familie"],
   "rekkefolge": 98,

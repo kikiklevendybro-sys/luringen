@@ -187,7 +187,7 @@
           return `<button class="${klasse}" data-h="merk" data-v="${i}" aria-pressed="${pa}" aria-label="${bokstav(x)} ${x}">${x}</button>`;
         })
         .join("");
-      return `<div class="bb-brett fem${o.liten ? " liten" : ""}" role="group" aria-label="${esc(R.t("Bingobrett {nr}", { nr: g.nr }))}">${BOKSTAVER.map((b) => `<span class="bb-hode b-${b}" aria-hidden="true">${b}</span>`).join("")}${rader}</div>`;
+      return `<div class="bb-brett fem${o.liten ? " liten" : ""}" role="group" aria-label="${esc(g.nett ? R.t("Bingobrettet til {navn}", { navn: R.navn(g.nr) }) : R.t("Bingobrett {nr}", { nr: g.nr }))}">${BOKSTAVER.map((b) => `<span class="bb-hode b-${b}" aria-hidden="true">${b}</span>`).join("")}${rader}</div>`;
     }
     const T = tema(g.tema);
     const celler = festbrett(g.fro, g.tema, g.nr);
@@ -313,11 +313,18 @@
   // card numbers are needed. The moves:
   //   { ball: n }       the caller draws the next ball (n balls are drawn already) – one move per
   //                     ball, from a tap, never on a timer;
-  //   { bingo: k, steg } a seat shouts «Bingo!» for the k-th time (so a double tap counts once), for
-  //                     the goal of that step (a shout that crosses «play on» is dropped): every
-  //                     phone checks that seat's card against the balls drawn so far. Right: it wins
-  //                     the goal, and the draw waits for the caller. Wrong: every phone says so, and
-  //                     the game goes on – that seat can shout again after the next ball;
+  //   { bingo: k, maal, ved }
+  //                     a seat shouts «Bingo!» for the k-th time (so a double tap counts once). The
+  //                     shout names what the phone saw when the button was tapped: the goal, and how
+  //                     many balls were drawn (ved). Every phone checks that seat's card against exactly
+  //                     those balls, for that goal. Right: it wins the goal, and the draw waits for
+  //                     the caller. Wrong: every phone says so, and the game goes on – that seat can
+  //                     shout again after the next ball. A shout that the caller's next ball crossed
+  //                     counts as it was made. So does one that crossed «play on»: the seat is a
+  //                     winner of the goal it shouted for (shared with the others), and the game
+  //                     goes on as it is. No clock is needed: a shout can name a goal that is closed
+  //                     only with balls drawn while it was open (sp.lukket), never a goal that is not
+  //                     reached or balls that are not drawn, and each seat's shouts only go forward;
   //   { videre: steg }  the caller plays on for the next goal (two lines, a full house);
   //   { slutt: steg }   the caller ends the game: «Kåringen».
   // Anything else, or anything the rules don't allow now, is ignored on every phone. The caller is
@@ -325,7 +332,11 @@
   // listed among the winners. Every phone marks its own card by hand; the marks stay on the phone
   // (R.nett.hemmelig) and only open the «BINGO!» button – what counts is the room's balls. A
   // phone that has shouted OWES that shout until it is in the room's list: etter() sends it again
-  // when another move (a ball) took its place, and when the line is back.
+  // when another move (a ball, another shout, «play on») took its place, and when the line is
+  // back; meanwhile the phone says that the shout is being sent. Only «Kåringen» can cross a shout
+  // for good – the room takes no moves after the end – and then the phone it came from says so.
+  // The caller's own tap for a ball is not owed: if another move took its place the caller taps
+  // again (after a right shout there is no ball to draw anyway).
   // Festbingo is not played on the net: its moments happen in the room, so there is nothing a
   // phone could check a «Bingo!» against.
   // Friends level: the moves are counts (kept in the room, deleted with it, at the latest after
@@ -336,8 +347,12 @@
   const inne = (sp) => range(sp.antall).filter((i) => !sp.ute.includes(i));
   const leder = (sp) => inne(sp)[0];
   const styrer = (sp) => paNett(sp) && R.nett.erMeg(leder(sp));
-  const ropNokkel = (sp) => `${sp.maal}:${sp.trukket}`;
-  const harVunnet = (sp, sete) => sp.vinnere.some((v) => v.sete === sete && v.maal === sp.maal);
+  // The goals in the order they are played for, and a shout's place in a match: later goal, or
+  // the same goal and more balls, is a higher number (a seat's shouts only go forward).
+  const MAALREKKE = ["rekke", "to", "full"];
+  const ropRang = (maal, ball) => MAALREKKE.indexOf(maal) * 100 + ball;
+  const harMaal = (sp, sete, maal) => sp.vinnere.some((v) => v.sete === sete && v.maal === maal);
+  const harVunnet = (sp, sete) => harMaal(sp, sete, sp.maal);
   // The winners of a goal that are still in.
   const vinnereAv = (sp, maal) => sp.vinnere.filter((v) => v.maal === maal && !sp.ute.includes(v.sete));
   let skylder = null; // the shout this phone owes: { oppgave, t }
@@ -349,12 +364,14 @@
   let feireNett = false; // the match ended on this phone just now (not a replay)
   let mine = null; // this phone's marks in this match: { n, m: cells, f: lines celebrated }
   let sistMelding = ""; // the notice over the buttons as it was last drawn (a new one pops once)
+  let forSent = 0; // the seed of the match that ended while this phone's shout was on its way
 
   const mineNokkel = (sp) => `brett:${sp.fro}`;
   function lagreMine(S) {
     const g = S.gjest;
     if (!g || !g.nett) return;
     mine = { n: g.nett, m: g.merket.slice(), f: g.feiret || 0 };
+    if (skylder) mine.r = skylder.t; // (a shout that is on its way: owed after a reload too)
     try {
       R.nett.hemmelig(mine);
     } catch (e) {
@@ -379,6 +396,12 @@
     const merket = x && Array.isArray(x.m) ? [...new Set(x.m.filter((i) => Number.isInteger(i) && i >= 0 && i < 25))] : [];
     if (!merket.includes(12)) merket.push(12);
     S.gjest = { nett: n, modus: "tall", fro: sp.fro, nr: meg(), merket, feiret: x && Number.isInteger(x.f) ? x.f : 0 };
+    // A shout that had not got to the room when the page was loaded again is owed still.
+    const r = x && x.r;
+    if (!skylder && r && typeof r === "object" && minOppgave(sp) && r.bingo === sp.ropt[meg()] && MAALREKKE.includes(r.maal) && Number.isInteger(r.ved)) {
+      skylder = { oppgave: minOppgave(sp), t: { bingo: r.bingo, maal: r.maal, ved: r.ved } };
+      linjeBrutt = true; // (whatever the page before this one sent is not on its way any more)
+    }
     return S.gjest;
   }
   // The marks on the card make up the goal (whether the numbers are drawn is for the room to say).
@@ -386,14 +409,16 @@
     const sett = new Set(g.merket);
     return maal === "full" ? sett.size === 25 : hele(sett, 5).length >= (maal === "to" ? 2 : 1);
   }
-  // The next shout from this phone ("" = it has none to make: out, over, or the goal is won already).
+  // The next shout from this phone ("" = it has none to make: out, or the game is over). A shout
+  // that is made is owed until the room's list has it – whatever the caller does meanwhile.
   function minOppgave(sp) {
     const i = meg();
-    if (!paNett(sp) || sp.ferdig || i < 0 || sp.ute.includes(i) || harVunnet(sp, i)) return "";
-    return `rop:${sp.fro}:${sp.steg}:${sp.ropt[i]}`;
+    if (!paNett(sp) || sp.ferdig || i < 0 || sp.ute.includes(i)) return "";
+    return `rop:${sp.fro}:${sp.ropt[i]}`;
   }
-  // «BINGO!» can be tapped: the marks make up the goal, and this seat has not shouted since the last ball.
-  const kanRope = (sp, g) => !!g && !!minOppgave(sp) && !skylder && sp.sistRop[meg()] !== ropNokkel(sp) && merketHar(g, sp.maal);
+  // «BINGO!» can be tapped: the marks make up the goal, this seat does not have it already, no
+  // shout of its own is on its way, and it has not shouted since the last ball.
+  const kanRope = (sp, g) => !!g && !!minOppgave(sp) && !skylder && !harVunnet(sp, meg()) && ropRang(sp.maal, sp.trukket) > sp.sistRop[meg()] && merketHar(g, sp.maal);
   // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
   function sendNa() {
     if (!skylder) return false;
@@ -406,7 +431,8 @@
   function nettRop(S) {
     const sp = S.spill;
     if (!kanRope(sp, S.gjest)) return;
-    skylder = { oppgave: minOppgave(sp), t: { bingo: sp.ropt[meg()], steg: sp.steg } };
+    skylder = { oppgave: minOppgave(sp), t: { bingo: sp.ropt[meg()], maal: sp.maal, ved: sp.trukket } };
+    lagreMine(S);
     sendNa();
     R.vis();
   }
@@ -434,17 +460,25 @@
     const antall = R.flertall(sp.rop.mangler, "tall", "tall");
     return sp.rop.sete === meg() ? R.t("Ikke bingo ennå – du mangler {antall}. Sjekk tavla.", { antall }) : R.t("{navn} ropte bingo, men mangler {antall}. Spillet går videre.", { navn: R.navn(sp.rop.sete), antall });
   }
-  // The notice over the buttons: a shout that was wrong, a card that is ready, who decides, a new
-  // goal – or nothing. (Over the buttons, where it is seen on the smallest phone too, and not in
-  // a toast: a toast would lie over the balls.)
+  // A right shout that got to the room after the caller had played on: it counted for its goal.
+  const sentRop = (sp) => !!sp.rop && sp.rop.ok && sp.rop.maal !== sp.maal;
+  function sentRopTekst(sp) {
+    const maal = MAAL[sp.rop.maal].kort;
+    return sp.rop.sete === meg() ? R.t("Ropet ditt telte: Du hadde også {maal}!", { maal }) : R.t("{navn} hadde også {maal}!", { navn: R.navn(sp.rop.sete), maal });
+  }
+  // The notice over the buttons: this phone's shout on its way, a shout that was wrong, one that
+  // counted late, a card that is ready, who decides, a new goal – or nothing. (Over the buttons,
+  // where it is seen on the smallest phone too, and not in a toast: a toast would lie over the
+  // balls.)
   function nettMeldingHtml(S) {
     const sp = S.spill;
-    const forrige = sp.vinnere[sp.vinnere.length - 1];
     let tekst = "";
-    if (sp.rop && !sp.rop.ok) tekst = feilRopTekst(sp);
+    if (skylder && skylder.oppgave === minOppgave(sp)) tekst = R.nett.tilkoblet() ? R.t("Sender ropet ditt …") : R.t("Ropet ditt går så snart mobilen er på nett igjen.");
+    else if (sp.rop && !sp.rop.ok) tekst = feilRopTekst(sp);
+    else if (sentRop(sp)) tekst = sentRopTekst(sp);
     else if (kanRope(sp, S.gjest)) tekst = R.t("Du har {maal}! Trykk BINGO!", { maal: MAAL[sp.maal].kort });
     else if (sp.fase === "bingo") tekst = styrer(sp) ? "" : R.t("{navn} bestemmer om dere spiller videre.", { navn: R.navn(leder(sp)) });
-    else if (sp.steg && forrige && forrige.ball === sp.trukket) tekst = R.t("Nå spiller dere om {maal}", { maal: MAAL[sp.maal].kort });
+    else if (sp.steg && sp.lukket[sp.steg - 1] === sp.trukket) tekst = R.t("Nå spiller dere om {maal}", { maal: MAAL[sp.maal].kort });
     const ny = !!tekst && tekst !== sistMelding;
     sistMelding = tekst;
     return `<p class="bb-nett-melding${ny ? " ny" : ""}" id="bb-nett-melding" role="status">${esc(tekst)}</p>`;
@@ -489,7 +523,7 @@
       .filter((m) => v.some((x) => x.maal === m))
       .map(
         (m) =>
-          `<li><span class="bb-premie">${esc(MAAL[m].navn)}</span><span class="bb-vinner">${esc(R.ramsOpp(v.filter((x) => x.maal === m).map((x) => R.navn(x.sete))))}</span><small>${esc(R.t("ball {n}", { n: v.find((x) => x.maal === m).ball }))}</small></li>`,
+          `<li><span class="bb-premie">${esc(MAAL[m].navn)}</span><span class="bb-vinner">${esc(R.ramsOpp(v.filter((x) => x.maal === m).map((x) => R.navn(x.sete))))}</span><small>${esc(R.t("ball {n}", { n: Math.min(...v.filter((x) => x.maal === m).map((x) => x.ball)) }))}</small></li>`,
       )
       .join("");
     return `
@@ -499,6 +533,7 @@
         <h1 id="skjerm-tittel">${esc(v.length ? R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(toppen), n: toppen.length }) : R.t("Ingen bingo denne gangen"))}</h1>
       </div>
       ${rader ? `<ul class="bb-premier">${rader}</ul>` : `<p class="ingress midt">${esc(R.t("Kanskje neste gang? Det er lov å prøve igjen."))}</p>`}
+      ${forSent === sp.fro ? `<p class="hjelp bb-for-sent" role="status">${esc(R.t("Ropet ditt kom for sent – spillet var alt avsluttet."))}</p>` : ""}
       <section class="seksjon">
         <div class="seksjon-hode"><h2>${esc(R.t("Tavla"))}</h2><span class="tall">${esc(R.flertall(sp.trukket, "ball", "baller"))}</span></div>
         ${tavla(sp, { utenSiste: true })}
@@ -541,8 +576,7 @@
     if (vist.ropt > for_.ropt && sp.rop) {
       const jeg = sp.rop.sete === meg();
       if (sp.rop.ok) {
-        const tekst = R.t("{navn} har {maal}!|{navn} har {maal}!", { navn: R.navn(sp.rop.sete), maal: MAAL[sp.maal].kort, n: 1 });
-        R.si(tekst);
+        R.si(sentRop(sp) ? sentRopTekst(sp) : R.t("{navn} har {maal}!|{navn} har {maal}!", { navn: R.navn(sp.rop.sete), maal: MAAL[sp.maal].kort, n: 1 }));
         if (jeg) {
           R.lyd.fanfare();
           R.vibrer([60, 30, 120]);
@@ -583,9 +617,10 @@
         maal: "rekke",
         fase: "trekk", // "trekk": the caller draws · "bingo": someone has the goal, the caller decides
         vinnere: [], // { sete, maal, ball }
-        rop: null, // the last shout: { sete, ok, mangler } (a wrong one is told until the next ball)
+        rop: null, // the last shout: { sete, ok, mangler, maal } (told until the next ball)
         ropt: range(n).map(() => 0), // shouts per seat
-        sistRop: range(n).map(() => ""), // the goal and ball count of each seat's last shout
+        sistRop: range(n).map(() => -1), // each seat's last shout: its goal and ball count (ropRang)
+        lukket: [], // the ball count at which each goal was closed («play on»), in the order of the goals
         ute: [],
         steg: 0,
         ferdig: false,
@@ -599,6 +634,7 @@
       nyBall = false;
       feireNett = false;
       sistMelding = "";
+      forSent = 0;
     },
     trekk(S, t, sete) {
       const sp = S.spill;
@@ -609,18 +645,25 @@
         sp.trukket += 1;
         sp.rop = null;
       } else if (Number.isInteger(t.bingo)) {
-        // One shout per seat per ball, and none from a seat that has the goal already.
-        if (t.bingo !== sp.ropt[sete] || t.steg !== sp.steg || sp.sistRop[sete] === ropNokkel(sp) || harVunnet(sp, sete)) return;
+        // The shout names its goal and its ball count. The goal is the one played for now, with
+        // balls that are drawn – or one that is closed, with balls drawn while it was open. One
+        // shout per seat per ball, only forwards, and none from a seat that has that goal already.
+        const nr = MAALREKKE.indexOf(t.maal);
+        if (t.bingo !== sp.ropt[sete] || nr < 0 || !Number.isInteger(t.ved)) return;
+        const apent = t.maal === sp.maal;
+        const tak = apent ? sp.trukket : sp.lukket[nr]; // (a goal that is not reached has none)
+        if (!(t.ved >= 0 && t.ved <= tak) || ropRang(t.maal, t.ved) <= sp.sistRop[sete] || harMaal(sp, sete, t.maal)) return;
         sp.ropt[sete] += 1;
-        sp.sistRop[sete] = ropNokkel(sp);
-        const res = sjekkBrett(sp.fro, sete, trukketListe(sp));
-        if (oppfyller(res, sp.maal)) {
-          sp.vinnere.push({ sete, maal: sp.maal, ball: sp.trukket });
-          sp.fase = "bingo";
-          sp.rop = { sete, ok: true, mangler: 0 };
-        } else sp.rop = { sete, ok: false, mangler: manglerTil(res, sp.maal) };
+        sp.sistRop[sete] = ropRang(t.maal, t.ved);
+        const res = sjekkBrett(sp.fro, sete, sp.rekke.slice(0, t.ved));
+        if (oppfyller(res, t.maal)) {
+          sp.vinnere.push({ sete, maal: t.maal, ball: t.ved });
+          if (apent) sp.fase = "bingo"; // (for a closed goal the game goes on as it is)
+          sp.rop = { sete, ok: true, mangler: 0, maal: t.maal };
+        } else sp.rop = { sete, ok: false, mangler: manglerTil(res, t.maal), maal: t.maal };
       } else if (Number.isInteger(t.videre)) {
         if (sp.fase !== "bingo" || t.videre !== sp.steg || sete !== leder(sp) || !NESTE_MAAL[sp.maal] || sp.trukket >= BALLER) return;
+        sp.lukket.push(sp.trukket);
         sp.steg += 1;
         sp.maal = NESTE_MAAL[sp.maal];
         sp.fase = "trekk";
@@ -659,7 +702,14 @@
       const sp = S.spill;
       if (!paNett(sp)) return;
       if (!R.nett.tilkoblet()) linjeBrutt = true;
-      if (skylder && skylder.oppgave !== minOppgave(sp)) skylder = null;
+      if (!sp.ferdig && meg() >= 0) nettGjest(S); // (after a reload: the card, and a shout that is owed)
+      if (skylder && skylder.oppgave !== minOppgave(sp)) {
+        // In the room's list (every phone has checked it) – or the game ended before it got
+        // there: the room takes no more moves, so this phone says that it came too late.
+        if (sp.ferdig && !sp.ute.includes(meg()) && sp.ropt[meg()] === skylder.t.bingo) forSent = sp.fro;
+        skylder = null;
+        lagreMine(S);
+      }
       if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
       nettTegn(S);
     },
