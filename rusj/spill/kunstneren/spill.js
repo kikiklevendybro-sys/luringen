@@ -3510,6 +3510,7 @@
     delOpp,
     fortsettOps,
     pakk,
+    lagOpplasting,
     brukOps,
     opBytes,
     nettLes,
