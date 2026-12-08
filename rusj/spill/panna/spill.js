@@ -165,14 +165,15 @@
     const best = sp.historikk.reduce((b, h) => (h.i >= 0 && riktige(h) > 0 && (!b || riktige(h) > riktige(b)) ? h : b), null);
     return { rader, sortert, topp, vinnere: sortert.filter((r) => r.poeng === topp && topp > 0), best, totalt: sp.historikk.reduce((s, h) => s + riktige(h), 0) };
   }
-  // The game is over (once): the evening's scoreboard and the statistics hear about it here.
+  // The game is over (once): the evening's scoreboard hears about it here. («ferdig» in the
+  // numbers was counted when the first round ended, in avsluttRunde; "slutt" is never sent.)
   function avsluttSpill(S) {
     const sp = S.spill;
     if (!sp || sp.ferdig) return;
     sp.ferdig = true;
     if (!sp.historikk.length) return; // (given up before the first round: nothing to tell)
     const totalt = sp.historikk.reduce((s, h) => s + riktige(h), 0);
-    R.statistikk("ferdig", { poeng: !!sp.poeng, spillere: sp.antall, runder: sp.historikk.length, ord: totalt });
+    R.statistikk("slutt", { poeng: !!sp.poeng, spillere: sp.antall, runder: sp.historikk.length, ord: totalt });
     if (sp.poeng) R.kveld.registrer(poengRader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
   }
   function rundeTittel(sp) {
@@ -249,6 +250,7 @@
     else if (maaSporre()) settStatus("spor");
     else lytt();
   }
+  let sporUte = false; // the phone was asked about motion and has not answered yet
   // Must run inside a tap: iOS only shows its permission prompt then. Returns a promise or null.
   function beOmVipp(provIgjen) {
     if (!harApi()) {
@@ -258,6 +260,12 @@
     if (Vipp.status === "aktiv" || Vipp.status === "venter" || Vipp.status === "mangler") return null;
     if (Vipp.status === "nektet" && !provIgjen) return null;
     if (maaSporre()) {
+      // Asked before and never answered (no prompt came up, or it went away without an answer):
+      // tilting is given up rather than waited for a second time. «Prøv igjen» still asks anew.
+      if (sporUte && !provIgjen) {
+        settStatus("nektet");
+        return null;
+      }
       let svar;
       try {
         svar = window.DeviceOrientationEvent.requestPermission();
@@ -265,9 +273,16 @@
         settStatus("nektet");
         return null;
       }
+      sporUte = true;
       return Promise.resolve(svar)
-        .then((s) => (s === "granted" ? lytt() : settStatus("nektet")))
-        .catch(() => settStatus("nektet"));
+        .then((s) => {
+          sporUte = false;
+          return s === "granted" ? lytt() : settStatus("nektet");
+        })
+        .catch(() => {
+          sporUte = false;
+          settStatus("nektet");
+        });
     }
     lytt();
     return null;
@@ -391,6 +406,7 @@
   let klokke = null; // R.Timer while playing
   let laast = false; // ignore answers while the flash shows
   let nyStart = false; // set by «Start runden» so the round screen knows it's a fresh start
+  let venter = null; // { r, fra }: the round that waits for the phone's answer about motion
   let rafId = 0;
   let blinkId = 0;
   const planer = new Set();
@@ -673,6 +689,12 @@
     const h = { i: spiller(sp), ord, tid: r.tid, rk, gml: rekorder()[`${rk}:${r.tid}`] || 0 };
     sp.historikk.push(h);
     lagreRekord(h, r.tid);
+    // «ferdig» in the numbers = the first round of a game was played to its end: once per started
+    // game (sp.talt is saved with it, so a reload or «Fortsett» never counts it again).
+    if (!sp.talt) {
+      sp.talt = true;
+      R.statistikk("ferdig", { poeng: !!sp.poeng, spillere: sp.antall, tid: r.tid, riktige: riktige(h) }, { underveis: true });
+    }
     R.statistikk("runde", { stokk: rk, tid: r.tid, riktige: riktige(h), pass: ord.length - riktige(h), vipp: !!(S.oppsett.vipp && Vipp.status === "aktiv") });
     return true;
   }
@@ -744,6 +766,13 @@
     if (!med.length) return "";
     const s = med[S.spill.historikk.length % med.length];
     return `<p class="panna-tips"><span aria-hidden="true">💡</span> <b>${esc(s.navn)}:</b> ${esc(s.tips)}</p>`;
+  }
+  // The ready screen has just said why tilting is off. On a short phone that message can land
+  // behind «Start runden», and then the button seems dead: bring it into view (the page knows how
+  // much the dock covers, see the kit).
+  function visStatus() {
+    const el = document.querySelector("#skjerm .panna-status");
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
   }
   function vippStatus(S) {
     if (!S.oppsett.vipp) return { modus: "trykk", html: `<p class="panna-status">👆 ${esc(R.t("Trykkmodus – vipping er skrudd av i oppsettet"))}</p>` };
@@ -874,8 +903,12 @@
           (!sp.poeng || (sp.antall >= 2 && sp.antall <= 20)) &&
           (!sp.runde || (gyldig(sp.runde.ord) && sp.runde.tid > 0));
         if (!ok) S.spill = null;
-        // (Games saved before the first player rotated: player 1 started.)
-        else sp.start = sp.poeng ? R.klamp(Math.round(Number(sp.start)) || 0, 0, sp.antall - 1) : 0;
+        else {
+          // (Games saved before the first player rotated: player 1 started.)
+          sp.start = sp.poeng ? R.klamp(Math.round(Number(sp.start)) || 0, 0, sp.antall - 1) : 0;
+          // A game that is past its first round is never counted (again) as «ferdig».
+          sp.talt = !!sp.talt || sp.historikk.length > 0;
+        }
       }
       // A reload in the middle of a round: never start the clock by itself.
       if (S.spill && S.spill.runde) {
@@ -1299,7 +1332,7 @@
         // The phone starts with a new player in every game (player 1 in the first one).
         const start = antall ? (S.nesteStart || 0) % antall : 0;
         if (antall) S.nesteStart = (start + 1) % antall;
-        S.spill = { poeng: o.poeng, antall, runder: o.runder, start, historikk: [], runde: null, skjerm: "klar", ferdig: false };
+        S.spill = { poeng: o.poeng, antall, runder: o.runder, start, historikk: [], runde: null, skjerm: "klar", ferdig: false, talt: false };
         R.statistikk("start", { poeng: !!o.poeng, spillere: antall, tid: o.tid, runder: o.runder, stokker: o.stokker.length + o.ordbank.length, vipp: !!o.vipp });
         R.gaTil("klar"); // the kit keeps the screen awake while pagar(S) is true
       },
@@ -1308,20 +1341,65 @@
       tillat(el, e, S) {
         const fortsatt = R.vakt();
         const p = beOmVipp(true);
-        if (p) p.then(() => fortsatt() && R.vis());
+        if (p)
+          p.then(() => {
+            if (!fortsatt()) return;
+            R.vis();
+            if (Vipp.status === "nektet") visStatus();
+          });
       },
       kjor(el, e, S) {
-        if (!S.spill || S.spill.runde) return;
+        if (!S.spill) return;
+        if (S.spill.runde) {
+          // The button was tapped before, and the phone never answered the question about motion
+          // (nothing behind a prompt that really shows can be tapped, so there is none): tilting
+          // is given up and the ready screen says who taps instead. The button is never dead.
+          if (venter && venter.r === S.spill.runde && performance.now() - venter.fra > 800) {
+            venter = null;
+            S.spill.runde = null;
+            nyStart = false;
+            forlatFullskjerm();
+            if (Vipp.status === "nektet") R.vis();
+            else settStatus("nektet");
+            visStatus();
+            R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
+          }
+          return;
+        }
         const fortsatt = R.vakt();
+        // The ready screen promises tilting until the phone has said no.
+        const lovet = !!S.oppsett.vipp && Vipp.status !== "nektet";
         // Ask for the motion sensor and full screen right here: both need the tap.
         const p = S.oppsett.vipp ? beOmVipp(false) : null;
         fullskjerm();
         const r = (S.spill.runde = { fase: "plasser", ord: [], tid: S.oppsett.tid, igjen: S.oppsett.tid, rk: rekordNokkel(S.oppsett) });
         nyStart = true;
+        venter = p ? { r, fra: performance.now() } : null;
         Promise.resolve(p).then(() => {
-          if (fortsatt() && S.spill && S.spill.runde === r) return R.gaTil("runde");
-          nyStart = false;
-          if (S.spill && S.spill.runde === r) S.spill.runde = null;
+          if (venter && venter.r === r) venter = null;
+          if (!S.spill || S.spill.runde !== r) {
+            // (Given up in the meantime, see above – or the game was ended.)
+            if (!S.spill || !S.spill.runde) nyStart = false;
+            return;
+          }
+          if (!fortsatt()) {
+            nyStart = false;
+            S.spill.runde = null;
+            return;
+          }
+          if (lovet && Vipp.status === "nektet") {
+            // The phone said no to tilting, and the player was just told to tilt. The round does
+            // not start like that: the ready screen now shows who taps instead (vippStatus), and
+            // the next tap on «Start runden» starts the round.
+            nyStart = false;
+            S.spill.runde = null;
+            forlatFullskjerm();
+            R.vis();
+            visStatus();
+            R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
+            return;
+          }
+          R.gaTil("runde");
         });
       },
 

@@ -117,11 +117,27 @@
     S.nylige = Array.isArray(lagret.nylige) ? lagret.nylige.slice(-400) : [];
     // A saved game is only restored if it still matches the current word list.
     if (lagret.spill && lagret.spill.datahash === DATA.hash && lagret.spill.r) S.spill = lagret.spill;
+    // (A game saved before the counting came, already past its first reveal, is never counted.)
+    if (S.spill && !S.spill.talt && (S.spill.runde > 1 || S.spill.utfall)) S.spill.talt = true;
     if (lagret.gjest && lagret.gjest.datahash === DATA.hash) S.gjest = lagret.gjest;
     if (lagret.laste && typeof lagret.laste === "object") {
       for (const [k, v] of Object.entries(lagret.laste).slice(-30)) if (Number.isInteger(v)) S.laste[k] = v;
     }
     if (lagret.skjerm && SKJERMER[lagret.skjerm]) S.skjerm = lagret.skjerm;
+  }
+
+  // ---------- Anonymous counting ----------
+  // On the website the sender from the kit is on the page (/felles/stat.js, rusj/kit/stat.js). It
+  // gets one of two words from here – "start" when a game starts, "ferdig" when the first round of
+  // that game reaches its reveal – and nothing else: no names, no words, no codes. The sender adds
+  // the game's id (the page's own, «luringen» in every edition) and decides whether anything is
+  // sent at all: never with Do Not Track, Global Privacy Control or data saving switched on.
+  function tell(hendelse) {
+    try {
+      if (window.RusjStat && typeof window.RusjStat.hendelse === "function") window.RusjStat.hendelse(hendelse);
+    } catch (e) {
+      /* counting never breaks the game */
+    }
   }
 
   const navn = (i) => (S.navn[i] || "").trim() || t("Spiller {n}", { n: i + 1 });
@@ -816,6 +832,12 @@
 
   async function visAvslor() {
     const sp = S.spill;
+    // The first round of this game has reached its reveal: counted once (the mark is saved with
+    // the game, so a reload or a later round never counts it again).
+    if (!sp.talt) {
+      sp.talt = true;
+      tell("ferdig");
+    }
     const el = $("#s-avslor");
     const mitt = avslorNummer;
     const m = sp.mistenkt;
@@ -1074,6 +1096,7 @@
     // A game already in progress means we came here through «Endre oppsett»: keep the points
     // (new players start at 0). A fresh start goes through «Nytt spill», which asks first.
     const gamle = S.spill && Array.isArray(S.spill.poeng) ? S.spill.poeng : null;
+    const forrige = S.spill;
     const oppsett = {
       spillere: o.spillere,
       luringer: Math.min(o.luringer, K.maksLuringer(o.spillere)),
@@ -1091,7 +1114,10 @@
       vertPlass: null,
       kode: o.modus === "hver" ? K.lagKode(oppsett, DATA) : null,
       datahash: DATA.hash,
+      // The first reveal of this game was counted (see tell). «Endre oppsett» is the same game.
+      talt: !!(forrige && forrige.talt),
     };
+    if (!forrige) tell("start");
     holdVaken();
     nyRunde();
   }

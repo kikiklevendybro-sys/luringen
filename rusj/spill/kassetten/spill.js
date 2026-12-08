@@ -36,7 +36,9 @@
   const lyd = { a: null, b: null }; // a: the teller's word, b: the copy (AudioBuffer, mono)
   let pagarOpptak = null; // { hvilken, stopp() }
   let spiller = null;
-  let feil = ""; // "nektet" | "sperret" | "stille" | ""
+  let feil = ""; // "nektet" | "sperret" | "stille" | "motor" | ""
+  let forsok = 0; // counts the attempts to switch the microphone on: only the latest one may record
+  let startet = 0; // when the attempt that is on its way began (performance.now()); 0 = none
 
   // Browsers inside apps (Facebook, Instagram …) often refuse the microphone.
   const iApp = /FBAN|FBAV|FB_IAB|Instagram|Messenger|TikTok|musical_ly|Snapchat|LinkedInApp|Line\//i.test(navigator.userAgent);
@@ -50,6 +52,16 @@
     }
     if (ac.state !== "running") ac.resume().catch(() => {});
     return ac;
+  }
+  // A sound engine that will not wake up is thrown away: the next tap makes a new one.
+  function nyMotor() {
+    const gammel = ac;
+    ac = null;
+    try {
+      if (gammel) Promise.resolve(gammel.close()).catch(() => {});
+    } catch (e) {
+      /* already closed */
+    }
   }
   // iPhone: say whether we record or only play, so playback is not quiet afterwards and the silent
   // switch does not mute it (Safari 16.4 and later; ignored elsewhere).
@@ -145,19 +157,46 @@
       feil = "sperret";
       return false;
     }
+    // Only the latest attempt goes on: one that a newer tap (or leaving the screen) has replaced
+    // lets go of the microphone and answers null.
+    const mitt = ++forsok;
     okt("play-and-record");
     let strom;
     try {
       // No echo or noise filters: they are made for calls and eat parts of the word.
       strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
     } catch (e) {
+      if (mitt !== forsok) return null;
       okt("playback");
-      feil = e && e.name === "NotAllowedError" ? "nektet" : "sperret";
+      // Inside an app's own browser a «no» comes without the phone ever asking: «Trykk Tillat»
+      // would be advice nobody can follow, so the way out is said instead (see varsel).
+      feil = e && e.name === "NotAllowedError" && !iApp ? "nektet" : "sperret";
       return false;
     }
+    const slipp = () => strom.getTracks().forEach((t) => t.stop());
+    if (mitt !== forsok) {
+      slipp();
+      return null;
+    }
     feil = "";
-    // A paused sound engine would record nothing at all.
-    if (c.state !== "running") await c.resume().catch(() => {});
+    // A paused sound engine would record nothing at all. It gets a moment to wake up; one that
+    // stays asleep is thrown away, so the next tap starts with a new one (never a wait for ever).
+    if (c.state !== "running") {
+      let vent;
+      await Promise.race([Promise.resolve(c.resume()).catch(() => {}), new Promise((r) => (vent = setTimeout(r, 1500)))]);
+      clearTimeout(vent);
+    }
+    if (mitt !== forsok) {
+      slipp();
+      return null;
+    }
+    if (c.state !== "running") {
+      slipp();
+      okt("playback");
+      nyMotor();
+      feil = "motor";
+      return false;
+    }
     return new Promise((ferdig) => {
       const biter = [];
       let antall = 0;
@@ -220,6 +259,7 @@
     if (feil === "nektet") return `<p class="ka-varsel" role="alert">${esc(R.t("Mikrofonen ble ikke tillatt. Trykk «Tillat» når mobilen spør, eller slå på mikrofonen for nettleseren i innstillingene."))}</p>`;
     if (feil === "sperret") return `<p class="ka-varsel" role="alert">${esc(iApp ? R.t("Mikrofonen virker ikke inne i denne appen. Åpne rusj.no i Safari eller Chrome.") : R.t("Denne nettleseren gir ikke tilgang til mikrofonen. Prøv Safari eller Chrome."))}</p>`;
     if (feil === "stille") return `<p class="ka-varsel" role="alert">${esc(R.t("Jeg hørte ingenting. Hold mobilen nær munnen og prøv igjen."))}</p>`;
+    if (feil === "motor") return `<p class="ka-varsel" role="alert">${esc(R.t("Lyden på mobilen kom ikke i gang. Trykk en gang til for å ta opp."))}</p>`;
     return "";
   }
   // The big record button with its level meter. Its text changes while it records.
@@ -255,6 +295,11 @@
     const sp = S.spill;
     if (!sp) return;
     if (pagarOpptak) return pagarOpptak.stopp(false);
+    // The microphone is on its way (the phone may be asking for permission): a second tap right
+    // away must not start a second recording. A later tap starts over – the attempt that never
+    // answered is dropped (see taOpp) – so the button is never dead.
+    if (startet && performance.now() - startet < 1500) return;
+    startet = performance.now();
     const knapp = document.getElementById("ka-ta-opp");
     const fortsatt = R.vakt();
     // The button flips to «Stopp» only once the microphone is really on.
@@ -264,8 +309,17 @@
       const t = document.getElementById("ka-knapptekst");
       if (t) t.textContent = R.t("Stopp");
     });
+    if (ok === null) return; // replaced by a newer attempt: that one owns the screen now
+    startet = 0;
     if (!fortsatt() || S.spill !== sp) return;
-    if (!ok) return R.vis();
+    if (!ok) {
+      R.vis();
+      // On a short screen the message lands behind the button at the bottom, and the button
+      // seems dead: bring it into view (the page knows how much the dock covers, see the kit).
+      const v = document.querySelector("#skjerm .ka-varsel");
+      if (v && v.scrollIntoView) v.scrollIntoView({ block: "nearest" });
+      return;
+    }
     videre(sp);
   }
 
@@ -276,6 +330,9 @@
   const avbryt = () => {
     stoppSpill();
     if (pagarOpptak) pagarOpptak.stopp(true);
+    // A microphone that is still on its way must not start recording on a screen that is gone.
+    forsok++;
+    startet = 0;
   };
 
   R.start({
@@ -297,6 +354,8 @@
       const sp = S.spill;
       const ok = sp && Number.isInteger(sp.antall) && sp.antall >= 2 && Array.isArray(sp.poeng) && sp.poeng.length === sp.antall && Array.isArray(sp.logg) && Number.isInteger(sp.tur) && sp.tur < sp.turer && sp.na && ALLE[sp.na.q] && TYPER.includes(sp.type);
       if (sp && !ok) S.spill = null;
+      // A game that is past its first verdict is never counted (again) as «ferdig».
+      else if (sp) sp.talt = !!sp.talt || sp.logg.length > 0;
       if (!S.spill && !["hjem", "oppsett", null, undefined].includes(S.skjerm)) S.skjerm = "hjem";
       // The recordings never survive a reload: an unjudged turn starts over with the same word.
       if (S.spill && !S.spill.ferdig && ["gi", "si", "herm", "fasit"].includes(S.skjerm)) {
@@ -328,7 +387,12 @@
           R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Si et ord, hør det baklengs – og herm så godt du kan."))}<br><em>${esc(R.t("Blir det ordet igjen?"))}</em>`,
             knapperHtml:
-              (iApp ? `<p class="ka-varsel">${esc(R.t("Mikrofonen virker sjelden inne i apper. Åpne rusj.no i Safari eller Chrome for å spille."))}</p>` : "") +
+              // Said before anyone has set up a game: a browser that cannot record at all.
+              (iApp
+                ? `<p class="ka-varsel">${esc(R.t("Mikrofonen virker sjelden inne i apper. Åpne rusj.no i Safari eller Chrome for å spille."))}</p>`
+                : !kanTaOpp()
+                  ? `<p class="ka-varsel">${esc(R.t("Denne nettleseren gir ikke tilgang til mikrofonen. Prøv Safari eller Chrome."))}</p>`
+                  : "") +
               R.ui.startKnapper({
                 pagar: pagar(S),
                 fortsettTekst: pagar(S) ? R.t("Fortsett · {navn} sier ordet", { navn: R.navn(forteller(S.spill)) }) : "",
@@ -527,7 +591,8 @@
           R.slippVaken();
           R.lagre();
           if (!forste) return;
-          R.statistikk("ferdig", { spillere: sp.antall, turer: sp.logg.length, likt: sp.logg.filter((l) => l.p === 2).length });
+          // («ferdig» in the numbers was counted at the first verdict, in «dom»; "slutt" is never sent.)
+          R.statistikk("slutt", { spillere: sp.antall, turer: sp.logg.length, likt: sp.logg.filter((l) => l.p === 2).length });
           R.kveld.registrer(rader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
           if (sp.poeng.some((p) => p > 0)) {
             R.lyd.fanfare();
@@ -567,7 +632,7 @@
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S))) || !fortsatt()) return;
         const antall = R.klamp(S.antall, 2, 20);
-        S.spill = { antall, type: o.type, runder: o.runder, start: R.heltall(0, antall - 1), tur: 0, turer: antall * o.runder, poeng: Array(antall).fill(0), logg: [], na: null, ferdig: false };
+        S.spill = { antall, type: o.type, runder: o.runder, start: R.heltall(0, antall - 1), tur: 0, turer: antall * o.runder, poeng: Array(antall).fill(0), logg: [], na: null, ferdig: false, talt: false };
         nyTur(S.spill);
         R.statistikk("start", { spillere: antall, type: o.type, runder: o.runder });
         R.holdVaken();
@@ -636,6 +701,12 @@
         sp.poeng[b] += p;
         sp.logg.push({ a, b, p, ord: ordNa(sp), tur: sp.tur });
         sp.logg = sp.logg.slice(-200);
+        // «ferdig» in the numbers = the first turn of a game was played to its verdict: once per
+        // started game (sp.talt is saved with it; «Angre» and a reload never count it again).
+        if (!sp.talt) {
+          sp.talt = true;
+          R.statistikk("ferdig", { spillere: sp.antall, type: sp.type, likt: p === 2 }, { underveis: true });
+        }
         if (p === 2) {
           R.lyd.fanfare();
           R.vibrer([30, 40, 60]);

@@ -371,8 +371,12 @@
   // Only the event name of "start" and "ferdig" ever leaves the phone, through /felles/stat.js
   // (rusj/kit/stat.js), which also counts page views and time on screen. That file is only on the
   // page when the site is built with STAT_ADRESSE (scripts/rusj.mjs); until then nothing is sent.
+  // A game with several rounds reports "ferdig" when its FIRST round is over, with
+  // { underveis: true } as the third argument: it is counted, and nothing else happens (the coffee
+  // sheet below must not open in the middle of a match). At the real end it reports "slutt", which
+  // never leaves the phone and only does what "ferdig" otherwise does at the end of a match.
   const statKo = [];
-  R.statistikk = (hendelse, data) => {
+  R.statistikk = (hendelse, data, valg) => {
     if (typeof hendelse !== "string" || hendelse.length > 24) return;
     const ren = {};
     for (const [k, v] of Object.entries(data || {})) {
@@ -388,7 +392,7 @@
         /* ignore */
       }
     }
-    if (hendelse === "ferdig") {
+    if ((hendelse === "ferdig" && !(valg && valg.underveis)) || hendelse === "slutt") {
       try {
         kaffeTell();
       } catch (e) {

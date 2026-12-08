@@ -297,6 +297,9 @@ export default async function (t) {
   t.sjekk((await t.js(`getComputedStyle(document.querySelector(".topp")).visibility`)) === "visible", "Toppknappene kom ikke tilbake etter runden");
   await t.bilde("resultat", true);
   await smal("resultat", ".panna-banner");
+  // The first round has its result: that is «ferdig» in the numbers, once, and saved with the game.
+  const forste = await t.js(`Rusj._statKo.map((h) => h.h)`);
+  t.sjekk(forste.filter((x) => x === "ferdig").length === 1 && !forste.includes("slutt") && (await t.tilstand()).spill.talt === true, `Første runde skal telles som «ferdig» én gang (${forste.join(", ")})`);
   S = await t.tilstand();
   const h = S.spill.historikk[0];
   t.sjekk(h && h.ord.length === 6 && h.ord[5].ute, "Siste ord ble ikke merket som «tiden gikk ut»");
@@ -416,8 +419,9 @@ export default async function (t) {
   const kveld = () => t.js(`(JSON.parse(localStorage.getItem(${NK("kveld")}) || "{}").spill || []).filter((s) => s.id === "panna")`);
   let kv = await kveld();
   t.sjekk(kv.length === 1 && kv[0].resultat.length === 2 && kv[0].resultat[0].plass === 1 && kv[0].resultat[1].plass === 2, `Kåringen ble ikke meldt til «Kveldens gjeng» én gang (${JSON.stringify(kv)})`);
+  // (The page was loaded again after round one: round two and the crowning add no «ferdig».)
   const stat = await t.js(`Rusj._statKo.map((h) => h.h)`);
-  t.sjekk(stat.filter((x) => x === "ferdig").length === 1 && stat.includes("runde"), `Statistikken fikk ikke «runde» og ett «ferdig» (${stat.join(", ")})`);
+  t.sjekk(!stat.includes("ferdig") && stat.filter((x) => x === "slutt").length === 1 && stat.includes("runde"), `Statistikken skal ha «runde» og ett «slutt», og ikke «ferdig» på nytt (${stat.join(", ")})`);
   await delStubb();
   await t.klikk('[data-h="del"]');
   delt = await sistDelt();
@@ -451,6 +455,45 @@ export default async function (t) {
 
   // One deck alone: the round counts for that deck. Four right in 30 s is two stars – and worth
   // confetti, which the same four in 60 s would not be.
+  await t.js(`window.__konfetti = 0; Rusj.konfetti = () => { window.__konfetti++; }`);
+  // The ready screen promises tilting; the phone says no. The round must not start like that:
+  // the screen now says who taps, with «Prøv igjen» – and the next tap starts the round.
+  t.sjekk((await t.antall(".panna-steg li")) === 3 && !(await t.finnes(".panna-demo.trykk")), "Klar-skjermen forklarer ikke vipping før mobilen har svart");
+  await t.klikk('[data-h="kjor"]', 400);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && !S.spill.runde && !(await t.finnes("#panna-scene")), `Runden startet selv om mobilen sa nei til vipping (${S.skjerm})`);
+  t.sjekk((await t.antall(".panna-steg li")) === 2 && (await t.finnes(".panna-demo.trykk")) && (await t.finnes('[data-h="tillat"]')) && (!t.norsk || /ikke tillatt/.test(await t.tekst(".panna-status"))), "Etter et nei forklarer ikke klar-skjermen hvem som trykker");
+  // The message is where the eye is: above «Start runden», as the page stands. On a short phone
+  // (or with longer words, as in English) it would land behind the button – the page scrolls it clear.
+  const statusFri = () => t.js(`(() => { const a = document.querySelector(".panna-status").getBoundingClientRect(); const d = document.querySelector("#skjerm .dokk").getBoundingClientRect(); return a.top >= 0 && a.bottom <= d.top + 1; })()`);
+  t.sjekk(await statusFri(), "Beskjeden om at vipping ikke ble tillatt, ligger bak knappene");
+  await t.bilde("klar-nei");
+  await smal("klar-nei");
+  // … also on the shortest phones, when «Prøv igjen» gets the same no.
+  for (const [b, h] of [
+    [320, 568],
+    [375, 560],
+  ]) {
+    await t.send("Emulation.setDeviceMetricsOverride", staaende(b, h));
+    await t.sov(450);
+    await t.klikk('[data-h="tillat"]', 400);
+    t.sjekk((await t.finnes('[data-h="tillat"]')) && (await statusFri()), `Beskjeden om at vipping ikke ble tillatt, ligger bak knappene ved ${b}×${h}`);
+    if (b === 320) await t.skjermbilde(join(mappe, `S${++nr}-klar-nei-igjen-320.png`));
+  }
+  await t.send("Emulation.setDeviceMetricsOverride", STAAENDE);
+  await t.sov(400);
+  // A phone that never answers at all: a later tap gives up on tilting instead of waiting for ever.
+  // (The page is loaded again as such a phone: the ready screen comes back and promises tilting.)
+  const { identifier: stum } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "DeviceOrientationEvent.requestPermission = () => new Promise(() => {});" });
+  await t.lastSide(t.side, `document.querySelector('[data-h="kjor"]')`);
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: stum });
+  t.sjekk((await t.antall(".panna-steg li")) === 3 && !(await t.finnes('[data-h="tillat"]')), "Etter omlasting skal klar-skjermen love vipping igjen");
+  await t.klikk('[data-h="kjor"]', 1000);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && (await t.antall(".panna-steg li")) === 3, "Mens mobilen ikke har svart, skal klar-skjermen stå");
+  await t.klikk('[data-h="kjor"]', 300);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && !S.spill.runde && (await t.finnes(".panna-demo.trykk")) && (await t.finnes('[data-h="tillat"]')), "Et nytt trykk når mobilen aldri svarte, skal gi trykkmodus på klar-skjermen");
   await t.js(`window.__konfetti = 0; Rusj.konfetti = () => { window.__konfetti++; }`);
   await t.klikk('[data-h="kjor"]', 300);
   await t.vent(fase("spill"), 8000);
