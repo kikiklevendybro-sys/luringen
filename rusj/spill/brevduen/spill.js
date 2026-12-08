@@ -541,7 +541,7 @@
           R.t("Skriv som deg selv – eller som noen andre. Det er lov å lure!"),
           R.t("Den som skrev svaret, peker også – gjerne på noen andre."),
           R.paNett && R.paNett() === true
-            ? R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes et døgn etter at noen sist var i det.")
+            ? R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.")
             : R.t("Svarene blir bare på denne mobilen. De sendes ingen steder og slettes når dere går videre."),
         ],
       };

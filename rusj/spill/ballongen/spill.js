@@ -15,7 +15,8 @@
 
   // ---------- Letters ----------
 
-  // The keyboard follows the edition: English has no Æ, Ø, Å (its last row has wider keys instead).
+  // The keyboard follows the edition: English has no Æ, Ø, Å (its last row has wider keys instead)
+  // – on one phone. On the net the guessers' keys are all 29 on every phone (see tastatur).
   const ENGELSK = R.sprak === "en";
   const ALLE_RADER = ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZÆØÅ"]; // sprak-ok
   const RADER = ENGELSK ? ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ"] : ALLE_RADER;
@@ -24,7 +25,6 @@
   // are: phones on different editions can meet in one room (the address decides the edition, the
   // room code does not), and they must agree on what is a word and what is a guess.
   const ALLE_BOKSTAVER = ALLE_RADER.join("").split("");
-  const EKSTRA = ["Æ", "Ø", "Å"]; // sprak-ok
   const stor = (t) => String(t == null ? "" : t).toLocaleUpperCase("nb");
   const bokstavene = (ord) => stor(ord).replace(/[^A-ZÆØÅ]/g, "");
   const unike = (ord) => Array.from(new Set(bokstavene(ord).split("")));
@@ -374,17 +374,16 @@
     return `<button class="bl-tast ${klasse}" data-h="bokstav" data-v="${b}" data-stille${provd || hint || r.utfall || av ? ' aria-disabled="true"' : ""}${etikett ? ` aria-label="${esc(etikett)}"` : ""}>${b}</button>`;
   }
 
-  // An English phone in a room with a Norwegian or Danish one (the net): a word with Æ, Ø or Å in
-  // it, or one of them tried as a guess. Then the keys are all 29 here too – all three, never only
-  // the ones the word needs (that would give the word away) – so no word is ever out of reach.
-  const trengerEkstra = (r) => ENGELSK && EKSTRA.some((b) => antallI(r.o, b) > 0 || vist(r, b));
-
-  // o (the net only): { les: the writer's phone – the keys show what the others have tried and
-  // none can be tapped; sendes: my move on its way – nothing more can be tapped until it is back }.
+  // o (the net only): { nett: true, les: the writer's phone – the keys show what the others have
+  // tried and none can be tapped; sendes: my move on its way – nothing more can be tapped until it
+  // is back }.
+  // On the net the keys are all 29 on every phone, whatever its edition: a phone on another edition
+  // may be in the room, and its word may have Æ, Ø or Å in it. Always all of them – were they shown
+  // only when the word in play has one, the keys themselves would give that away.
   function tastatur(r, o = {}) {
     const av = !!(o.les || o.sendes);
     const sendt = o.sendes && typeof o.sendes.b === "string" ? o.sendes.b : "";
-    const alle = !ENGELSK || trengerEkstra(r);
+    const alle = !ENGELSK || !!o.nett;
     const rader = (alle ? ALLE_RADER : RADER).map((rad, n) => {
       let html = rad
         .split("")
@@ -861,7 +860,7 @@
               nettTips,
               R.t("På nett kan en bokstav ikke angres – de andre har allerede sett den."),
               R.t("Går noen midt i kampen, spiller dere andre videre så lenge minst to er igjen. Er dere bare to, er kampen over for begge."),
-              R.t("På nett går ordet du lager, gjennom rommet til de andre mobilene. Rommet slettes et døgn etter at noen sist var i det."),
+              R.t("På nett går ordet du lager, gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
             ]
           : [
               R.t("Begynn med vokaler – A, E, I og O finnes i nesten alle ord."),
@@ -1075,7 +1074,7 @@
                 ${ordRuter(r, { ny: fx.ny, apen: skriverMeg })}
                 ${forste ? `<p class="bl-start-tips">${esc(R.t("Trykk på en bokstav"))} <span aria-hidden="true">👇</span></p>` : ""}
               </div>
-              ${R.ui.dokk(tastatur(r, nett ? { les: !kanGjette(sp), sendes } : {}), R.ui.lenkerad(!nett && kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
+              ${R.ui.dokk(tastatur(r, nett ? { nett: true, les: !kanGjette(sp), sendes } : {}), R.ui.lenkerad(!nett && kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
           }
           // The word is done: the answer, the points and the way on.
           const reddet = r.utfall === "reddet";
@@ -1553,7 +1552,7 @@
     const iKnapp = mal && mal.closest && mal.closest("button, a");
     const b = e.key && e.key.length === 1 ? stor(e.key) : "";
     if (S.skjerm === "gjett") {
-      // (The keys on the screen decide: Æ, Ø and Å only where this phone has them now.)
+      // (The keys on the screen decide: Æ, Ø and Å only where this phone has them – always on the net.)
       if (!ALLE_BOKSTAVER.includes(b)) return;
       const knapp = R.$(`.bl-tast[data-h="bokstav"][data-v="${b}"]`);
       if (!knapp || knapp.disabled) return;
