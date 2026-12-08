@@ -295,6 +295,10 @@ test("«Alle spill A–Å»: every game as a plain link in every edition, sorted
   const f = sider.find((s) => s.sti === "/");
   const skript = [...f.html.matchAll(/<script defer src="\/felles\/([a-z]+)\.js\?v=[a-z0-9]+"><\/script>/g)].map((m) => m[1]);
   assert.deepEqual(skript.filter((s) => s !== "stat"), ["tekst", "spilliste", "daglig", "finner", "sok", "portal"]);
+  // Before them all, the small script that shows the season row: the first drawing of the page waits for it.
+  assert.match(f.html.slice(0, f.html.indexOf("<script defer src=")), /<script defer blocking="render" src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>\n$/, "sesong.js står ikke først blant skriptene");
+  assert.equal((f.html.match(/blocking="render"/g) || []).length, 1);
+  assert.equal(readFileSync(join(WEB, "felles/sesong.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/sesong.js"), "utf8"));
   assert.equal(readFileSync(join(WEB, "felles/finner.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/finner.js"), "utf8"));
   assert.equal(readFileSync(join(WEB, "felles/sok.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/sok.js"), "utf8"));
   // «Mot mobilen» in rusj/seo.json reaches the list.
@@ -1073,6 +1077,98 @@ test("«Mest spilt nå»: the build draws the row from the list – numbered, in
     const uten = bygg("uten", undefined);
     assert.equal(rad(uten("index.html")), null);
     assert.doesNotMatch(uten("felles/spilliste.js"), /"topp":/);
+  } finally {
+    rmSync(rot, { recursive: true, force: true });
+  }
+});
+
+// The season row as the build writes it: null when the page has none.
+const sesongRadI = (html, id = "jul") => {
+  const fra = html.indexOf(`<section class="forside-del sesong" id="sesong-${id}"`);
+  if (fra < 0) return null;
+  const del = html.slice(fra, html.indexOf("</section>", fra));
+  const kort = [...del.matchAll(/<li data-id="([a-z0-9]+)"((?: data-(?:fra|til)="\d\d-\d\d")*)><a class="spillflis" href="([^"]+)" style="[^"]*" aria-label="([^"]+)">([\s\S]*?)<\/a><\/li>/g)].map((m) => ({ id: m[1], vindu: m[2].trim(), href: m[3], lest: tekst(m[4]), navn: tekst((/<span class="spillflis-navn">([^<]*)<\/span>/.exec(m[5]) || [])[1] || ""), html: m[5] }));
+  return {
+    del,
+    start: del.slice(0, del.indexOf(">") + 1),
+    tittel: tekst((/<h2 id="sesong-[a-z0-9-]+-t">(?:<span aria-hidden="true">[^<]*<\/span> )?([^<]+)<\/h2>/.exec(del) || [])[1] || ""),
+    kort,
+    // every <li> of the row, in order: the games, then (where the edition has one) the collection
+    ledd: [...del.matchAll(/<li(?: data-id="([a-z0-9]+)"| class="sesong-alle")/g)].map((m) => m[1] || "*"),
+    samling: /<li class="sesong-alle"><a class="spillflis" href="([^"]+)">[\s\S]*?<span class="spillflis-navn">([^<]+)<\/span>/.exec(del),
+    // under the heading, the shortcuts and the finder – above the rooms and everything else
+    plass: ['id="spill"', 'id="hurtig"', 'id="finner"'].every((x) => html.indexOf(x) > 0 && html.indexOf(x) < fra) && ['<nav class="rom-nav"', 'id="installtips"', 'id="fortsett"', 'id="nytt"', 'id="alle"'].every((x) => html.indexOf(x) > fra),
+  };
+};
+
+test("the season row: in every edition's front page, hidden, with the edition's own games and names – the collection link last", () => {
+  const tabell = JSON.parse(readFileSync(join(ROT, "rusj/sesonger.json"), "utf8")).sesonger.find((x) => x.id === "jul");
+  assert.deepEqual(tabell.spill.map((x) => x.id || x), ["julekalenderen", "pakketyven", "nissen", "nissetrekning"]);
+  for (const [sti, liste, tittel, navn] of [
+    ["index.html", "felles/spilliste.js", "Jul på rusj", ["Julekalenderen", "Pakketyven", "Nissen", "Nissetrekning"]],
+    ["en/index.html", "felles/spilliste.en.js", "Christmas on rusj", ["Advent Calendar", "Parcel Pincher", "The Almond", "Secret Santa"]],
+    ["da/index.html", "felles/spilliste.da.js", "Jul på rusj", ["Julekalenderen", "Pakketyven", "Nissen", "Nissetrækning"]],
+  ]) {
+    const html = readFileSync(join(WEB, sti), "utf8");
+    const spill = new Map(spillliste(liste).map((g) => [g.id, g]));
+    const rad = sesongRadI(html);
+    assert.ok(rad, `${sti}: sesongraden mangler`);
+    // Hidden as written, with the season's days on it: nothing shows before sesong.js says so.
+    assert.equal(rad.start, '<section class="forside-del sesong" id="sesong-jul" data-sesong="jul" data-fra="11-15" data-til="01-06" aria-labelledby="sesong-jul-t" hidden>', sti);
+    assert.equal((html.match(/data-sesong="/g) || []).length, 1, `${sti}: én sesong nå`);
+    assert.ok(rad.plass, `${sti}: raden står ikke under overskriften og finneren, over rommene`);
+    assert.match(rad.del, /<h2 id="sesong-jul-t"><span aria-hidden="true">🎄<\/span> /, sti);
+    assert.equal(rad.tittel, tittel, sti);
+    // The four games in the table's order, each a link to the edition's own page under its own name.
+    assert.deepEqual(rad.kort.map((k) => k.id), ["julekalenderen", "pakketyven", "nissen", "nissetrekning"], sti);
+    assert.deepEqual(rad.kort.map((k) => k.navn), navn, sti);
+    for (const k of rad.kort) {
+      const g = spill.get(k.id);
+      assert.ok(g && !g.alder18, `${sti}: ${k.id} er ikke et vanlig spill i utgaven`);
+      assert.equal(k.href, g.url || `/${g.id}/`, `${sti}: ${k.id}`);
+      assert.ok(k.lest.startsWith(`${g.navn}: ${g.undertittel}. `), `${sti}: ${k.id} leses «${k.lest}»`);
+      // The mascot is a lazy picture (the same file as in the list): nothing is fetched for a hidden row.
+      assert.ok(k.html.includes(`<img src="${g.fig}" alt="" loading="lazy" decoding="async">`) && !k.html.includes("<svg class=\"figur "), `${sti}: ${k.id} har ikke figuren som lat bildefil`);
+    }
+    // Julekalenderen leaves after Christmas Eve; the others follow the season.
+    assert.deepEqual(rad.kort.map((k) => k.vindu), ['data-til="12-24"', "", "", ""], sti);
+    // Last: the link to the edition's collection page. Only Norwegian has collection pages yet.
+    if (sti === "index.html") {
+      assert.deepEqual(rad.ledd, ["julekalenderen", "pakketyven", "nissen", "nissetrekning", "*"]);
+      assert.ok(rad.samling && rad.samling[1] === "/juleleker/" && rad.samling[2] === "Alle julelekene", "lenken til julelekene mangler eller står ikke sist");
+      assert.ok(existsSync(join(WEB, "juleleker/index.html")), "/juleleker/ finnes ikke");
+    } else {
+      assert.deepEqual(rad.ledd, ["julekalenderen", "pakketyven", "nissen", "nissetrekning"], `${sti}: ingen samlingsside i utgaven, ingen lenke`);
+      assert.ok(!rad.del.includes("juleleker") && !rad.del.includes("Alle julelekene"), `${sti}: norsk lenke i raden`);
+    }
+    // No 18+ game anywhere in the row.
+    for (const g of spill.values()) if (g.alder18) assert.ok(!rad.del.includes(`href="${g.url || `/${g.id}/`}"`), `${sti}: 18+-spillet ${g.id} står i sesongraden`);
+  }
+});
+
+test("the season row: an edition with fewer than two of the season's games has no row, and the page no season script", () => {
+  const rot = mkdtempSync(join(tmpdir(), "rusj-sesong-bygg-"));
+  const bygg = (navn, spill) => {
+    const ut = join(rot, navn);
+    execFileSync(process.execPath, [join(ROT, "scripts/bygg.mjs"), "--ut", ut, "--spill", spill], { cwd: ROT, stdio: "pipe" });
+    return (sti) => readFileSync(join(ut, sti), "utf8");
+  };
+  try {
+    // Two of the four (ringen is 18+ and no season game): a row with those two, in the table's order.
+    const to = bygg("to", "nissen,fireren,pakketyven,ringen");
+    for (const [sti, forside] of [["index.html", "/"], ["en/index.html", "/en/"], ["da/index.html", "/da/"]]) {
+      const rad = sesongRadI(to(sti));
+      assert.ok(rad, `${sti}: raden mangler med to av spillene`);
+      assert.deepEqual(rad.kort.map((k) => k.id), ["pakketyven", "nissen"], sti);
+      assert.ok(rad.kort.every((k) => k.href.startsWith(forside)), `${sti}: ${rad.kort.map((k) => k.href).join(", ")}`);
+      assert.match(to(sti), /<script defer blocking="render" src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>/, sti);
+    }
+    // One of the four: no row in any edition, and nothing to wait for.
+    const ett = bygg("ett", "nissen,fireren,bonden");
+    for (const sti of ["index.html", "en/index.html", "da/index.html"]) {
+      assert.equal(sesongRadI(ett(sti)), null, `${sti}: en rad med ett spill`);
+      assert.ok(!ett(sti).includes("data-sesong") && !ett(sti).includes("sesong.js") && !ett(sti).includes('blocking="render"'), `${sti}: sesongskriptet lastes uten rad`);
+    }
   } finally {
     rmSync(rot, { recursive: true, force: true });
   }

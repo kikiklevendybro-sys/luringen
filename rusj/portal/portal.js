@@ -756,8 +756,16 @@
     const status = [st.ferdige ? "✓ " + t("{n} av {alle} i dag", { n: st.ferdige, alle: st.antall }) : "", r.rekke >= 2 ? "🔥 " + t("{n} dager på rad", { n: r.rekke }) : ""].filter(Boolean);
     $("#dagens-status").textContent = status.join(" · ");
   }
+  // The season row («Jul på rusj»): rusj/portal/sesong.js showed or hid it before the page was
+  // drawn. A page that comes back another day asks again, so the row follows the calendar.
+  function visSesong() {
+    if (window.RusjSesong) window.RusjSesong.vis();
+    lagPiler();
+  }
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) visDagens();
+    if (document.hidden) return;
+    visDagens();
+    visSesong();
   });
   window.addEventListener("storage", (e) => {
     if (e.key === k("daglig")) visDagens();
@@ -1212,7 +1220,7 @@
     visDagens();
     visKveld();
     oppdater({ stille: true });
-    lagPiler();
+    visSesong();
   });
 
   // The language picker (a <details>) also closes on a tap outside it and on Escape.

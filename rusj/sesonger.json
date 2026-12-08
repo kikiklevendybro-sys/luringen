@@ -1,0 +1,14 @@
+{
+  "_om": "The season rows of the front page: a row of games at the very top while a season lasts, so the Christmas games are the first thing a visitor sees in December (scripts/rusj.mjs: lesSesonger, sesongRad; rusj/portal/sesong.js shows the row on the phone's own date). A new season is a new entry here, no code. fra/til: the first and the last day, month-day (\"MM-DD\"), both included; a window may cross New Year. tittel: the heading in each edition – an edition without one has no row. ikon: the emoji in front of the heading. spill: the games in the order they show; a game with fra/til of its own shows only inside that window too. An edition shows the games it has, under its own names, and no row with fewer than two. Never an 18+ game, and never two seasons at once (the build stops). samling: the collection page of an edition (rusj/samlinger) and the words of the link to it, last in the row.",
+  "sesonger": [
+    {
+      "id": "jul",
+      "fra": "11-15",
+      "til": "01-06",
+      "ikon": "🎄",
+      "tittel": { "nb": "Jul på rusj", "en": "Christmas on rusj", "da": "Jul på rusj" },
+      "spill": [{ "id": "julekalenderen", "til": "12-24" }, "pakketyven", "nissen", "nissetrekning"],
+      "samling": { "nb": { "slug": "juleleker", "tekst": "Alle julelekene" } }
+    }
+  ]
+}

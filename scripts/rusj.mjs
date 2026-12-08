@@ -272,7 +272,7 @@ export function seoFor(seo, m) {
 // ---------- <head>, the same for every page (also Luringen, see scripts/bygg.mjs) ----------
 
 // o: tittel, ogTittel, beskrivelse, sti (leave out for a page that must not be indexed), noindex,
-// kortnavn, ikon (svg), pngIkon, appleIkon, deling (share image) + delingAlt, css [], skript [],
+// kortnavn, ikon (svg), pngIkon, appleIkon, deling (share image) + delingAlt, css [], skript [], forst [],
 // htmlAttr, jsonld (structured data: printed as an inline data block, which the CSP allows – it is
 // not run), sprak ("nb" | "en" | "da", default "nb"), alternativer ([[hreflang, path]] – the same
 // page in the other editions, x-default included; see rusj/SPRAK.md).
@@ -281,6 +281,9 @@ export function seoFor(seo, m) {
 // end of the page were fetched one at a time, each waiting for the one before (a game was playable
 // 1.7–2.9 s later on a slow phone link). Deferred scripts are all found at once, load side by
 // side, and still run in this order after the page has been read – exactly when they ran before.
+// o.forst: small scripts that decide what the first screen holds (the season row). They run before
+// the others, and blocking="render" asks the browser to wait for them with the first drawing of
+// the page (browsers that do not know the attribute just run them first).
 export function hode(o) {
   const url = o.sti ? `${DOMENE}${o.sti}` : null;
   const sprak = o.sprak || "nb";
@@ -319,6 +322,7 @@ export function hode(o) {
     o.ikon && `<link rel="icon" href="${o.ikon}" type="image/svg+xml">`,
     o.appleIkon && `<link rel="apple-touch-icon" href="${o.appleIkon}">`,
     ...(o.css || []).map((c) => `<link rel="stylesheet" href="${c}">`),
+    ...(o.forst || []).map((s) => `<script defer blocking="render" src="${s}"></script>`),
     ...[...(STAT_FIL ? [STAT_FIL.sti] : []), ...(o.skript || [])].map((s) => `<script defer src="${s}"></script>`),
     o.jsonld && `<script type="application/ld+json">${JSON.stringify(o.jsonld).replace(/</g, "\\u003c")}</script>`,
   ];
@@ -629,6 +633,78 @@ export function toppSpill(topp, liste) {
   const av = new Map(liste.map((m) => [m.id, m]));
   const ut = topp.spill.map((id) => av.get(id)).filter((m) => m && !m.alder18).slice(0, TOPP_ANTALL);
   return ut.length >= TOPP_MINST ? ut : [];
+}
+
+// ---------- The season row at the top of the front page: rusj/sesonger.json ----------
+// A row of games while a season lasts («Jul på rusj», 15 November to 6 January). The table is data
+// only; the page holds the row hidden, and rusj/portal/sesong.js (the window rules, pure functions)
+// shows it on the phone's own date. Read and checked here: the build stops on a date that is no
+// date, an unknown game, an 18+ game, a game's window outside its season, or two seasons at once.
+// spill: every game ({ id, alder18 }). No file: no rows.
+const Sesong = require("../rusj/portal/sesong.js");
+export const SESONG_TITTEL_MAKS = 24; // characters in a heading: one line on the narrowest phone
+export function lesSesonger(fil, spill) {
+  if (!existsSync(fil)) return [];
+  let data;
+  try {
+    data = JSON.parse(readFileSync(fil, "utf8"));
+  } catch (e) {
+    throw new Error(`${fil}: ugyldig JSON (${e.message})`);
+  }
+  if (!data || !Array.isArray(data.sesonger)) throw new Error(`${fil}: mangler "sesonger" (en liste)`);
+  const av = new Map(spill.map((g) => [g.id, g]));
+  const tekst = (x) => typeof x === "string" && x.trim().length > 0;
+  const erDag = (v) => !Number.isNaN(Sesong.dagTall(v));
+  const ut = [];
+  for (const s of data.sesonger) {
+    if (!s || typeof s.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s.id)) throw new Error(`${fil}: en sesong mangler "id" (små bokstaver a–z, tall og bindestrek)`);
+    const hvor = `${fil}: ${s.id}`;
+    if (ut.some((x) => x.id === s.id)) throw new Error(`${hvor}: står to ganger`);
+    for (const felt of ["fra", "til"]) if (!erDag(s[felt])) throw new Error(`${hvor}: "${felt}" må være en dag skrevet "MM-DD" (15. november er "11-15")`);
+    if (!s.tittel || !tekst(s.tittel.nb)) throw new Error(`${hvor}: mangler "tittel" på nb`);
+    for (const [sprak, t] of Object.entries(s.tittel)) {
+      if (!ALLE_SPRAK.includes(sprak)) throw new Error(`${hvor}: ukjent språk «${sprak}» i "tittel"`);
+      if (!tekst(t) || t.length > SESONG_TITTEL_MAKS) throw new Error(`${hvor}: tittelen på ${sprak} mangler eller er over ${SESONG_TITTEL_MAKS} tegn`);
+      if (merkeSynlig(t)) throw new Error(`${hvor}: «${merkeSynlig(t)}» i tittelen er en annens merkevare`);
+    }
+    if (s.ikon != null && (!tekst(s.ikon) || s.ikon.length > 8)) throw new Error(`${hvor}: "ikon" må være én emoji`);
+    if (!Array.isArray(s.spill) || s.spill.length < Sesong.MINST) throw new Error(`${hvor}: "spill" må ha minst ${Sesong.MINST} spill`);
+    const rad = [];
+    for (const x of s.spill) {
+      const g = typeof x === "string" ? { id: x } : x;
+      if (!g || !av.has(g.id)) throw new Error(`${hvor}: ukjent spill «${g && g.id}»`);
+      if (av.get(g.id).alder18) throw new Error(`${hvor}: «${g.id}» er et 18+-spill og kan aldri stå i en sesongrad`);
+      if (rad.some((y) => y.id === g.id)) throw new Error(`${hvor}: «${g.id}» står to ganger`);
+      // A window of its own: inside the season's, so the card never shows without the row.
+      for (const felt of ["fra", "til"]) {
+        if (g[felt] == null) continue;
+        if (!erDag(g[felt])) throw new Error(`${hvor}: «${g.id}»: "${felt}" må være en dag skrevet "MM-DD"`);
+        if (!Sesong.iVindu(g[felt], s.fra, s.til)) throw new Error(`${hvor}: «${g.id}»: "${felt}" (${g[felt]}) er utenfor sesongen (${s.fra} til ${s.til})`);
+      }
+      rad.push({ id: g.id, ...(g.fra ? { fra: g.fra } : {}), ...(g.til ? { til: g.til } : {}) });
+    }
+    const samling = {};
+    for (const [sprak, c] of Object.entries(s.samling || {})) {
+      if (!ALLE_SPRAK.includes(sprak)) throw new Error(`${hvor}: ukjent språk «${sprak}» i "samling"`);
+      if (!c || !tekst(c.slug) || !tekst(c.tekst)) throw new Error(`${hvor}: "samling" på ${sprak} må være { "slug", "tekst" }`);
+      if (merkeSynlig(c.tekst)) throw new Error(`${hvor}: «${merkeSynlig(c.tekst)}» i lenketeksten er en annens merkevare`);
+      samling[sprak] = { slug: c.slug, tekst: c.tekst };
+    }
+    // One row at a time: the first day of one season is never inside another.
+    const samtidig = ut.find((x) => Sesong.iVindu(s.fra, x.fra, x.til) || Sesong.iVindu(x.fra, s.fra, s.til));
+    if (samtidig) throw new Error(`${hvor}: overlapper med sesongen «${samtidig.id}» (${samtidig.fra} til ${samtidig.til})`);
+    ut.push({ id: s.id, fra: s.fra, til: s.til, ikon: s.ikon || "", tittel: { ...s.tittel }, spill: rad, samling });
+  }
+  return ut;
+}
+// The row of one edition: the season's games that the edition has, in the table's order and with
+// the edition's own names (liste: its games) – never an 18+ game. null when the edition has no
+// heading for the season, or fewer than two of its games.
+export function sesongRad(s, liste, sprak = "nb") {
+  const av = new Map(liste.map((m) => [m.id, m]));
+  const spill = s.spill.filter((x) => av.has(x.id) && !av.get(x.id).alder18).map((x) => ({ ...x, m: av.get(x.id) }));
+  if (!s.tittel[sprak] || spill.length < Sesong.MINST) return null;
+  return { id: s.id, fra: s.fra, til: s.til, ikon: s.ikon, tittel: s.tittel[sprak], spill, samling: s.samling[sprak] || null };
 }
 
 // How many phones a game needs, from «mobiler» in spill.json: on a list row (tekst), on the small
@@ -1041,6 +1117,12 @@ ${STEMPEL_FILTER}
   const Finner = require(join(ROT, "rusj/portal/finner.js")); // its chips and age steps, for the markup
   // «Mest spilt nå» (rusj/topp.json): a row under the hero, and a place in the finder's ranking.
   const topp = lesTopp(toppFil);
+  // The season row (rusj/sesonger.json): hidden in the page, shown by felles/sesong.js in season.
+  // The link last in the row goes to a collection page, which only the Norwegian edition has yet.
+  const sesonger = lesSesonger(join(ROT, "rusj/sesonger.json"), alleSpillKort);
+  for (const s of sesonger)
+    for (const [sprak, c] of Object.entries(s.samling)) if (sprak !== "nb" || !samlinger.some((x) => x.slug === c.slug && !x.alder18)) throw new Error(`rusj/sesonger.json: ${s.id}: samlingen «${c.slug}» finnes ikke på ${sprak}`);
+  const sesongJs = sesonger.length ? skriv("felles/sesong.js", kilde("rusj/portal/sesong.js")) : null;
   const siderJs = skriv("felles/sider.js", kilde("rusj/portal/sider.js"));
   // Small line icons in the text colour (drawn once, used by every card): emoji phones and
   // stopwatches are dark on some phones and would disappear on the night background.
@@ -1215,6 +1297,26 @@ ${toppRad.map((m, i) => "        " + toppKort(m, i + 1)).join("\n")}
       </ol>
     </section>`
       : "";
+    // The season row («Jul på rusj»): the tiles of «Nytt», then the link to the collection page.
+    // Hidden as written: felles/sesong.js shows it, and each card, on the days named on them
+    // (data-fra and data-til: the row's window, and on a card a shorter one of its own).
+    const dager = (x) => ["fra", "til"].map((felt) => (x[felt] ? ` data-${felt}="${x[felt]}"` : "")).join("");
+    const sesongHtml = sesonger
+      .map((s) => sesongRad(s, vanlige, U.sprak))
+      .filter(Boolean)
+      .map(
+        (r) => `<section class="forside-del sesong" id="sesong-${r.id}" data-sesong="${r.id}"${dager(r)} aria-labelledby="sesong-${r.id}-t" hidden>
+      <div class="del-topp"><h2 id="sesong-${r.id}-t">${r.ikon ? `<span aria-hidden="true">${esc(r.ikon)}</span> ` : ""}${esc(r.tittel)}</h2></div>
+      <ul class="forside-rad">
+${r.spill.map((x) => `        <li data-id="${x.id}"${dager(x)}>${flis(x.m)}</li>`).join("\n")}${
+          r.samling
+            ? `\n        <li class="sesong-alle"><a class="spillflis" href="/${r.samling.slug}/"><span class="spillflis-bilde" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><span class="spillflis-tekst"><span class="spillflis-navn">${esc(r.samling.tekst)}</span></span></a></li>`
+            : ""
+        }
+      </ul>
+    </section>`,
+      )
+      .join("\n    ");
     // «Dagens»: today's daily game is chosen in the browser (the same for everyone that day).
     const daglige = vanlige.filter((m) => m.tagger.includes("daglig"));
     const dagensHtml = daglige.length
@@ -1239,6 +1341,7 @@ ${toppRad.map((m, i) => "        " + toppKort(m, i + 1)).join("\n")}
       delingAlt: t("rusj – gratis spill og selskapsleker på norsk"),
       css: [felles.css, portalCss],
       skript: portalSkript(U, portalData, dagligJs, finnerJs, sokJs, portalJs),
+      forst: sesongHtml ? [sesongJs] : [],
       jsonld: {
         "@context": "https://schema.org",
         "@graph": [
@@ -1311,7 +1414,7 @@ ${FLAGG}
           .join("")}</div>
       </div>
       <button type="button" class="knapp-2 liten finner-vis" id="finner-vis"><span id="finner-treff"></span> <span aria-hidden="true">↓</span></button>
-    </div>
+    </div>${sesongHtml ? "\n    " + sesongHtml : ""}
     <nav class="rom-nav" aria-label="${esc(t("Type spill"))}">
       <ul class="rommene" id="rommene">
       ${romHtml}
