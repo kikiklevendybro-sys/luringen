@@ -252,10 +252,8 @@
   })();
 
   const R = window.Rusj;
-  if (!R) {
-    window.Planeten = { Fys };
-    return;
-  }
+  window.Planeten = { Fys };
+  if (!R) return;
   const esc = R.esc;
   const TAU = Math.PI * 2;
   const BLEKK = "#170e2b";
@@ -846,6 +844,28 @@
     R.statistikk("ferdig", { poeng: st.poeng, storst: st.storst, sek: Math.round(sp.tid / 1000) });
   }
 
+  // ---------- Sharing ----------
+
+  // «Del rekorden»: the best score on this phone and the largest planet (of that run when it was
+  // just made, else the largest ever). Only results: no name, nothing in the address.
+  function rekordDeling(S, r = null) {
+    if (!S.rekord) return null;
+    const poeng = R.flertall(S.rekord, "poeng", "poeng");
+    const planet = R.t("Største planet: {planet}", { planet: Fys.NAVN[r ? r.storst : S.storst || 0] });
+    const tekst = `🪐 ${R.t("Planeten")} · ${R.t("Min rekord: {poeng}", { poeng })} · ${planet}. ${R.t("Klarer du å slå den?")}`;
+    return { tittel: R.t("Planeten"), tekst, url: ADRESSE, kort: { tittel: R.t("Min rekord"), linjer: [poeng, planet] } };
+  }
+  // «Del resultatet»: this run (a new record shares as the record).
+  function rundeDeling(S, r) {
+    if (!r) return null;
+    if (r.nyRekord || r.forste) return rekordDeling(S, r);
+    const poeng = R.flertall(r.poeng, "poeng", "poeng");
+    const planet = R.t("Største planet: {planet}", { planet: Fys.NAVN[r.storst] });
+    const tekst = `🪐 ${R.t("Planeten")} · ${poeng} · ${planet}. ${R.t("Klarer du å lage sola?")}`;
+    return { tittel: R.t("Planeten"), tekst, url: ADRESSE, kort: { tittel: R.t("Planeten"), linjer: [poeng, planet] } };
+  }
+  const del = (d) => d && R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+
   function slipp(S) {
     const sp = S.spill;
     if (!sp || sp.status !== "spiller" || !motor) return;
@@ -1091,7 +1111,7 @@
                 fortsettTekst: aktiv ? R.t("Fortsett · {stilling}", { stilling: R.flertall(sp.st.poeng, "poeng", "poeng") }) : "",
                 // The record line and the eleven planets in order, right under the buttons.
                 ekstraHtml:
-                  R.ui.lenkerad(R.ui.lenke(R.t("Slik spiller du"), "regler")) +
+                  R.ui.lenkerad(S.rekord ? R.ui.lenke(R.t("Del rekorden"), "del-rekord") : "", R.ui.lenke(R.t("Slik spiller du"), "regler")) +
                   (linjer.length ? `<section class="pl-rekorder" aria-label="${esc(R.t("Dine resultater"))}"><ul>${linjer.join("")}</ul></section>` : "") +
                   `<div class="pl-hjemrekke">${rekkeHtml(-1)}</div>`,
               }),
@@ -1177,9 +1197,9 @@
             </div>
             ${rekkeHtml(r.storst)}
             <p class="hjelp">${esc(linje)}</p>
-            <div class="pl-del">${R.ui.knapp2(R.t("Del resultatet"), "del")}</div>
+            <div class="pl-del">${R.ui.knapp2(r.nyRekord || r.forste ? R.t("Del rekorden") : R.t("Del resultatet"), "del")}</div>
             ${R.ui.flereSpill({ antall: 1 })}
-            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(`<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
+            ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(!(r.nyRekord || r.forste) && S.rekord ? R.ui.lenke(R.t("Del rekorden"), "del-rekord") : "", `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
         },
         etter: (S, rot) => tegnRekker(rot),
         inn(S) {
@@ -1221,15 +1241,11 @@
         nyttSpill(S);
         R.gaTil("spill");
       },
-      del(el, e, S) {
-        const sp = S.spill;
-        const r = sp && sp.resultat;
-        if (!r) return;
-        const poeng = R.flertall(r.poeng, "poeng", "poeng");
-        const planet = R.t("Største planet: {planet}", { planet: Fys.NAVN[r.storst] });
-        const tekst = `🪐 ${R.t("Planeten")} · ${poeng} · ${planet}. ${R.t("Klarer du å lage sola?")}`;
-        R.del(R.t("Planeten"), tekst, ADRESSE, { kort: { tittel: R.t("Planeten"), linjer: [poeng, planet] } });
-      },
+      del: (el, e, S) => del(rundeDeling(S, S.spill && S.spill.resultat)),
+      "del-rekord": (el, e, S) => del(rekordDeling(S)),
     }),
   });
+
+  // For the tests (node:vm): the shares.
+  window.Planeten.spill = { rekordDeling, rundeDeling };
 })();

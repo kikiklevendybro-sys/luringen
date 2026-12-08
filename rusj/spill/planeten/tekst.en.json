@@ -63,5 +63,9 @@
   "Ny!": "New!",
   "Del resultatet": "Share your score",
   "Spill igjen": "Play again",
-  "Største planet: {planet}": "Biggest planet: {planet}"
+  "Største planet: {planet}": "Biggest planet: {planet}",
+  "Min rekord: {poeng}": "My best: {poeng}",
+  "Klarer du å slå den?": "Can you beat it?",
+  "Min rekord": "My best",
+  "Del rekorden": "Share your best"
 }

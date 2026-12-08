@@ -447,3 +447,37 @@ test("Bobla: the daily share holds results only, with the challenge link", () =>
   assert.equal(d.tekst, `🫧 Bobla · Dagens brett 10.12 · 340 poeng · ${igjen} bobler igjen. Klarer du det bedre?`);
   assert.equal(JSON.parse(tapt.lager.get("rusj.daglig")).bobla.res, "340 poeng");
 });
+
+// ---------- Planeten: «Del rekorden» ----------
+
+test("Planeten: «Del rekorden» shares the best score with a card – no name, nothing in the address", () => {
+  const lager = new Map();
+  lager.set("rusj.felles", JSON.stringify({ lyd: false, navn: ["Testnavn"] }));
+  // A save from before the share (the state is unchanged) loads as it was.
+  lager.set("rusj.planeten.v1", JSON.stringify({ skjerm: "hjem", rekord: 12340, storst: 8, sist: { poeng: 900, storst: 5 }, spilt: 7, spill: null }));
+  const { S, def, window } = side("planeten", lager);
+  const { Fys } = window.Planeten;
+  const G = window.Planeten.spill;
+  assert.deepEqual([S.rekord, S.storst, S.spilt], [12340, 8, 7]);
+  const d = mellom(G.rekordDeling(S));
+  assert.equal(d.tekst, `🪐 Planeten · Min rekord: 12 340 poeng · Største planet: ${Fys.NAVN[8]}. Klarer du å slå den?`);
+  assert.equal(d.url, "https://rusj.no/planeten/");
+  assert.deepEqual(d.kort, { tittel: "Min rekord", linjer: ["12 340 poeng", `Største planet: ${Fys.NAVN[8]}`] });
+  assert.ok(!JSON.stringify(d).includes("Testnavn"));
+  // Home: the link only when there is a record.
+  assert.match(def.skjermer.hjem.vis(S), /data-h="del-rekord"/);
+  assert.doesNotMatch(def.skjermer.hjem.vis({ ...S, rekord: 0, spilt: 0, sist: null }), /data-h="del-rekord"/);
+  // The result screen: a new record shares as «Del rekorden» (its own largest planet); another run
+  // as «Del resultatet», with the record one tap away.
+  const ny = { poeng: 15000, storst: 9, slatt: 3, soler: 0, gml: 12340, nyRekord: true, forste: false, nyPlanet: true };
+  S.rekord = 15000;
+  S.spill = { st: { poeng: 15000, storst: 9 }, ferdig: true, status: "over", resultat: ny };
+  assert.match(def.skjermer.slutt.vis(S), /data-h="del"[^>]*>Del rekorden</);
+  assert.equal(mellom(G.rundeDeling(S, ny)).tekst, `🪐 Planeten · Min rekord: 15 000 poeng · Største planet: ${Fys.NAVN[9]}. Klarer du å slå den?`);
+  const vanlig = { poeng: 800, storst: 4, gml: 15000, nyRekord: false, forste: false };
+  S.spill = { st: { poeng: 800, storst: 4 }, ferdig: true, status: "over", resultat: vanlig };
+  const html = def.skjermer.slutt.vis(S);
+  assert.match(html, /data-h="del"[^>]*>Del resultatet</);
+  assert.match(html, /data-h="del-rekord"/);
+  assert.equal(G.rundeDeling(S, vanlig).tekst, `🪐 Planeten · 800 poeng · Største planet: ${Fys.NAVN[4]}. Klarer du å lage sola?`);
+});
