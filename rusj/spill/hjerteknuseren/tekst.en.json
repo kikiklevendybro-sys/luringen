@@ -78,7 +78,7 @@
   "seier|seirer": { "one": "win", "other": "wins" },
   "tap|tap": { "one": "loss", "other": "losses" },
   "beste: {n}": "best: {n}",
-  "Du mot tre mobiler. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng.": "You against three phones. Avoid the hearts and the queen of spades. When someone reaches the limit, whoever has the fewest points wins.",
+  "Du mot tre mobiler – eller med venner på nett. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng.": "You against three phones – or with friends online. Avoid the hearts and the queen of spades. When someone reaches the limit, whoever has the fewest points wins.",
   "Gi tre kort": "Pass three cards",
   "Før hver runde gir alle tre kort: først til venstre, så til høyre, så over bordet. Hver fjerde runde beholder alle kortene sine.": "Before each round everyone passes three cards: first to the left, then to the right, then across the table. Every fourth round everyone keeps their cards.",
   "Følg farge": "Follow suit",
@@ -125,5 +125,10 @@
   "Du kan alltid starte et nytt.": "You can always start a new one.",
   "Spill videre": "Keep playing",
   "poeng|poeng": { "one": "point", "other": "points" },
-  "runde|runder": { "one": "round", "other": "rounds" }
+  "runde|runder": { "one": "round", "other": "rounds" },
+  "Venter på de andre …": "Waiting for the others …",
+  "Mobilen spiller": "The phone plays",
+  "Ledige plasser spilles av mobilen ({niva})": "The phone plays the empty seats ({niva})",
+  "Forlot kampen": "Left the match",
+  "På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går midt i kampen.": "Online, two to four of you play on a phone each. The phone plays the empty seats – and takes over for anyone who leaves mid-match."
 }

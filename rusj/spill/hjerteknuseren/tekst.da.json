@@ -78,7 +78,7 @@
   "seier|seirer": { "one": "sejr", "other": "sejre" },
   "tap|tap": { "one": "nederlag", "other": "nederlag" },
   "beste: {n}": "bedste: {n}",
-  "Du mot tre mobiler. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng.": "Dig mod tre mobiler. Undgå hjerterne og spardamen. Når nogen når grænsen, vinder den med færrest point.",
+  "Du mot tre mobiler – eller med venner på nett. Unngå hjerter og spar dame. Når noen når grensen, vinner den med færrest poeng.": "Dig mod tre mobiler – eller med venner på nettet. Undgå hjerterne og spardamen. Når nogen når grænsen, vinder den med færrest point.",
   "Gi tre kort": "Giv tre kort",
   "Før hver runde gir alle tre kort: først til venstre, så til høyre, så over bordet. Hver fjerde runde beholder alle kortene sine.": "Før hver runde giver alle tre kort videre: først til venstre, så til højre, så over bordet. Hver fjerde runde beholder alle deres kort.",
   "Følg farge": "Bekend kulør",
@@ -125,5 +125,10 @@
   "Du kan alltid starte et nytt.": "Du kan altid starte et nyt.",
   "Spill videre": "Spil videre",
   "poeng|poeng": { "one": "point", "other": "point" },
-  "runde|runder": { "one": "runde", "other": "runder" }
+  "runde|runder": { "one": "runde", "other": "runder" },
+  "Venter på de andre …": "Venter på de andre …",
+  "Mobilen spiller": "Mobilen spiller",
+  "Ledige plasser spilles av mobilen ({niva})": "Mobilen spiller de ledige pladser ({niva})",
+  "Forlot kampen": "Forlod kampen",
+  "På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går midt i kampen.": "På nettet spiller I to til fire med hver jeres mobil. Mobilen spiller de ledige pladser – og tager over for den, der går midt i kampen."
 }
