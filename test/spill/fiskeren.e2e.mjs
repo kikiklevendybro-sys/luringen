@@ -6,6 +6,24 @@
 // → «Kåringen» with the podium, the record and the sticker; three phones round the table.
 // Runs in every edition (texts are checked in Norwegian only).
 
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
+
+function bildemappe(id) {
+  const i = process.argv.indexOf("--bilder");
+  const rot = i > 0 ? resolve(process.argv[i + 1]) : join(tmpdir(), "rusj-e2e");
+  const mappe = join(rot, id);
+  mkdirSync(mappe, { recursive: true });
+  return mappe;
+}
+const flaggTall = (navn, standard) => {
+  const i = process.argv.indexOf(navn);
+  return (i > 0 && Number(process.argv[i + 1])) || standard;
+};
+const MOBIL = { width: flaggTall("--bredde", 390), height: flaggTall("--hoyde", 844), deviceScaleFactor: 2, mobile: true };
+const LIGGENDE = MOBIL.width > MOBIL.height;
+
 const C = (s, v) => s * 13 + v - 1; // 0 spar, 1 hjerter, 2 ruter, 3 kløver
 const L = (k) => ({ t: "k", k });
 
@@ -34,9 +52,25 @@ export default async function (t) {
     }`);
   };
   const minTur = () => t.vent(`(() => { const s = ${lagret()}; return s.r.tur === 0 || s.r.fase !== "spill"; })()`, 15000);
+  // A phone in the browser (390 × 664): the home screen with all its buttons – also «Spill med en
+  // venn på nett» – and the chips fits the first screen. Returns the number of buttons.
+  const hjemFar = async (navn) => {
+    if (LIGGENDE) return 0;
+    await t.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 2, mobile: true });
+    await t.sov(400);
+    await t.js("window.scrollTo(0, 0)");
+    const m = await t.js(`({ merker: Math.round(document.querySelector(".merker li:last-child").getBoundingClientRect().bottom), knapper: document.querySelectorAll(".hjem-knapper button").length, bred: document.documentElement.scrollWidth - window.innerWidth })`);
+    t.sjekk(m.merker <= 664 && m.bred <= 0, `Hjem-skjermen («${navn}», ${m.knapper} knapper) får ikke plass på 390×664 (merkene slutter på ${m.merker} px)`);
+    await t.skjermbilde(join(bildemappe(t.id), `${navn}-390x664.png`));
+    await t.send("Emulation.setDeviceMetricsOverride", MOBIL);
+    await t.sov(300);
+    return m.knapper;
+  };
 
   await t.start();
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
+  const knapper = await hjemFar("hjem");
+  if (!LIGGENDE && (await t.js("!!Rusj.nett"))) t.sjekk(knapper === 3 && (await t.finnes('[data-h="nett-apne"]')), `Hjem skal ha «Start spill», «Spill med en venn på nett» og «Slik spiller du» (${knapper} knapper)`);
   await t.klikk('[data-h="nytt"]');
   t.sjekk(!t.norsk || /Gjør klart/.test(await t.tekst("#skjerm h1")), "Oppsettet heter ikke «Gjør klart»");
   await t.bilde("oppsett", true);
@@ -47,6 +81,12 @@ export default async function (t) {
   t.sjekk(await t.friForDokk(".ka-hand"), "Hånda ligger bak handlingsfeltet");
   await minTur();
   await t.bilde("start");
+  // Home while the match runs: «Fortsett», «Nytt spill», «Spill med en venn på nett» and the rules.
+  await t.klikk("#tilbake", 300);
+  t.sjekk(await t.finnes('.hjem-knapper .knapp[data-h="fortsett"]'), "«Fortsett» er ikke hovedknappen mens spillet pågår");
+  await hjemFar("hjem-fortsett");
+  await t.klikk('[data-h="fortsett"]');
+  await t.vent("document.querySelectorAll('.ka-hk').length === 4");
 
   // ---------- Taking: same rank and a sum at once ----------
   await still({ hand: [C(0, 7), C(1, 3), C(3, 8), C(2, 13)], mobil: [C(1, 9), C(2, 6), C(3, 12), C(0, 11)], bord: [L(C(1, 7)), L(C(2, 4)), L(C(3, 3)), L(C(0, 5))] });
