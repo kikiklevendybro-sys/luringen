@@ -289,6 +289,29 @@ test("R.nett: the phone that made the room counts the room, its start and its en
   assert.deepEqual(t.hendelser, ["nett.rom", "start", "nett.start", "ferdig", "nett.ferdig"]);
 });
 
+test("R.nett: the host's nickname is what was typed on the host's screen – never the names on the phone", async () => {
+  // Names typed for the games on this phone never go to the room by themselves.
+  const t = nettTelefon();
+  t.R.felles.navn = ["Ola Nordmann", "Kari"];
+  await t.def.handlinger["nett-apne"]();
+  await t.def.handlinger["nett-lag"]();
+  t.sokler[0].onopen();
+  const forste = JSON.parse(t.sokler[0].sendt[0]);
+  assert.equal(forste.h, "lag");
+  assert.equal(forste.navn, "");
+  // With a nickname in the field: that, trimmed, and nothing else.
+  const u = nettTelefon();
+  u.R.felles.navn = ["Ola Nordmann"];
+  await u.def.handlinger["nett-apne"]();
+  u.def.felt["nett-navn"](u.R.S, { value: "  Kaptein   Kaos  " });
+  await u.def.handlinger["nett-lag"]();
+  u.sokler[0].onopen();
+  assert.equal(JSON.parse(u.sokler[0].sendt[0]).navn, "Kaptein Kaos");
+  // «Lag rom» twice makes one room.
+  await u.def.handlinger["nett-lag"]();
+  assert.equal(u.sokler.length, 1);
+});
+
 test("R.nett: a phone that joined from a link counts its own start and end, but no room events", async () => {
   const t = nettTelefon({ lenke: "#nett=ABC234" });
   assert.ok(t.def.handlinger["nett-bli"], "joining needs the «Bli med» action");

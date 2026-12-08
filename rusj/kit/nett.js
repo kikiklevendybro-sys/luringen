@@ -9,7 +9,7 @@
    How it fits the kit:
    - A game passes `nett: { min, maks, oppsett, oppsettTekst, start, trekk, skjerm, tur, ferdig, etter }`
      to Rusj.start. This file wraps Rusj.start: it adds the screen «nett» (joining from a link, the
-     waiting room, a friendly error; the home-screen button makes a room at once), the actions
+     waiting room, a friendly error; the home-screen button opens the host's nickname screen), the actions
      «nett-*», the title in the top bar as the status line while online («Din tur», «Venter på …»,
      «Kobler til igjen …»), and reads #nett=<kode> from the address. Kept small on purpose.
    - While a match on the net runs, the kit plays it in a separate state (R._nettBytt): never saved,
@@ -46,7 +46,7 @@
   let DEF = null; // its nett block
   let ekteNavn = null; // R.navn on this phone (restored when leaving)
   const N = {
-    fase: null, // "bli" | "kobler" | "vent" | "spill" | "feil"
+    fase: null, // "lag" (the host's nickname screen) | "bli" | "kobler" | "vent" | "spill" | "feil"
     feil: null, // why the error screen shows
     kode: null,
     token: null,
@@ -997,7 +997,8 @@
       if (!kode) return;
       tomAdresse();
       if (R.paNett() && N.kode === kode) return;
-      if (R.paNett()) return R.toast(R.t("Forlat kampen du er i først."));
+      // On the host's or a friend's nickname screen there is no room yet: the link wins.
+      if (R.paNett() && N.fase !== "lag" && N.fase !== "bli") return R.toast(R.t("Forlat kampen du er i først."));
       const egen = hentOkt();
       bliMed(kode, egen && egen.kode === kode ? egen : null);
     });
