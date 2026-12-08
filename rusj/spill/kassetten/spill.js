@@ -312,7 +312,14 @@
     if (ok === null) return; // replaced by a newer attempt: that one owns the screen now
     startet = 0;
     if (!fortsatt() || S.spill !== sp) return;
-    if (!ok) return R.vis();
+    if (!ok) {
+      R.vis();
+      // On a short screen the message lands behind the button at the bottom, and the button
+      // seems dead: bring it into view (the page knows how much the dock covers, see the kit).
+      const v = document.querySelector("#skjerm .ka-varsel");
+      if (v && v.scrollIntoView) v.scrollIntoView({ block: "nearest" });
+      return;
+    }
     videre(sp);
   }
 

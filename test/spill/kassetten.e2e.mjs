@@ -98,7 +98,9 @@ export default async function (t) {
   await t.js(`window.__ekteMik = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("nei"), { name: "NotAllowedError" }))`);
   await t.klikk('[data-h="ta-a"]', 400);
   t.sjekk(O.nektet.test(await t.tekst(".ka-varsel")), "Ingen melding når mikrofonen ble nektet");
-  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await t.friForDokk(".ka-varsel")), "Etter et nei skal opptaksknappen stå, og meldingen være synlig over den");
+  // (On a short screen the message would sit behind the button: the page scrolls it clear.)
+  const overDokk = () => t.js(`(() => { const a = document.querySelector(".ka-varsel").getBoundingClientRect(); const d = document.querySelector("#skjerm .dokk").getBoundingClientRect(); return a.top >= 0 && a.bottom <= d.top + 1; })()`);
+  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await overDokk()), "Etter et nei skal opptaksknappen stå, og meldingen være synlig over den");
   await t.bilde("nektet");
 
   // A sound engine that will not wake up: a message after a moment, never a wait for ever …
@@ -111,7 +113,7 @@ export default async function (t) {
   await t.klikk('[data-h="ta-a"]', 300);
   t.sjekk(!(await t.finnes("#ka-ta-opp.ka-pa")), "Opptaket skal ikke starte før lyden på mobilen er i gang");
   await t.vent(`${O.motor}.test((document.querySelector(".ka-varsel") || {}).textContent || "")`, 4000);
-  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await t.friForDokk(".ka-varsel")), "Meldingen om at lyden ikke kom i gang, skal stå over opptaksknappen");
+  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await overDokk()), "Meldingen om at lyden ikke kom i gang, skal stå over opptaksknappen");
   await t.bilde("lyd-ikke-i-gang");
   // … and the next tap records, with no reload: the same goes for the microphone that said no.
   await t.js(`(() => { delete AudioContext.prototype.state; AudioContext.prototype.resume = window.__vekk; })()`);
