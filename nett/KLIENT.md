@@ -156,10 +156,10 @@ match number, the seed, the setup, the number of seats and the move's own random
 screen button), `sluttDokk()` (the end screen's «Ny kamp» / «Forlat»), `forlat()`, `nyKamp()`.
 While online `R.navn(i)` returns seat i's nickname (or «Spiller i+1»).
 
-The UI is kept small on purpose: one button on the game's home screen (it makes the room at once
-and opens the invite sheet: link, share, QR), one tap to join from a link (the nickname field is
-empty: a nickname is only what the player types there, never the names on the phone; the host
-sends none), the waiting room (a game for three or more says how many it still needs), the title
+The UI is kept small on purpose: one button on the game's home screen (it opens the host's screen:
+a nickname field and «Lag rom», which makes the room and opens the invite sheet: link, share, QR),
+one tap to join from a link (the nickname field is empty for host and friend alike: a nickname is
+only what the player types there, never the names on the phone), the waiting room (a game for three or more says how many it still needs), the title
 bar as the status line («Din tur», «Venter på Kari …», «Kari er ikke tilkoblet», «Kobler til
 igjen …»), and a
 small 😀 button in the top bar for one row of six reactions. No settings screen: the room's setup is
