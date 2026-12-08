@@ -250,6 +250,7 @@
     else if (maaSporre()) settStatus("spor");
     else lytt();
   }
+  let sporUte = false; // the phone was asked about motion and has not answered yet
   // Must run inside a tap: iOS only shows its permission prompt then. Returns a promise or null.
   function beOmVipp(provIgjen) {
     if (!harApi()) {
@@ -259,6 +260,12 @@
     if (Vipp.status === "aktiv" || Vipp.status === "venter" || Vipp.status === "mangler") return null;
     if (Vipp.status === "nektet" && !provIgjen) return null;
     if (maaSporre()) {
+      // Asked before and never answered (no prompt came up, or it went away without an answer):
+      // tilting is given up rather than waited for a second time. «Prøv igjen» still asks anew.
+      if (sporUte && !provIgjen) {
+        settStatus("nektet");
+        return null;
+      }
       let svar;
       try {
         svar = window.DeviceOrientationEvent.requestPermission();
@@ -266,9 +273,16 @@
         settStatus("nektet");
         return null;
       }
+      sporUte = true;
       return Promise.resolve(svar)
-        .then((s) => (s === "granted" ? lytt() : settStatus("nektet")))
-        .catch(() => settStatus("nektet"));
+        .then((s) => {
+          sporUte = false;
+          return s === "granted" ? lytt() : settStatus("nektet");
+        })
+        .catch(() => {
+          sporUte = false;
+          settStatus("nektet");
+        });
     }
     lytt();
     return null;
@@ -392,6 +406,7 @@
   let klokke = null; // R.Timer while playing
   let laast = false; // ignore answers while the flash shows
   let nyStart = false; // set by «Start runden» so the round screen knows it's a fresh start
+  let venter = null; // { r, fra }: the round that waits for the phone's answer about motion
   let rafId = 0;
   let blinkId = 0;
   const planer = new Set();
@@ -1322,17 +1337,55 @@
         if (p) p.then(() => fortsatt() && R.vis());
       },
       kjor(el, e, S) {
-        if (!S.spill || S.spill.runde) return;
+        if (!S.spill) return;
+        if (S.spill.runde) {
+          // The button was tapped before, and the phone never answered the question about motion
+          // (nothing behind a prompt that really shows can be tapped, so there is none): tilting
+          // is given up and the ready screen says who taps instead. The button is never dead.
+          if (venter && venter.r === S.spill.runde && performance.now() - venter.fra > 800) {
+            venter = null;
+            S.spill.runde = null;
+            nyStart = false;
+            forlatFullskjerm();
+            if (Vipp.status === "nektet") R.vis();
+            else settStatus("nektet");
+            R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
+          }
+          return;
+        }
         const fortsatt = R.vakt();
+        // The ready screen promises tilting until the phone has said no.
+        const lovet = !!S.oppsett.vipp && Vipp.status !== "nektet";
         // Ask for the motion sensor and full screen right here: both need the tap.
         const p = S.oppsett.vipp ? beOmVipp(false) : null;
         fullskjerm();
         const r = (S.spill.runde = { fase: "plasser", ord: [], tid: S.oppsett.tid, igjen: S.oppsett.tid, rk: rekordNokkel(S.oppsett) });
         nyStart = true;
+        venter = p ? { r, fra: performance.now() } : null;
         Promise.resolve(p).then(() => {
-          if (fortsatt() && S.spill && S.spill.runde === r) return R.gaTil("runde");
-          nyStart = false;
-          if (S.spill && S.spill.runde === r) S.spill.runde = null;
+          if (venter && venter.r === r) venter = null;
+          if (!S.spill || S.spill.runde !== r) {
+            // (Given up in the meantime, see above – or the game was ended.)
+            if (!S.spill || !S.spill.runde) nyStart = false;
+            return;
+          }
+          if (!fortsatt()) {
+            nyStart = false;
+            S.spill.runde = null;
+            return;
+          }
+          if (lovet && Vipp.status === "nektet") {
+            // The phone said no to tilting, and the player was just told to tilt. The round does
+            // not start like that: the ready screen now shows who taps instead (vippStatus), and
+            // the next tap on «Start runden» starts the round.
+            nyStart = false;
+            S.spill.runde = null;
+            forlatFullskjerm();
+            R.vis();
+            R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
+            return;
+          }
+          R.gaTil("runde");
         });
       },
 

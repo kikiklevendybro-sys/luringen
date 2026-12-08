@@ -456,6 +456,29 @@ export default async function (t) {
   // One deck alone: the round counts for that deck. Four right in 30 s is two stars – and worth
   // confetti, which the same four in 60 s would not be.
   await t.js(`window.__konfetti = 0; Rusj.konfetti = () => { window.__konfetti++; }`);
+  // The ready screen promises tilting; the phone says no. The round must not start like that:
+  // the screen now says who taps, with «Prøv igjen» – and the next tap starts the round.
+  t.sjekk((await t.antall(".panna-steg li")) === 3 && !(await t.finnes(".panna-demo.trykk")), "Klar-skjermen forklarer ikke vipping før mobilen har svart");
+  await t.klikk('[data-h="kjor"]', 400);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && !S.spill.runde && !(await t.finnes("#panna-scene")), `Runden startet selv om mobilen sa nei til vipping (${S.skjerm})`);
+  t.sjekk((await t.antall(".panna-steg li")) === 2 && (await t.finnes(".panna-demo.trykk")) && (await t.finnes('[data-h="tillat"]')) && (!t.norsk || /ikke tillatt/.test(await t.tekst(".panna-status"))), "Etter et nei forklarer ikke klar-skjermen hvem som trykker");
+  t.sjekk(await t.friForDokk(".panna-status"), "Beskjeden om at vipping ikke ble tillatt, ligger bak knappene");
+  await t.bilde("klar-nei");
+  await smal("klar-nei", ".panna-status");
+  // A phone that never answers at all: a later tap gives up on tilting instead of waiting for ever.
+  // (The page is loaded again as such a phone: the ready screen comes back and promises tilting.)
+  const { identifier: stum } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "DeviceOrientationEvent.requestPermission = () => new Promise(() => {});" });
+  await t.lastSide(t.side, `document.querySelector('[data-h="kjor"]')`);
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: stum });
+  t.sjekk((await t.antall(".panna-steg li")) === 3 && !(await t.finnes('[data-h="tillat"]')), "Etter omlasting skal klar-skjermen love vipping igjen");
+  await t.klikk('[data-h="kjor"]', 1000);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && (await t.antall(".panna-steg li")) === 3, "Mens mobilen ikke har svart, skal klar-skjermen stå");
+  await t.klikk('[data-h="kjor"]', 300);
+  S = await t.tilstand();
+  t.sjekk(S.skjerm === "klar" && !S.spill.runde && (await t.finnes(".panna-demo.trykk")) && (await t.finnes('[data-h="tillat"]')), "Et nytt trykk når mobilen aldri svarte, skal gi trykkmodus på klar-skjermen");
+  await t.js(`window.__konfetti = 0; Rusj.konfetti = () => { window.__konfetti++; }`);
   await t.klikk('[data-h="kjor"]', 300);
   await t.vent(fase("spill"), 8000);
   for (let n = 0; n < 4; n++) await t.klikk(".panna-sone.riktig", 800);

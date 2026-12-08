@@ -1,13 +1,14 @@
 // Kassetten with Chrome's fake microphone (a test tone): setup, the secret word and «Bytt ord»,
 // recording (tap to start, tap to stop), the copy, the answer, the verdict with points to both,
 // «Angre», reload (the sound is gone: the turn starts over with the same word), a refused
-// microphone, the saved state holding no sound, ending early and «Kåringen».
+// microphone (the same button records once it is allowed), a sound engine that will not wake up,
+// the saved state holding no sound, ending early and «Kåringen».
 // Runs in every edition (node test/rusj-e2e.mjs --sprak en kassetten).
 
 const ORD = {
-  nb: { vinner: (n) => `${n} vinner!`, kaaring: "kåringen", nektet: /ikke tillatt/ },
-  en: { vinner: (n) => `${n} wins!`, kaaring: "the results", nektet: /wasn't allowed/ },
-  da: { vinner: (n) => `${n} vinder!`, kaaring: "kåringen", nektet: /ikke tilladt/ },
+  nb: { vinner: (n) => `${n} vinner!`, kaaring: "kåringen", nektet: /ikke tillatt/, motor: /kom ikke i gang\. Trykk en gang til/ },
+  en: { vinner: (n) => `${n} wins!`, kaaring: "the results", nektet: /wasn't allowed/, motor: /didn't get going\. Tap once more/ },
+  da: { vinner: (n) => `${n} vinder!`, kaaring: "kåringen", nektet: /ikke tilladt/, motor: /kom ikke i gang\. Tryk en gang til/ },
 };
 const ordNa = `(() => { const d = window.RUSJ_DATA.kassett; const alle = d.ord.concat(d.setninger); return alle[Rusj.S.spill.na.q]; })()`;
 
@@ -94,10 +95,29 @@ export default async function (t) {
 
   // A refused microphone shows a clear message
   await t.klikk('[data-h="se-ord"]');
-  await t.js(`navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("nei"), { name: "NotAllowedError" }))`);
+  await t.js(`window.__ekteMik = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("nei"), { name: "NotAllowedError" }))`);
   await t.klikk('[data-h="ta-a"]', 400);
   t.sjekk(O.nektet.test(await t.tekst(".ka-varsel")), "Ingen melding når mikrofonen ble nektet");
+  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await t.friForDokk(".ka-varsel")), "Etter et nei skal opptaksknappen stå, og meldingen være synlig over den");
   await t.bilde("nektet");
+
+  // A sound engine that will not wake up: a message after a moment, never a wait for ever …
+  await t.js(`(() => {
+    navigator.mediaDevices.getUserMedia = window.__ekteMik;
+    window.__vekk = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = () => new Promise(() => {});
+    Object.defineProperty(AudioContext.prototype, "state", { configurable: true, get: () => "suspended" });
+  })()`);
+  await t.klikk('[data-h="ta-a"]', 300);
+  t.sjekk(!(await t.finnes("#ka-ta-opp.ka-pa")), "Opptaket skal ikke starte før lyden på mobilen er i gang");
+  await t.vent(`${O.motor}.test((document.querySelector(".ka-varsel") || {}).textContent || "")`, 4000);
+  t.sjekk((await t.finnes('[data-h="ta-a"]')) && (await t.friForDokk(".ka-varsel")), "Meldingen om at lyden ikke kom i gang, skal stå over opptaksknappen");
+  await t.bilde("lyd-ikke-i-gang");
+  // … and the next tap records, with no reload: the same goes for the microphone that said no.
+  await t.js(`(() => { delete AudioContext.prototype.state; AudioContext.prototype.resume = window.__vekk; })()`);
+  await taOpp(t, "ta-a");
+  await t.vent("document.querySelector('[data-h=\"til-hermer\"]')", 6000);
+  t.sjekk(!(await t.finnes(".ka-varsel")), "Meldingen ble stående etter et vellykket opptak");
   await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
 
   // One more turn, «Nesten»: 1 point each, then the next pair

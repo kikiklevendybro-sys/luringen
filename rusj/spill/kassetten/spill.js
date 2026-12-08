@@ -36,7 +36,9 @@
   const lyd = { a: null, b: null }; // a: the teller's word, b: the copy (AudioBuffer, mono)
   let pagarOpptak = null; // { hvilken, stopp() }
   let spiller = null;
-  let feil = ""; // "nektet" | "sperret" | "stille" | ""
+  let feil = ""; // "nektet" | "sperret" | "stille" | "motor" | ""
+  let forsok = 0; // counts the attempts to switch the microphone on: only the latest one may record
+  let startet = 0; // when the attempt that is on its way began (performance.now()); 0 = none
 
   // Browsers inside apps (Facebook, Instagram …) often refuse the microphone.
   const iApp = /FBAN|FBAV|FB_IAB|Instagram|Messenger|TikTok|musical_ly|Snapchat|LinkedInApp|Line\//i.test(navigator.userAgent);
@@ -50,6 +52,16 @@
     }
     if (ac.state !== "running") ac.resume().catch(() => {});
     return ac;
+  }
+  // A sound engine that will not wake up is thrown away: the next tap makes a new one.
+  function nyMotor() {
+    const gammel = ac;
+    ac = null;
+    try {
+      if (gammel) Promise.resolve(gammel.close()).catch(() => {});
+    } catch (e) {
+      /* already closed */
+    }
   }
   // iPhone: say whether we record or only play, so playback is not quiet afterwards and the silent
   // switch does not mute it (Safari 16.4 and later; ignored elsewhere).
@@ -145,19 +157,46 @@
       feil = "sperret";
       return false;
     }
+    // Only the latest attempt goes on: one that a newer tap (or leaving the screen) has replaced
+    // lets go of the microphone and answers null.
+    const mitt = ++forsok;
     okt("play-and-record");
     let strom;
     try {
       // No echo or noise filters: they are made for calls and eat parts of the word.
       strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
     } catch (e) {
+      if (mitt !== forsok) return null;
       okt("playback");
-      feil = e && e.name === "NotAllowedError" ? "nektet" : "sperret";
+      // Inside an app's own browser a «no» comes without the phone ever asking: «Trykk Tillat»
+      // would be advice nobody can follow, so the way out is said instead (see varsel).
+      feil = e && e.name === "NotAllowedError" && !iApp ? "nektet" : "sperret";
       return false;
     }
+    const slipp = () => strom.getTracks().forEach((t) => t.stop());
+    if (mitt !== forsok) {
+      slipp();
+      return null;
+    }
     feil = "";
-    // A paused sound engine would record nothing at all.
-    if (c.state !== "running") await c.resume().catch(() => {});
+    // A paused sound engine would record nothing at all. It gets a moment to wake up; one that
+    // stays asleep is thrown away, so the next tap starts with a new one (never a wait for ever).
+    if (c.state !== "running") {
+      let vent;
+      await Promise.race([Promise.resolve(c.resume()).catch(() => {}), new Promise((r) => (vent = setTimeout(r, 1500)))]);
+      clearTimeout(vent);
+    }
+    if (mitt !== forsok) {
+      slipp();
+      return null;
+    }
+    if (c.state !== "running") {
+      slipp();
+      okt("playback");
+      nyMotor();
+      feil = "motor";
+      return false;
+    }
     return new Promise((ferdig) => {
       const biter = [];
       let antall = 0;
@@ -220,6 +259,7 @@
     if (feil === "nektet") return `<p class="ka-varsel" role="alert">${esc(R.t("Mikrofonen ble ikke tillatt. Trykk «Tillat» når mobilen spør, eller slå på mikrofonen for nettleseren i innstillingene."))}</p>`;
     if (feil === "sperret") return `<p class="ka-varsel" role="alert">${esc(iApp ? R.t("Mikrofonen virker ikke inne i denne appen. Åpne rusj.no i Safari eller Chrome.") : R.t("Denne nettleseren gir ikke tilgang til mikrofonen. Prøv Safari eller Chrome."))}</p>`;
     if (feil === "stille") return `<p class="ka-varsel" role="alert">${esc(R.t("Jeg hørte ingenting. Hold mobilen nær munnen og prøv igjen."))}</p>`;
+    if (feil === "motor") return `<p class="ka-varsel" role="alert">${esc(R.t("Lyden på mobilen kom ikke i gang. Trykk en gang til for å ta opp."))}</p>`;
     return "";
   }
   // The big record button with its level meter. Its text changes while it records.
@@ -255,6 +295,11 @@
     const sp = S.spill;
     if (!sp) return;
     if (pagarOpptak) return pagarOpptak.stopp(false);
+    // The microphone is on its way (the phone may be asking for permission): a second tap right
+    // away must not start a second recording. A later tap starts over – the attempt that never
+    // answered is dropped (see taOpp) – so the button is never dead.
+    if (startet && performance.now() - startet < 1500) return;
+    startet = performance.now();
     const knapp = document.getElementById("ka-ta-opp");
     const fortsatt = R.vakt();
     // The button flips to «Stopp» only once the microphone is really on.
@@ -264,6 +309,8 @@
       const t = document.getElementById("ka-knapptekst");
       if (t) t.textContent = R.t("Stopp");
     });
+    if (ok === null) return; // replaced by a newer attempt: that one owns the screen now
+    startet = 0;
     if (!fortsatt() || S.spill !== sp) return;
     if (!ok) return R.vis();
     videre(sp);
@@ -276,6 +323,9 @@
   const avbryt = () => {
     stoppSpill();
     if (pagarOpptak) pagarOpptak.stopp(true);
+    // A microphone that is still on its way must not start recording on a screen that is gone.
+    forsok++;
+    startet = 0;
   };
 
   R.start({
@@ -330,7 +380,12 @@
           R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Si et ord, hør det baklengs – og herm så godt du kan."))}<br><em>${esc(R.t("Blir det ordet igjen?"))}</em>`,
             knapperHtml:
-              (iApp ? `<p class="ka-varsel">${esc(R.t("Mikrofonen virker sjelden inne i apper. Åpne rusj.no i Safari eller Chrome for å spille."))}</p>` : "") +
+              // Said before anyone has set up a game: a browser that cannot record at all.
+              (iApp
+                ? `<p class="ka-varsel">${esc(R.t("Mikrofonen virker sjelden inne i apper. Åpne rusj.no i Safari eller Chrome for å spille."))}</p>`
+                : !kanTaOpp()
+                  ? `<p class="ka-varsel">${esc(R.t("Denne nettleseren gir ikke tilgang til mikrofonen. Prøv Safari eller Chrome."))}</p>`
+                  : "") +
               R.ui.startKnapper({
                 pagar: pagar(S),
                 fortsettTekst: pagar(S) ? R.t("Fortsett · {navn} sier ordet", { navn: R.navn(forteller(S.spill)) }) : "",
