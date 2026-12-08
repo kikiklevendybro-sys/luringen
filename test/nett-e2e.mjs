@@ -176,7 +176,7 @@ async function telefon(navn, id, t, valg = {}) {
           const synlig = (el) => { if (el.closest("[hidden], svg, script, style, template, noscript, .om-spillet")) return false; const s = getComputedStyle(el); if (s.display === "none" || s.visibility === "hidden") return false; const b = el.getBoundingClientRect(); return b.width > 0 || b.height > 0; };
           const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           for (let n = w.nextNode(); n; n = w.nextNode()) { const el = n.parentElement; const x = n.textContent.trim(); if (x && el && !el.closest("[lang]:not(html)") && synlig(el)) ut.push(x); }
-          for (const el of document.querySelectorAll("[aria-label], [placeholder]")) if (synlig(el)) for (const a of ["aria-label", "placeholder"]) if (el.getAttribute(a)) ut.push(el.getAttribute(a));
+          for (const el of document.querySelectorAll("[aria-label], [placeholder]")) if (synlig(el) && !el.closest("[lang]:not(html)")) for (const a of ["aria-label", "placeholder"]) if (el.getAttribute(a)) ut.push(el.getAttribute(a));
           return ut;
         })()`);
         const norsk = [...new Set(tekster.filter(norskOrd))];

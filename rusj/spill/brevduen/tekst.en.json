@@ -93,7 +93,7 @@
   "Avslutte spillet?": "Quit the game?",
   "Svarene som er skrevet, slettes. Dere kan alltid starte et nytt.": "The answers written so far are deleted. You can always start a new one.",
   "Svarene som er skrevet, slettes, og dere går rett til kåringen.": "The answers written so far are deleted, and you go straight to the results.",
-  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes et døgn etter at noen sist var i det.": "Online, the answers go through the room to the other phones. The room is deleted a day after someone was last in it.",
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the answers go through the room to the other phones. The room is deleted no later than a day after the last activity.",
   "{n} av {m} har skrevet": "{n} of {m} have written",
   "{n} av {m} har pekt": "{n} of {m} have pointed",
   "Venter på de andre …": "Waiting for the others …",

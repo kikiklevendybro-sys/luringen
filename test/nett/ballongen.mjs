@@ -8,8 +8,9 @@
 // result is next. «Ny kamp» with the two left: the next seat writes first; B leaves, and with only
 // two the match is over for A too. A's saved game is untouched.
 // In the Norwegian run C is on the ENGLISH edition of the game (the address decides the edition, the
-// room code is the same): it gets Æ, Ø and Å on its keys when A's word has one of them, guesses Ø
-// with it, and the phones stay in step.
+// room code is the same): on the net its keys are all 29, as on every phone – the same for a word
+// with Ø in it and for one without, so the keys give nothing away – it guesses Ø, and the phones
+// stay in step.
 const nokkel = (sp) => [sp.nr, sp.runder, sp.plan, sp.ute, sp.ferdig, sp.logg, sp.r && [sp.r.o, sp.r.k, sp.r.skriver, sp.r.gjettet, sp.r.hvem, sp.r.hint, sp.r.hintB || null, sp.r.utfall, sp.r.pass]];
 const tast = (b) => `.bl-tast[data-h="bokstav"][data-v="${b}"]`;
 
@@ -147,8 +148,29 @@ export default async function (t) {
   await enige(a, [b, c], "at ordet ble sendt");
   t.sjekk((await b.spill()).r.o === ORD1 && (await b.spill()).r.k === "ting" && (await b.spill()).r.skriver === 0, "Ordet kom ikke likt fram");
   for (const p of [b, c]) await skjult(p, ORD1, [], "før noen har gjettet");
-  // The English phone has all three extra keys now that the word in play has one of them.
-  if (blandet) t.sjekk((await taster(c)) === 29 && (await c.finnes(tast("Æ"))) && (await c.finnes(tast("Ø"))) && (await c.finnes(tast("Å"))) && (await taster(b)) === 29, `Den engelske mobilen mangler Æ, Ø eller Å (${await taster(c)} taster)`);
+  // On the net every phone has all 29 keys, whatever its edition (C is on the English one in the
+  // Norwegian run; all three are in the English run) – and they fit: four rows of the same width
+  // inside the screen, the hint key with room for its text.
+  const tastene = (p) =>
+    p.js(`(() => {
+      const r = (e) => e.getBoundingClientRect();
+      const rader = Array.from(document.querySelectorAll(".bl-tastatur .bl-rad"));
+      const hint = document.querySelector(".bl-hintknapp");
+      const alle = Array.from(document.querySelectorAll(".bl-tastatur .bl-tast"));
+      return {
+        bokstaver: Array.from(document.querySelectorAll('.bl-tast[data-h="bokstav"]')).map((e) => e.dataset.v).join(""),
+        hint: hint.className,
+        rader: rader.map((e) => { const k = Array.from(e.children); return [k.length, Math.round(r(k[0]).left), Math.round(r(k[k.length - 1]).right)]; }),
+        inne: alle.every((e) => r(e).left >= 0 && r(e).right <= innerWidth + 0.5 && r(e).bottom <= innerHeight + 0.5),
+        minst: Math.round(Math.min(...alle.map((e) => Math.min(r(e).width, r(e).height)))),
+        hintPlass: hint.scrollWidth <= hint.clientWidth + 1,
+      };
+    })()`);
+  const ALLE29 = "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ"; // sprak-ok
+  const tasterOk = (k) => k.bokstaver === ALLE29 && /\bvid3\b/.test(k.hint) && k.rader.length === 4 && k.rader.map((x) => x[0]).join() === "8,8,8,6" && k.rader.every((x) => Math.abs(x[1] - k.rader[0][1]) <= 1 && Math.abs(x[2] - k.rader[0][2]) <= 1) && k.inne && k.hintPlass && k.minst >= 24;
+  const ord1Taster = { b: await tastene(b), c: await tastene(c) };
+  for (const [navn, k] of Object.entries(ord1Taster)) t.sjekk(tasterOk(k), `Tastaturet på nett (${navn}) har ikke 29 taster som får plass: ${JSON.stringify(k)}`);
+  t.sjekk(JSON.stringify(ord1Taster.c.rader) === JSON.stringify(ord1Taster.b.rader), `Tastene ligger ulikt på de to mobilene som gjetter: ${JSON.stringify([ord1Taster.b.rader, ord1Taster.c.rader])}`);
   await c.bilde("gjett-start");
   // The writer sees the word and watches; the keys are the guessers'.
   t.sjekk((await a.antall(".bl-ord .bl-rute.egen")) === 6 && (await a.finnes(".bl-tastatur.les")), "Skriveren ser ikke sitt eget ord, eller har et levende tastatur");
@@ -208,7 +230,7 @@ export default async function (t) {
   t.sjekk(tips.length === 5, `Tipsene på nett: ${tips.length} stk`);
   if (t.norsk) {
     t.sjekk(tips.some((x) => /så lenge minst to er igjen\. Er dere bare to, er kampen over for begge\./.test(x)), "Tipsene sier ikke hva som skjer når noen går");
-    t.sjekk(tips.some((x) => /ordet du lager, gjennom rommet til de andre mobilene\. Rommet slettes et døgn etter at noen sist var i det\./.test(x)), "Tipsene sier ikke at ordet går gjennom rommet, og når rommet slettes");
+    t.sjekk(tips.some((x) => /ordet du lager, gjennom rommet til de andre mobilene\. Rommet slettes senest et døgn etter siste aktivitet\./.test(x)), "Tipsene sier ikke at ordet går gjennom rommet, og når rommet slettes");
     // The rule about hints is the one for a word a player made: no clue from the word bank.
     const hintRegel = await b.js(`document.querySelectorAll("#ark .steg li")[1].textContent`);
     t.sjekk(/Har den som laget ordet, valgt et hint, viser hint-knappen det først\. Så viser den en bokstav\./.test(hintRegel) && !/et tips/.test(hintRegel), `Regelen om hint på nett: «${hintRegel}»`);
@@ -256,8 +278,10 @@ export default async function (t) {
   for (const p of alle) await p.ventSkjerm("gjett");
   await enige(b, [a, c], "ord 2");
   for (const p of [a, c]) await skjult(p, ORD2, [], "på ord 2");
-  // (No Æ, Ø or Å in play now: the English phone is back on its own A–Z.)
-  if (blandet) t.sjekk((await taster(c)) === 26 && (await taster(a)) === 29, `Den engelske mobilen har ${await taster(c)} taster på et ord uten Æ, Ø og Å`);
+  // The keys are the same as for word 1 (which had an Ø in the Norwegian run; this one has none):
+  // nothing about them tells what the word holds.
+  const ord2Taster = await tastene(c);
+  t.sjekk(tasterOk(ord2Taster) && JSON.stringify(ord2Taster) === JSON.stringify(ord1Taster.c) && (await taster(a)) === 29, `Tastaturet endret seg fra ord 1 til ord 2: ${JSON.stringify([ord1Taster.c, ord2Taster])}`);
   await gjett(a, FEIL[0], [b, c]);
   await gjett(c, FEIL[1], [a, b]);
   await c.bilde("for-c-gaar");

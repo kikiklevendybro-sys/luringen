@@ -62,6 +62,10 @@ export default async function (t) {
   await t.bilde("gjett");
   let s = await t.tilstand();
   t.sjekk(s.spill.r.k === "dyr" && s.spill.runder === 3 && s.spill.ballonger === 8, "Spillet startet med feil oppsett");
+  // On one phone the keys follow the edition: A–Z and a wide hint key in English, Æ Ø Å too and a
+  // narrow one in Norwegian and Danish. (On the net every phone has all 29: test/nett/ballongen.mjs.)
+  const tastene = await t.js(`({ bokstaver: Array.from(document.querySelectorAll('.bl-tast[data-h="bokstav"]')).map((e) => e.dataset.v).join(""), hint: document.querySelector(".bl-hintknapp").className })`);
+  t.sjekk(tastene.bokstaver === ALFABET.join("") && new RegExp(`\\b${t.sprak === "en" ? "vid6" : "vid3"}\\b`).test(tastene.hint), `Tastaturet på én mobil følger ikke utgaven: ${JSON.stringify(tastene)}`);
   t.sjekk((await t.antall(".bl-ballong")) === 8, "Det skal være åtte ballonger");
   t.sjekk(await t.js(overDokk(".bl-ord")), "Ordet skjules bak tastaturet");
   t.sjekk((await t.antall(".bl-ord .bl-rute:not(.tegn)")) === stor(s.spill.r.o).replace(/[^A-ZÆØÅ]/g, "").length, "Feil antall ruter for ordet");
