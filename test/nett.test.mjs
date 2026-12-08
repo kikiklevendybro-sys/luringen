@@ -4869,3 +4869,162 @@ test("Lurendreieren: the count-up on a live page – it goes on when a seat leav
     assert.equal(hendt.tikk, 0);
   }
 });
+
+// ---------- Bedreviteren ----------
+
+// Every question as the game lists them (files in name order), and the right option's place on the screen.
+function bwAlle(p) {
+  const D = p.window.RUSJ_DATA;
+  const alle = [];
+  Object.keys(D)
+    .filter((n) => n.startsWith("sporsmal-"))
+    .sort()
+    .forEach((n) => D[n].forEach((q) => alle.push(q)));
+  return alle;
+}
+
+test("Bedreviteren: three phones – the room's questions, one secret answer each, the reveal when all are in, points by stars, a shared lead gets a tie-break; illegal moves ignored", () => {
+  const oppsett = { kategorier: ["norge", "natur"], niva: "blandet", lengde: 10, klokke: false };
+  const r = rom("bedreviteren", 3, oppsett);
+  const [a, b, c] = r.tlf;
+  const alle = bwAlle(a);
+  const sp = () => a.S.spill;
+  const q = () => alle[sp().liste[sp().nr]];
+  const riktig = () => sp().rekke[sp().nr].indexOf(q().r);
+  const feil = () => (riktig() + 1) % 4;
+  assert.equal(sp().nett, true);
+  assert.equal(sp().liste.length, 10);
+  assert.deepEqual(somJson(sp().liste.map((i) => alle[i].n)), [1, 1, 1, 2, 2, 2, 2, 3, 3, 3], "from easy to hard");
+  assert.ok(sp().liste.every((i) => oppsett.kategorier.includes(alle[i].k)), "the host's categories");
+  assert.equal(new Set(sp().liste).size, 10);
+  assert.equal(sp().reserve.length, 3);
+  likt(a, b);
+  likt(a, c);
+  assert.notDeepEqual(somJson(rom("bedreviteren", 3, oppsett, 7).tlf[0].S.spill.liste), somJson(sp().liste), "another room, other questions");
+  assert.deepEqual(somJson(rom("bedreviteren", 2, { kategorier: ["finnes-ikke"], niva: "9", lengde: 3 }).tlf[0].S.spill.liste.length), 10, "a setup the game cannot read: the standard one");
+  assert.match(a.def.nett.oppsettTekst(oppsett), /2 kategorier · Blandet · 10 spørsmål$/);
+  assert.match(a.def.nett.oppsettTekst({ ...oppsett, klokke: true }), /Klokke på 20 s$/);
+
+  // Question 1: A right, B wrong, C «vet ikke». Nothing is shown before all three are in.
+  assert.equal(a.def.nett.tur(a.S), 0, "my turn while I have not answered");
+  r.trekk(0, { svar: riktig(), q: 0 });
+  r.trekk(0, { svar: feil(), q: 0 }); // one answer per question
+  r.trekk(1, { svar: 4, q: 0 }); // no such option
+  r.trekk(1, { svar: "0", q: 0 });
+  r.trekk(1, { svar: riktig(), q: 1 }); // another question
+  r.trekk(1, { neste: 0 }); // not now
+  assert.deepEqual(somJson(sp().inn), [riktig(), null, null]);
+  assert.equal(sp().fase, "sporsmal");
+  assert.equal(a.def.nett.tur(a.S), 1, "then the first one still to answer");
+  r.trekk(1, { svar: feil(), q: 0 });
+  r.trekk(2, { svar: -1, q: 0 });
+  assert.equal(sp().fase, "svar");
+  assert.deepEqual(somJson(sp().riktige), [0]);
+  assert.deepEqual(somJson(sp().poeng), [1, 0, 0]);
+  assert.equal(b.def.nett.tur(b.S), 0, "the host goes on");
+  r.trekk(1, { neste: 0 }); // not the leader
+  r.trekk(0, { neste: 3 }); // not this step
+  assert.equal(sp().nr, 0);
+  r.trekk(0, { neste: 0 });
+  r.trekk(0, { neste: 0 }); // a double tap
+  assert.equal(sp().nr, 1);
+  assert.deepEqual(somJson(sp().inn), [null, null, null]);
+
+  // Question 2: the leader shows the answer without C – only after its own answer, and after the first one in.
+  r.trekk(0, { vis: 1 });
+  r.trekk(1, { svar: riktig(), q: 1 });
+  r.trekk(1, { vis: 1 }); // not the leader
+  r.trekk(0, { vis: 1 }); // has not answered itself
+  assert.equal(sp().fase, "sporsmal");
+  r.trekk(0, { svar: riktig(), q: 1 });
+  r.trekk(0, { vis: 1 });
+  assert.equal(sp().fase, "svar");
+  assert.deepEqual(somJson(sp().poeng), [2, 1, 0]);
+  r.trekk(2, { svar: riktig(), q: 1 }); // too late
+  assert.deepEqual(somJson(sp().poeng), [2, 1, 0]);
+  r.trekk(0, { neste: sp().steg });
+
+  // Question 3: only B is right – A and B share the lead from here; both get the rest right.
+  for (let nr = 2; nr < 10; nr++) {
+    assert.equal(sp().nr, nr);
+    r.trekk(0, { svar: nr === 2 ? feil() : riktig(), q: nr });
+    r.trekk(2, { svar: feil(), q: nr });
+    r.trekk(1, { svar: riktig(), q: nr });
+    assert.equal(sp().fase, "svar");
+    r.trekk(0, { neste: sp().steg });
+  }
+  assert.equal(sp().poeng[0], sp().poeng[1]);
+  assert.equal(sp().poeng[0], 2 + 4 * 2 + 3 * 3);
+  // A tie-break question: only the two who share the lead answer it.
+  assert.equal(sp().ferdig, false);
+  assert.equal(sp().liste.length, 11);
+  assert.deepEqual(somJson(sp().utslag), [0, 1]);
+  assert.equal(c.def.nett.tur(c.S), 0, "C is not asked");
+  r.trekk(2, { svar: riktig(), q: 10 });
+  assert.equal(sp().inn[2], null);
+  r.trekk(0, { svar: riktig(), q: 10 });
+  r.trekk(1, { svar: -1, q: 10 });
+  assert.equal(sp().fase, "svar");
+  assert.deepEqual(somJson(sp().riktige), [0]);
+  r.trekk(0, { neste: sp().steg });
+  assert.ok(a.def.nett.ferdig(a.S));
+  assert.equal(a.def.nett.skjerm(a.S), "slutt");
+  assert.equal(sp().poeng[0], sp().poeng[1] + q().n);
+  assert.equal(sp().logg.length, 11);
+  r.trekk(0, { neste: sp().steg }); // over
+  likt(a, b);
+  likt(a, c);
+  likt(a, r.sen(2));
+});
+
+test("Bedreviteren: a seat that leaves is never waited for and is not ranked, the next seat leads; a tie-break is settled when one of the two leaves", () => {
+  const r = rom("bedreviteren", 4, { lengde: 10 });
+  const [a, b] = r.tlf;
+  const alle = bwAlle(a);
+  const sp = () => b.S.spill;
+  const riktig = () => sp().rekke[sp().nr].indexOf(alle[sp().liste[sp().nr]].r);
+  r.trekk(0, { svar: riktig(), q: 0 });
+  r.trekk(1, { svar: riktig(), q: 0 });
+  r.trekk(2, { svar: -1, q: 0 });
+  assert.equal(sp().fase, "sporsmal", "D has not answered");
+  r.borte(3);
+  assert.equal(sp().fase, "svar", "D is not waited for");
+  assert.deepEqual(somJson(sp().ute), [3]);
+  r.trekk(3, { neste: sp().steg }); // gone
+  // The host leaves: the next seat leads.
+  r.borte(0);
+  assert.equal(b.def.nett.tur(b.S), 1);
+  r.trekk(1, { neste: sp().steg });
+  assert.equal(sp().nr, 1);
+  r.trekk(0, { svar: riktig(), q: 1 }); // gone
+  r.trekk(1, { svar: riktig(), q: 1 });
+  assert.equal(sp().fase, "sporsmal");
+  r.trekk(2, { svar: riktig(), q: 1 });
+  assert.equal(sp().fase, "svar");
+  assert.deepEqual(somJson(sp().riktige), [1, 2]);
+  likt(a, b);
+  likt(b, r.sen(2));
+  // The seat that left keeps its points but is not ranked: B leads alone among those still in.
+  assert.equal(sp().poeng[0], 1);
+  r.borte(2);
+  assert.ok(b.def.nett.ferdig(b.S), "under two: the match is over");
+
+  // A and B share the lead after the last question; B leaves the tie-break: A has won.
+  const r2 = rom("bedreviteren", 3, { lengde: 10 });
+  const s2 = () => r2.tlf[2].S.spill;
+  const riktig2 = () => s2().rekke[s2().nr].indexOf(alle[s2().liste[s2().nr]].r);
+  for (let nr = 0; nr < 10; nr++) {
+    r2.trekk(0, { svar: riktig2(), q: nr });
+    r2.trekk(1, { svar: riktig2(), q: nr });
+    r2.trekk(2, { svar: -1, q: nr });
+    r2.trekk(0, { neste: s2().steg });
+  }
+  assert.deepEqual(somJson(s2().utslag), [0, 1]);
+  assert.equal(s2().fase, "sporsmal");
+  r2.trekk(0, { svar: -1, q: 10 });
+  r2.borte(1);
+  assert.ok(r2.tlf[2].def.nett.ferdig(r2.tlf[2].S));
+  assert.deepEqual(somJson(s2().ute), [1]);
+  likt(r2.tlf[0], r2.tlf[2]);
+  likt(r2.tlf[0], r2.sen(0));
+});

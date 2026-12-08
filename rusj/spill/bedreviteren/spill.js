@@ -3,7 +3,8 @@
    lights up the right option with a short fun fact; then (when playing for points) the next step
    asks who – or which team – got it right. Harder questions give more points, and the last
    scoring can be undone. Playing alone? Tap your answer directly.
-   «Dagens fem»: five questions a day, the same on every phone, answered alone. */
+   «Dagens fem»: five questions a day, the same on every phone, answered alone.
+   On the net (R.nett): a phone each, the same question on every phone, everyone answers in secret. */
 (function () {
   "use strict";
 
@@ -90,16 +91,14 @@
     return R.stokk(idx, tilfeldig);
   }
 
-  // Pick the questions for a round. "Blandet" goes from easy to hard (about 30/40/30 %).
+  // The level of each question in a round. "Blandet" goes from easy to hard (about 30/40/30 %).
+  const nivaPlan = (o) => Array.from({ length: o.lengde }, (_, i) => (o.niva === "blandet" ? (i < Math.round(o.lengde * 0.3) ? 1 : i < Math.round(o.lengde * 0.7) ? 2 : 3) : Number(o.niva)));
+  // Pick the questions for a round.
   function lagRunde(o) {
     const valgt = new Set(o.kategorier);
-    const n = o.lengde;
-    const plan = Array.from({ length: n }, (_, i) =>
-      o.niva === "blandet" ? (i < Math.round(n * 0.3) ? 1 : i < Math.round(n * 0.7) ? 2 : 3) : Number(o.niva),
-    );
     const brukt = new Set();
     const liste = [];
-    for (const niva of plan) {
+    for (const niva of nivaPlan(o)) {
       let i = stokk.neste((x) => !brukt.has(x) && valgt.has(ALLE[x].k) && ALLE[x].n === niva);
       if (i < 0 || brukt.has(i)) i = stokk.neste((x) => !brukt.has(x) && valgt.has(ALLE[x].k));
       if (i < 0 || brukt.has(i)) break;
@@ -134,8 +133,13 @@
     return true;
   }
 
+  // On the net (the rules are further down): the seats that left are not ranked.
+  const paNett = (sp) => !!sp && sp.nett === true && !!R.nett;
+  const ute = (sp, i) => paNett(sp) && sp.ute.includes(i);
+  const inne = (sp) => Array.from({ length: sp.deltakere }, (_, i) => i).filter((i) => !ute(sp, i));
+
   function rader(sp) {
-    return Array.from({ length: sp.deltakere }, (_, i) => (sp.modus === "lag" ? { lag: i, poeng: sp.poeng[i] } : { i, poeng: sp.poeng[i] }));
+    return inne(sp).map((i) => (sp.modus === "lag" ? { lag: i, poeng: sp.poeng[i] } : { i, poeng: sp.poeng[i] }));
   }
 
   // ---------- Tie-break ----------
@@ -290,6 +294,7 @@
   }
   function startKlokke(S) {
     const sp = S.spill;
+    if (paNett(sp)) return nettKlokke(S);
     if (!sp || !sp.klokke || sp.fase !== "sporsmal") return;
     new R.Timer({
       id: "bw-klokke",
@@ -315,7 +320,7 @@
     return `<div class="bw-status">
       <div class="bw-fremdrift" role="progressbar" aria-label="${esc(R.t("Fremdrift"))}" aria-valuemin="0" aria-valuemax="${sp.liste.length}" aria-valuenow="${ferdige}"><i style="--andel: ${Math.round((ferdige / sp.liste.length) * 100)}%"></i></div>
       ${sp.fase === "sporsmal" && kanAngre(sp) ? `<button class="bw-angre" data-h="angre" aria-label="${esc(R.t("Angre poengene fra forrige spørsmål"))}"><span aria-hidden="true">↩</span> ${esc(R.t("Angre"))}</button>` : ""}
-      ${sp.klokke && sp.fase === "sporsmal" ? klokkeHtml() : ""}
+      ${sp.klokke && sp.fase === "sporsmal" ? (sp.nett ? nettKlokkeHtml(sp) : klokkeHtml()) : ""}
     </div>`;
   }
 
@@ -331,9 +336,10 @@
     </article>`;
   }
 
-  function valgHtml(sp, q, h = "svar") {
+  // o (on the net): { trykkbar, last } – last is the option this phone has locked (shown on it alone).
+  function valgHtml(sp, q, h = "svar", o = null) {
     const svar = sp.fase !== "sporsmal";
-    const trykkbar = !svar && erSolo(sp);
+    const trykkbar = o ? !!o.trykkbar : !svar && erSolo(sp);
     const kort = q.a.every((a) => a.length <= KORT_SVAR) ? " kort-svar" : "";
     return `<ol class="bw-valgliste${kort}${svar ? " avslort" : ""}" aria-label="${esc(R.t("Svaralternativer"))}">${sp.rekke[sp.nr]
       .map((ai, vis) => {
@@ -347,7 +353,7 @@
             klasse += " feil";
             merke = `<span class="bw-merke" aria-hidden="true">✗</span><span class="vh"> – ${esc(R.t("ditt svar"))}</span>`;
           } else klasse += " dempet";
-        }
+        } else if (o && o.last != null) klasse += vis === o.last ? " last" : " venter";
         const indre = `<span class="bw-bokstav" aria-hidden="true">${BOKSTAVER[vis]}</span><span class="bw-tekst"><span class="vh">${BOKSTAVER[vis]}: </span>${esc(q.a[ai])}</span>${merke}`;
         return `<li>${trykkbar ? `<button class="${klasse}" data-h="${h}" data-v="${vis}">${indre}</button>` : `<div class="${klasse}">${indre}</div>`}</li>`;
       })
@@ -396,6 +402,7 @@
 
   function sporsmalSkjerm(S) {
     const sp = S.spill;
+    if (paNett(sp)) return nettSkjerm(S);
     const q = naa(sp);
     if (sp.fase === "hvem") return hvemSkjerm(sp, q);
     const siste = sp.nr + 1 >= sp.liste.length;
@@ -462,8 +469,9 @@
         .join("")}</ol>`;
       return `<div class="banner aksent">${R.figur()}<p class="etikett">${esc(R.t("{navn} fikk", { navn: R.navn(0) }))}</p><h1 id="skjerm-tittel">${esc(R.t("{n} av {antall} riktige", { n: riktige, antall }))}</h1><p class="ingress">${esc(vurdering(antall ? riktige / antall : 0))} <b class="bw-sum">${poengTekst(sp.poeng[0])}</b></p>${rekke}</div>${rekord}`;
     }
-    const topp = Math.max(...sp.poeng);
-    const vinnere = sp.poeng.map((p, i) => (p === topp ? i : -1)).filter((i) => i >= 0);
+    const med = inne(sp);
+    const topp = Math.max(...med.map((i) => sp.poeng[i]));
+    const vinnere = med.filter((i) => sp.poeng[i] === topp);
     if (topp <= 0)
       return `<div class="banner">${R.figur()}<p class="etikett">${esc(R.t("Kåringen"))}</p><h1 id="skjerm-tittel">${esc(R.t("Ingen poeng i dag"))}</h1><p class="ingress">${esc(R.t("Kanskje en lettere runde neste gang?"))}</p></div>`;
     const navn = vinnere.map((i) => deltakerNavn(sp, i));
@@ -592,10 +600,391 @@
     R.si(`${R.t("Riktig svar: {bokstav}, {svar}.", { bokstav: BOKSTAVER[riktigVis], svar: q.a[q.r] })} ${q.fakta || ""}`);
   }
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // Every player on their own phone, 2–12, each for themselves (no teams). The moves:
+  //   { svar: v, q }    my answer to question q: the option's place on the screen (0–3), or −1 for
+  //                     «Jeg vet ikke» and for a clock that ran out – one move per player per question;
+  //   { vis: q }        the leader shows the answer to question q without waiting for the phones that
+  //                     have not answered (one that fell asleep) – after having answered itself;
+  //   { neste: steg }   the leader goes on: the next question, a tie-break question or «Kåringen».
+  // Anything else, or anything the rules don't allow now, is ignored on every phone. The leader is
+  // the host – or, when the host has left, the first seat still in. The questions, the order of the
+  // options and the tie-break questions come from the room's seed (never from this phone's own
+  // deck); categories, level, length and the clock are the host's. When everyone still in has
+  // answered, the answer and who got it are shown on every phone and the points are given (★ = 1,
+  // ★★ = 2, ★★★ = 3). A shared lead after the last question: up to three tie-break questions that
+  // only those leaders answer. A seat that left is never waited for and is not ranked.
+  // The clock (the host's choice) runs on each phone by itself: twenty seconds from when the
+  // question came up on it (the end time is kept on the phone, R.nett.hemmelig, so a reload gives
+  // no new ones); when they are out the phone answers −1 – once. No move is ever sent on a
+  // repeating timer. A phone that has answered OWES its answer until it is in the room's list:
+  // etter() sends it again when another move took its place, and when the line is back.
+  // Friends level: an answer is a move from its seat in the room's list (kept in the room, deleted
+  // with it, at the latest after 24 hours). The screens show nobody's answer before the reveal (this
+  // phone's own choice is marked on this phone alone), but a modified phone could read the list –
+  // and the right answers are in every phone's question data.
+  const meg = () => (R.nett ? R.nett.meg() : -1);
+  const leder = (sp) => inne(sp)[0];
+  // Those who answer the question on the screen: everyone still in – on a tie-break question only
+  // the ones who share the lead.
+  const svarere = (sp) => inne(sp).filter((i) => !erUtslag(sp) || sp.utslag.includes(i));
+  let skylder = null; // the answer this phone owes: { oppgave, t }
+  let sendtVed = -1; // the moves played on this phone when it was last sent
+  let linjeBrutt = false; // the line has been down since then
+  let antallTrekk = 0; // moves played on this phone in this match
+  let tegnes = false; // a live move changed the state: etter() draws
+  let vistFase = ""; // the phase this phone's screen shows (a new question is drawn as a new screen)
+  let feireNett = false; // the match ended on this phone just now (not a replay)
+
+  // The questions of a match, in the room's order: the same plan as lagRunde, and up to three more
+  // for tie-breaks (hard ones first).
+  function nettRunde(o, fro) {
+    const valgt = new Set(o.kategorier);
+    const rekke = R.stokk(
+      ALLE.map((_, i) => i),
+      R.nett.tilfeldig(fro, "sporsmal"),
+    );
+    const brukt = new Set();
+    const ta = (passer) => {
+      const i = rekke.find((x) => !brukt.has(x) && passer(ALLE[x]));
+      if (i == null) return -1;
+      brukt.add(i);
+      return i;
+    };
+    const liste = [];
+    for (const niva of nivaPlan(o)) {
+      let i = ta((q) => valgt.has(q.k) && q.n === niva);
+      if (i < 0) i = ta((q) => valgt.has(q.k));
+      if (i < 0) break;
+      liste.push(i);
+    }
+    const reserve = [];
+    for (let k = 0; k < MAKS_UTSLAG; k++) {
+      let i = ta((q) => valgt.has(q.k) && q.n === 3);
+      if (i < 0) i = ta((q) => valgt.has(q.k));
+      if (i < 0) i = ta(() => true);
+      if (i >= 0) reserve.push(i);
+    }
+    const tilfeldig = R.nett.tilfeldig(fro, "svar");
+    const medRekke = (i) => rekkefolge(ALLE[i], tilfeldig);
+    return { liste, rekke: liste.map(medRekke), reserve: reserve.map((i) => ({ q: i, rekke: medRekke(i) })) };
+  }
+  // The answer is shown: the points of the ones who got it.
+  function nettAvslor(sp) {
+    const q = naa(sp);
+    const riktigVis = sp.rekke[sp.nr].indexOf(q.r);
+    sp.riktige = svarere(sp).filter((i) => sp.inn[i] === riktigVis);
+    for (const i of sp.riktige) {
+      sp.poeng[i] += q.n;
+      sp.treff[i] += 1;
+    }
+    sp.logg.push({ q: sp.liste[sp.nr], riktige: sp.riktige.slice(), valgt: null });
+    sp.fase = "svar";
+  }
+  // The seats still in that share the lead ([] when one leads alone, or nobody has points).
+  function nettLike(sp) {
+    const med = inne(sp);
+    const topp = Math.max(...med.map((i) => sp.poeng[i]));
+    const like = med.filter((i) => sp.poeng[i] === topp);
+    return topp > 0 && like.length > 1 ? like : [];
+  }
+  const blirUtslag = (sp) => sp.nr + 1 >= sp.liste.length && nettLike(sp).length > 1 && sp.utslagNr < MAKS_UTSLAG && sp.reserve.length > 0;
+  function nettNeste(sp) {
+    if (sp.nr + 1 >= sp.liste.length) {
+      if (!blirUtslag(sp)) {
+        sp.ferdig = true;
+        return;
+      }
+      const x = sp.reserve.shift();
+      sp.utslag = nettLike(sp);
+      sp.liste.push(x.q);
+      sp.rekke.push(x.rekke);
+      sp.utslagNr += 1;
+    }
+    sp.nr += 1;
+    sp.fase = "sporsmal";
+    sp.riktige = [];
+    sp.inn = Array(sp.deltakere).fill(null);
+  }
+
+  // What this phone is to do now ("" = nothing): my answer.
+  function minOppgave(sp) {
+    const i = meg();
+    if (!paNett(sp) || sp.ferdig || i < 0 || sp.fase !== "sporsmal" || sp.inn[i] != null || !svarere(sp).includes(i)) return "";
+    return `svar:${sp.fro}:${sp.nr}`;
+  }
+  // The options can be tapped: I am to answer and have not chosen.
+  const kanSvare = (sp) => !!minOppgave(sp) && !(skylder && skylder.oppgave === minOppgave(sp));
+  const styrer = (sp) => paNett(sp) && R.nett.erMeg(leder(sp));
+  const fasenokkel = (sp) => (sp.ferdig ? "slutt" : `${sp.fase}:${sp.nr}`);
+  const tellerTekst = (sp) => {
+    const med = svarere(sp);
+    return R.t("{n} av {m} har svart", { n: med.filter((i) => sp.inn[i] != null).length, m: med.length });
+  };
+  // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
+  function sendNa() {
+    if (!skylder) return false;
+    if (!R.nett.tilkoblet()) linjeBrutt = true;
+    if (!R.nett.send(skylder.t)) return false;
+    sendtVed = antallTrekk;
+    linjeBrutt = false;
+    return true;
+  }
+  // This phone answers (a tap, or its clock ran out): from now on it owes that answer.
+  function svarNett(S, v) {
+    const sp = S.spill;
+    const oppgave = minOppgave(sp);
+    if (!oppgave || !kanSvare(sp)) return;
+    R.stoppTimere();
+    skylder = { oppgave, t: { svar: v, q: sp.nr } };
+    sendNa();
+    if (S === R.S && S.skjerm === "sporsmal") R.vis();
+  }
+
+  // ----- The clock on the net -----
+  function nettKlokkeHtml(sp) {
+    if (!kanSvare(sp)) return "";
+    const t = R.timer("bw-klokke");
+    return `<div class="bw-klokke" id="bw-klokke" role="timer" aria-label="${esc(R.t("Klokke, {n} sekunder.", { n: SEKUNDER }))}">
+      <span class="timer-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="spor" cx="60" cy="60" r="54"/><circle class="fyll" cx="60" cy="60" r="54"/></svg><span class="bw-tid">${t ? Math.ceil(t.igjen) : SEKUNDER}</span></span>
+    </div>`;
+  }
+  function nettKlokke(S) {
+    const sp = S.spill;
+    if (!sp.klokke || !kanSvare(sp) || !R.$("#bw-klokke")) return;
+    const oppgave = minOppgave(sp);
+    let slutt = 0;
+    try {
+      const x = R.nett.hemmelig();
+      if (x && x.n === oppgave && Number.isFinite(x.slutt)) slutt = x.slutt;
+      else R.nett.hemmelig({ n: oppgave, slutt: (slutt = Date.now() + SEKUNDER * 1000) });
+    } catch (e) {
+      slutt = Date.now() + SEKUNDER * 1000; // (the store is closed: the clock still runs)
+    }
+    new R.Timer({
+      id: "bw-klokke",
+      sekunder: R.klamp((slutt - Date.now()) / 1000, 0.05, SEKUNDER),
+      vedTikk(sek) {
+        const tid = R.$("#bw-klokke .bw-tid");
+        if (tid) tid.textContent = String(sek);
+      },
+      vedSlutt() {
+        // Time is up on this phone: it answers «vet ikke» – once.
+        const na = R.S && R.S.spill;
+        if (!paNett(na) || minOppgave(na) !== oppgave || !kanSvare(na)) return;
+        R.toast(R.t("Tiden er ute!"));
+        svarNett(R.S, -1);
+      },
+    }).start();
+  }
+
+  // ----- The screen on the net -----
+  function nettSkjerm(S) {
+    const sp = S.spill;
+    const q = naa(sp);
+    const i = meg();
+    const med = svarere(sp);
+    const lenker = (...ekstra) => `<div class="bw-valgfri">${R.ui.lenkerad(...ekstra, R.ui.lenke(R.t("Stillingen"), "stilling"), R.ui.lenke(R.t("Avslutt"), "avslutt"))}</div>`;
+    const utslag = erUtslag(sp)
+      ? `<p class="hjelp bw-hint"><b>${esc(R.t("Utslagsspørsmål!"))}</b> ${esc(R.t("{navn} har like mange poeng. Bare de kan få poeng nå.", { navn: oppramsing(sp.utslag.map((k) => R.navn(k))) }))}</p>`
+      : "";
+    if (sp.fase === "sporsmal") {
+      const kan = kanSvare(sp);
+      if (kan) {
+        const hint = utslag || (sp.nr === 0 ? `<p class="hjelp bw-hint">${esc(R.t("Trykk på svaret ditt. Fasiten kommer når alle har svart."))}</p>` : "");
+        return `${statusHtml(sp)}${kortHtml(sp, q)}${valgHtml(sp, q, "n-svar", { trykkbar: true })}${hint}${R.ui.dokk(R.ui.knapp(R.t("Jeg vet ikke"), "n-svar", { variant: "papir", v: -1 }), lenker())}`;
+      }
+      // My own choice, on this phone alone: in the room's list, or on its way there.
+      const mitt = sp.inn[i] != null ? sp.inn[i] : skylder && skylder.oppgave === minOppgave(sp) ? skylder.t.svar : null;
+      const sagt = !med.includes(i) ? "" : mitt != null && mitt >= 0 ? R.t("Svaret ditt er låst.") : R.t("Du svarte «vet ikke».");
+      const venter = `<p class="hjelp bw-laast" role="status">${esc([sagt, tellerTekst(sp)].filter(Boolean).join(" "))}</p>`;
+      // The leader may show the answer without the phones that have not answered.
+      const visNa = styrer(sp) && !minOppgave(sp) && sp.inn.some((x) => x != null) ? R.ui.lenke(R.t("Vis svaret nå"), "n-vis") : "";
+      return `${statusHtml(sp)}${kortHtml(sp, q)}${valgHtml(sp, q, "n-svar", { trykkbar: false, last: mitt != null && mitt >= 0 ? mitt : -1 })}${utslag}${venter}${R.ui.dokk(lenker(visNa))}`;
+    }
+    const riktigVis = sp.rekke[sp.nr].indexOf(q.r);
+    const mitt = sp.inn[i];
+    let dom = "";
+    if (sp.riktige.includes(i)) dom = `<p class="bw-dom riktig" role="status"><span class="bw-dom-ord">${esc(R.t("Riktig!"))}</span> <span>+${poengTekst(q.n)}</span></p>`;
+    else if (mitt != null && mitt >= 0)
+      dom = `<p class="bw-dom feil" role="status"><span class="bw-dom-ord">${esc(R.t("Feil"))}</span> <span>${esc(R.t("Riktig svar er {bokstav}", { bokstav: BOKSTAVER[riktigVis] }))}</span></p>`;
+    else if (med.includes(i)) dom = `<p class="bw-dom" role="status"><span class="bw-dom-ord">${esc(R.t("Fasit"))}</span> <span>${esc(R.t("Ingen poeng denne gangen"))}</span></p>`;
+    const hvem = `<p class="hjelp bw-hvem-rett">${esc(R.t("Riktig: {navn}", { navn: sp.riktige.length ? oppramsing(sp.riktige.map((k) => R.navn(k))) : R.t("Ingen") }))}</p>`;
+    const tilSlutt = sp.nr + 1 >= sp.liste.length && !blirUtslag(sp);
+    const videre = styrer(sp)
+      ? R.ui.knapp(tilSlutt ? R.t("Se kåringen") : R.t("Neste spørsmål"), "n-neste", { ikon: tilSlutt ? "🏆" : "→" })
+      : `<p class="hjelp bw-nett-linje">${esc(R.t("{navn} går videre når dere er klare.", { navn: R.navn(leder(sp)) }))}</p>`;
+    // (The shared pieces mark «ditt svar» from sp.valgt: here it is this phone's own answer.)
+    const visning = Object.assign({}, sp, { valgt: mitt != null && mitt >= 0 ? mitt : null });
+    return `${statusHtml(sp)}${kortHtml(sp, q)}${valgHtml(visning, q, "n-svar", { trykkbar: false })}${dom}${hvem}${faktaHtml(q)}${R.ui.dokk(videre, lenker())}`;
+  }
+  // After a live move: a new question is a new screen; the reveal lights up the one that is there.
+  function nettTegn(S) {
+    const sp = S.spill;
+    if (R.S !== S || !S.skjerm || S.skjerm === "nett" || !paNett(sp) || !R.$("#skjerm")) return;
+    const mal = NETT.skjerm(S);
+    const nokkel = fasenokkel(sp);
+    if (S.skjerm === mal && nokkel === vistFase) return R.vis();
+    const samme = S.skjerm === mal && sp.fase === "svar" && vistFase === `sporsmal:${sp.nr}`;
+    vistFase = nokkel;
+    if (sp.ferdig) {
+      feireNett = true;
+      return R.gaTil(mal);
+    }
+    if (sp.fase === "svar") {
+      const q = naa(sp);
+      const i = meg();
+      R.stoppTimere();
+      R.lukkArk();
+      if (sp.riktige.includes(i)) {
+        R.lyd.riktig();
+        R.vibrer([30, 40, 60]);
+      } else if (sp.inn[i] != null && sp.inn[i] >= 0) {
+        R.lyd.feil();
+        R.vibrer(120);
+      } else R.lyd.pling();
+      if (samme) R.vis();
+      else R.gaTil(mal);
+      visFakta();
+      R.si(`${R.t("Riktig svar: {bokstav}, {svar}.", { bokstav: BOKSTAVER[sp.rekke[sp.nr].indexOf(q.r)], svar: q.a[q.r] })} ${q.fakta || ""}`);
+      return;
+    }
+    if (erUtslag(sp)) R.toast(R.t("Uavgjort! {navn} får et utslagsspørsmål", { navn: oppramsing(sp.utslag.map((k) => R.navn(k))) }));
+    R.gaTil(mal);
+  }
+
+  const NETT = {
+    min: 2,
+    maks: 12,
+    // The host's own settings: categories, level, length and the clock.
+    oppsett: (S) => ({ kategorier: S.oppsett.kategorier.slice(), niva: S.oppsett.niva, lengde: S.oppsett.lengde, klokke: !!S.oppsett.klokke }),
+    oppsettTekst: (o) => {
+      const x = o || {};
+      const antall = (Array.isArray(x.kategorier) ? x.kategorier : []).filter((id) => kategori(id)).length;
+      const niva = NIVAER.includes(String(x.niva)) ? String(x.niva) : "blandet";
+      return [
+        antall && antall < KATEGORIER.length ? R.flertall(antall, "kategori", "kategorier") : R.t("Alle kategorier"),
+        niva === "blandet" ? R.t("Blandet") : NIVA[niva],
+        R.t("{n} spørsmål", { n: LENGDER.includes(x.lengde) ? x.lengde : 10 }),
+        x.klokke === true ? R.t("Klokke på {n} s", { n: SEKUNDER }) : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    },
+    start(S, okt) {
+      const o = okt.oppsett || {};
+      const n = R.klamp(okt.antall || 2, 2, 12);
+      const kategorier = (Array.isArray(o.kategorier) ? o.kategorier : []).filter((id) => kategori(id));
+      const oppsett = { kategorier: kategorier.length ? kategorier : STANDARD_KAT.slice(), niva: NIVAER.includes(String(o.niva)) ? String(o.niva) : "blandet", lengde: LENGDER.includes(o.lengde) ? o.lengde : 10 };
+      let runde = nettRunde(oppsett, okt.fro);
+      if (!runde.liste.length) runde = nettRunde(Object.assign({}, oppsett, { kategorier: KATEGORIER.map((k) => k.id) }), okt.fro);
+      S.spill = {
+        nett: true,
+        fro: okt.fro >>> 0,
+        modus: "spillere",
+        niva: oppsett.niva,
+        deltakere: n,
+        klokke: o.klokke === true,
+        liste: runde.liste,
+        rekke: runde.rekke,
+        reserve: runde.reserve,
+        nr: 0,
+        fase: "sporsmal",
+        inn: Array(n).fill(null), // the answers to the question on the screen, by seat
+        riktige: [],
+        valgt: null,
+        poeng: Array(n).fill(0),
+        treff: Array(n).fill(0),
+        logg: [],
+        angre: null,
+        ferdig: false,
+        ute: [],
+        steg: 0,
+        utslag: null,
+        utslagNr: 0,
+      };
+      skylder = null;
+      sendtVed = -1;
+      linjeBrutt = false;
+      antallTrekk = 0;
+      tegnes = false;
+      vistFase = "";
+      feireNett = false;
+    },
+    trekk(S, t, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !t || typeof t !== "object" || !(sete >= 0 && sete < sp.deltakere) || ute(sp, sete)) return;
+      if (sp.fase === "sporsmal" && Number.isInteger(t.svar)) {
+        if (t.q !== sp.nr || t.svar < -1 || t.svar > 3 || sp.inn[sete] != null || !svarere(sp).includes(sete)) return;
+        sp.inn[sete] = t.svar;
+        if (svarere(sp).every((i) => sp.inn[i] != null)) nettAvslor(sp);
+      } else if (sp.fase === "sporsmal" && Number.isInteger(t.vis)) {
+        // From the leader, who has answered if it is to answer – and never before the first answer is in.
+        if (t.vis !== sp.nr || sete !== leder(sp) || (svarere(sp).includes(sete) && sp.inn[sete] == null) || !sp.inn.some((x) => x != null)) return;
+        nettAvslor(sp);
+      } else if (sp.fase === "svar" && Number.isInteger(t.neste)) {
+        if (t.neste !== sp.steg || sete !== leder(sp)) return;
+        sp.steg += 1;
+        nettNeste(sp);
+      } else return;
+      if (!okt.gjenspill) tegnes = true;
+    },
+    // The seat left: never waited for again, the next seat leads if it led, and it is not ranked.
+    // When it shared the lead in a tie-break and only one of those is left, the match is settled.
+    borte(S, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !(sete >= 0 && sete < sp.deltakere) || ute(sp, sete)) return;
+      sp.ute.push(sete);
+      if (inne(sp).length < 2) sp.ferdig = true; // (the room ends the match before this happens)
+      else if (sp.fase === "sporsmal") {
+        sp.inn[sete] = null;
+        if (erUtslag(sp)) {
+          sp.utslag = sp.utslag.filter((i) => i !== sete);
+          if (sp.utslag.length < 2) sp.ferdig = true;
+        }
+        const med = svarere(sp);
+        if (!sp.ferdig && med.some((i) => sp.inn[i] != null) && med.every((i) => sp.inn[i] != null)) nettAvslor(sp);
+      }
+      if (!okt.gjenspill) tegnes = true;
+    },
+    skjerm: (S) => (!S.spill || S.spill.ferdig ? "slutt" : "sporsmal"),
+    // Answering: my turn while I have not, else the first one still to; then the leader.
+    tur(S) {
+      const sp = S.spill;
+      // (The kit asks whose turn it is also when the line goes: that is where this phone notices
+      // that whatever it had on its way is gone.)
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (!paNett(sp) || sp.ferdig) return null;
+      if (sp.fase !== "sporsmal") return leder(sp);
+      if (minOppgave(sp)) return meg();
+      const mangler = svarere(sp).find((i) => sp.inn[i] == null);
+      return mangler == null ? null : mangler;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.ferdig,
+    // After every live move, a replay, a move the room dropped, and when the line is back with
+    // nothing new: the answer this phone owes goes again – once per call, never on a timer – when
+    // it is not in the room's list, nothing of ours is on its way, the line is up, and either a move
+    // has been played since it was last sent (it took its place) or the line has been down since.
+    etter(S) {
+      const sp = S.spill;
+      if (!paNett(sp)) return;
+      if (!R.nett.tilkoblet()) linjeBrutt = true;
+      if (skylder && skylder.oppgave !== minOppgave(sp)) skylder = null;
+      if (skylder && R.nett.tilkoblet() && !R.nett.venter() && (antallTrekk > sendtVed || linjeBrutt)) sendNa();
+      if (tegnes) {
+        tegnes = false;
+        nettTegn(S);
+      }
+    },
+  };
+
   // ---------- The game ----------
 
   R.start({
     id: ID,
+    nett: NETT,
     _dagens: { sporsmal: dagensSporsmal, syklus: SYKLUS, start: DAGENS_START, delTekst }, // for test/spill/bedreviteren.e2e.mjs
     versjon: 1,
     liggende: true, // landscape phones: the kit may move every dock to the side column, also those with the game's own buttons in them
@@ -661,6 +1050,7 @@
         R.t("Trykket feil? «Angre» øverst på neste spørsmål tar poengene tilbake."),
         R.t("«Blandet» starter lett og blir vanskeligere mot slutten."),
         R.t("Dagens fem: fem nye spørsmål hver dag, de samme for alle. Når du deler resultatet, røper du ikke svarene."),
+        R.t("På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart."),
       ],
     },
 
@@ -681,7 +1071,7 @@
               : d && d.svar.length
                 ? knapp(`${R.t("Fortsett dagens fem")} · ${d.svar.length}/${DAGENS_ANTALL}`, "dagens")
                 : knapp(R.t("Dagens fem"), "dagens", { variant: dagensForst ? "stor" : "", ikon: "📅" });
-          const ekstra = (sp && sp.ferdig ? R.ui.knapp2(R.t("Se kåringen"), "resultat") : "") + R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const ekstra = (sp && sp.ferdig ? R.ui.knapp2(R.t("Se kåringen"), "resultat") : "") + (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler");
           return R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Fire svar. Bare ett er riktig."))}<br><em>${esc(R.t("Hvem er den største bedreviteren?"))}</em>`,
             knapperHtml: dagensForst
@@ -760,6 +1150,7 @@
         vis: sporsmalSkjerm,
         inn(S) {
           R.holdVaken();
+          if (paNett(S.spill)) vistFase = fasenokkel(S.spill);
           startKlokke(S);
         },
       },
@@ -802,14 +1193,23 @@
             ${bannerHtml(sp)}
             ${flere ? R.ui.pall(rader(sp)) + R.ui.poengliste(rader(sp)) : ""}
             <div class="stabel">${R.ui.knapp2(R.t("Se fasiten"), "fasit", { ikon: "📋" })}</div>
-            ${R.ui.flereSpill(sp.modus === "spillere" ? { antall: sp.deltakere } : {})}
+            ${
+              paNett(sp)
+                ? R.nett.sluttDokk()
+                : `${R.ui.flereSpill(sp.modus === "spillere" ? { antall: sp.deltakere } : {})}
             ${R.ui.dokk(
               R.ui.knapp(R.t("Spill igjen"), "igjen", { ikon: "🔁" }),
               R.ui.lenkerad(angreLenke(sp), R.ui.lenke(R.t("Endre oppsett"), "endre"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`),
-            )}`;
+            )}`
+            }`;
         },
         inn(S) {
           R.slippVaken();
+          if (paNett(S.spill)) {
+            vistFase = fasenokkel(S.spill);
+            if (!feireNett) return; // a reload: the party was held already
+            feireNett = false;
+          }
           feir(S.spill);
         },
       },
@@ -1061,6 +1461,19 @@
       igjen(el, e, S) {
         S.spill = null;
         H.start(el, e, S);
+      },
+      // ----- On the net -----
+      "n-svar"(el, e, S) {
+        const v = Number(el.dataset.v);
+        if (paNett(S.spill) && Number.isInteger(v) && v >= -1 && v <= 3) svarNett(S, v);
+      },
+      "n-vis"(el, e, S) {
+        const sp = S.spill;
+        if (paNett(sp) && styrer(sp) && sp.fase === "sporsmal" && !R.nett.venter()) R.nett.send({ vis: sp.nr });
+      },
+      "n-neste"(el, e, S) {
+        const sp = S.spill;
+        if (paNett(sp) && styrer(sp) && sp.fase === "svar" && !R.nett.venter()) R.nett.send({ neste: sp.steg });
       },
     }),
   });

@@ -138,5 +138,16 @@
   "Tilbake til quizen": "Tilbage til quizzen",
   "Avslutte quizen?": "Afslutte quizzen?",
   "Poengene blir borte, men dere kan alltid starte en ny.": "Pointene forsvinder, men I kan altid starte en ny.",
-  "poeng|poeng": { "one": "point", "other": "point" }
+  "poeng|poeng": { "one": "point", "other": "point" },
+  "{n} av {m} har svart": "{n} af {m} har svaret",
+  "Klokke, {n} sekunder.": "Ur, {n} sekunder.",
+  "Trykk på svaret ditt. Fasiten kommer når alle har svart.": "Tryk på dit svar. Facit kommer, når alle har svaret.",
+  "Jeg vet ikke": "Jeg ved det ikke",
+  "Svaret ditt er låst.": "Dit svar er låst.",
+  "Du svarte «vet ikke».": "Du svarede »ved ikke«.",
+  "Vis svaret nå": "Vis svaret nu",
+  "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
+  "Alle kategorier": "Alle kategorier",
+  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart.": "Online har alle det samme spørgsmål på hver sin mobil og svarer i hemmelighed. Facit kommer, når alle har svaret.",
+  "kategori|kategorier": {"one": "kategori", "other": "kategorier"}
 }
