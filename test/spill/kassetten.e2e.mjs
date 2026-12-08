@@ -7,7 +7,7 @@
 
 const ORD = {
   nb: { vinner: (n) => `${n} vinner!`, kaaring: "kåringen", nektet: /ikke tillatt/, motor: /kom ikke i gang\. Trykk en gang til/ },
-  en: { vinner: (n) => `${n} wins!`, kaaring: "the results", nektet: /wasn't allowed/, motor: /didn't get going\. Tap once more/ },
+  en: { vinner: (n) => `${n} wins!`, kaaring: "the results", nektet: /wasn't allowed/, motor: /sound didn't start\. Tap again/ },
   da: { vinner: (n) => `${n} vinder!`, kaaring: "kåringen", nektet: /ikke tilladt/, motor: /kom ikke i gang\. Tryk en gang til/ },
 };
 const ordNa = `(() => { const d = window.RUSJ_DATA.kassett; const alle = d.ord.concat(d.setninger); return alle[Rusj.S.spill.na.q]; })()`;
