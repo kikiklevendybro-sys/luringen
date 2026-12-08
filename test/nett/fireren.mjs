@@ -34,7 +34,9 @@ export default async function (t) {
   await b.ventSkjerm("spill");
   t.sjekk((await a.nettMeg()) === 0 && (await b.nettMeg()) === 1, "Plassene er ikke 0 (vert) og 1 (venn)");
   const navnA = await a.js(`Array.from(document.querySelectorAll(".fi-navn")).map((x) => x.textContent).join("|")`);
-  t.sjekk(navnA === "Spiller 1|Testspiller B", `Navnene i stillingen hos A: ${navnA}`);
+  // The host typed no nickname: «Spiller 1» in the edition's own words.
+  const spiller1 = await a.js(`Rusj.t("Spiller {n}", { n: 1 })`);
+  t.sjekk(navnA === `${spiller1}|Testspiller B`, `Navnene i stillingen hos A: ${navnA}`);
   await a.bilde("kamp-start");
   await b.bilde("kamp-start");
 
