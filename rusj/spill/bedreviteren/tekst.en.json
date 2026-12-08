@@ -151,7 +151,7 @@
   "Trykk på svaret ditt.": "Tap your answer.",
   "Fasiten kommer når alle har svart, eller når du viser den.": "The right one is shown when everyone has answered, or when you show it.",
   "Fasiten kommer når alle har svart, eller når {navn} viser den.": "The right one is shown when everyone has answered, or when {navn} shows it.",
-  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå».": "Online, everyone has the same question on their own phone and answers in secret. The right answer is shown when everyone has answered, or when the host chooses ‘Show the answer now’.",
   "Svaret ditt kom for sent": "Your answer came too late",
-  "{navn} viste fasiten før det kom fram.": "{navn} showed the right answer before it arrived."
+  "{navn} viste fasiten før det kom fram.": "{navn} showed the right answer before it arrived.",
+  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når den som går videre til neste spørsmål, velger «Vis svaret nå».": "Online, everyone has the same question on their own phone and answers in secret. The right answer is shown when everyone has answered, or when the player who moves on to the next question chooses ‘Show the answer now’."
 }

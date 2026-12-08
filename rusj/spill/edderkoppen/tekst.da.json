@@ -110,8 +110,8 @@
   "Vis kåringen uten å vente": "Vis kåringen uden at vente",
   "På nett leter alle samtidig i det samme rutenettet på hver sin mobil. Der går klokka hele tiden. Ordene sammenlignes når alle har levert, eller når en av dere viser kåringen uten å vente.": "Online leder alle samtidig i det samme net på hver sin mobil. Der går uret hele tiden. Ordene sammenlignes, når alle har afleveret, eller når en af jer viser kåringen uden at vente.",
   "Vise kåringen uten å vente?": "Vis kåringen uden at vente?",
-  "{navn} leter fortsatt og får ingen poeng hvis du ikke venter.|{navn} leter fortsatt og får ingen poeng hvis du ikke venter.": {"one": "{navn} leder stadig og får ingen point, hvis du ikke venter.", "other": "{navn} leder stadig og får ingen point, hvis du ikke venter."},
   "Vis kåringen": "Vis kåringen",
   "Vent": "Vent",
-  "{hvem} viste kåringen før {navn} hadde levert.": "{hvem} viste kåringen, før {navn} havde afleveret."
+  "{hvem} viste kåringen før {navn} hadde levert.": "{hvem} viste kåringen, før {navn} havde afleveret.",
+  "{navn} har ikke levert ennå og får ingen poeng hvis du ikke venter.|{navn} har ikke levert ennå og får ingen poeng hvis du ikke venter.": {"one": "{navn} har ikke afleveret endnu og får ingen point, hvis du ikke venter.", "other": "{navn} har ikke afleveret endnu og får ingen point, hvis du ikke venter."}
 }

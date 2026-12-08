@@ -244,7 +244,7 @@ export default async function (t) {
         await stopp(tlf[1], ctx);
       },
       async (tlf, sp, ctx) => {
-        // A's own three minutes are well out: the button comes. It says who is still hunting and
+        // A's own three minutes are well out: the button comes. It says who has not delivered and
         // asks once more; «Vent» sends nothing, «Vis kåringen» shows «Kåringen» without C – and
         // «Kåringen» says so on every phone.
         const a = tlf[0];
@@ -255,8 +255,8 @@ export default async function (t) {
         await a.klikk('#skjerm [data-h="n-lukk"]');
         await a.vent(`!document.querySelector("#ark").hidden && document.querySelector('#ark [data-h="ark-svar"][data-v="ja"]')`, 3000);
         const spurt = await a.js(`document.querySelector("#ark-innhold").innerText`);
-        t.sjekk(spurt.includes("Testspiller C") && !spurt.includes("Testspiller B"), `Spørsmålet sier ikke hvem som leter fortsatt («${spurt.replace(/\s+/g, " ")}»)`);
-        if (t.norsk) t.sjekk(/Testspiller C leter fortsatt og får ingen poeng hvis du ikke venter\./.test(spurt), `Feil tekst i spørsmålet («${spurt.replace(/\s+/g, " ")}»)`);
+        t.sjekk(spurt.includes("Testspiller C") && !spurt.includes("Testspiller B"), `Spørsmålet sier ikke hvem som ikke har levert («${spurt.replace(/\s+/g, " ")}»)`);
+        if (t.norsk) t.sjekk(/Testspiller C har ikke levert ennå og får ingen poeng hvis du ikke venter\./.test(spurt), `Feil tekst i spørsmålet («${spurt.replace(/\s+/g, " ")}»)`);
         await a.bilde("lukke-sporsmal");
         await a.klikk('#ark [data-h="ark-svar"][data-v="nei"]');
         await t.sov(500);

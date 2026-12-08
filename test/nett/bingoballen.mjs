@@ -267,8 +267,9 @@ export default async function (t) {
           tavle = 2;
           return false;
         }
-        if (!nyttMaal && sp.steg === 1 && sp.fase === "trekk" && sp.vinnere[sp.vinnere.length - 1].ball === sp.trukket) {
-          // A played on: every phone says what they play for now (until the next ball).
+        if (!nyttMaal && sp.steg === 1 && sp.fase === "trekk" && sp.lukket[0] === sp.trukket) {
+          // A played on (no ball since): every phone says what they play for now (until the next
+          // ball). (Not from the last winner: a late shout for the line can stand last in the list.)
           for (const p of tlf) {
             const l = lokale.get(p);
             if (l.kanRope) continue;

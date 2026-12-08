@@ -324,12 +324,22 @@
   //                     winner of the goal it shouted for (shared with the others), and the game
   //                     goes on as it is. No clock is needed: a shout can name a goal that is closed
   //                     only with balls drawn while it was open (sp.lukket), never a goal that is not
-  //                     reached or balls that are not drawn, and each seat's shouts only go forward;
+  //                     reached or balls that are not drawn. And a seat's shout must be made after
+  //                     its last one was judged (sp.sistRop keeps the goal and the ball count that
+  //                     one was judged at): however many shouts a phone sends, the rules judge at
+  //                     most one per seat per ball drawn for the goal played for, and one per seat
+  //                     for a goal that is closed. (Not «only the last ball or the one before»: a
+  //                     phone that was off the line over several balls still owes the shout it
+  //                     made, and that one counts with the balls it names.) So a seat whose wrong
+  //                     shout was crossed by a ball waits for the next one, as after any wrong shout;
   //   { videre: steg }  the caller plays on for the next goal (two lines, a full house);
   //   { slutt: steg }   the caller ends the game: «Kåringen».
   // Anything else, or anything the rules don't allow now, is ignored on every phone. The caller is
   // the host – or, when the host has left, the first seat still in. A seat that left is not
-  // listed among the winners. Every phone marks its own card by hand; the marks stay on the phone
+  // listed among the winners. The match is won by whoever took the highest goal that was taken:
+  // sp.vinnere stands in the order the shouts came in, and a late one for a closed goal can come
+  // after the winners of the goals that followed (toppMaal). Every phone marks its own card by
+  // hand; the marks stay on the phone
   // (R.nett.hemmelig) and only open the «BINGO!» button – what counts is the room's balls. A
   // phone that has shouted OWES that shout until it is in the room's list: etter() sends it again
   // when another move (a ball, another shout, «play on») took its place, and when the line is
@@ -352,9 +362,21 @@
   const MAALREKKE = ["rekke", "to", "full"];
   const ropRang = (maal, ball) => MAALREKKE.indexOf(maal) * 100 + ball;
   const harMaal = (sp, sete, maal) => sp.vinnere.some((v) => v.sete === sete && v.maal === maal);
-  const harVunnet = (sp, sete) => harMaal(sp, sete, sp.maal);
   // The winners of a goal that are still in.
   const vinnereAv = (sp, maal) => sp.vinnere.filter((v) => v.maal === maal && !sp.ute.includes(v.sete));
+  // The highest goal that one of these winners took (null: none) – whoever took it won the match.
+  const toppMaal = (v) => MAALREKKE.reduce((topp, m) => (v.some((x) => x.maal === m) ? m : topp), null);
+  // The rules take this shout from this seat now: the ball count it is judged at, or -1. It is the
+  // seat's next shout; its goal is the one played for or one that is closed (a goal that is not
+  // reached has no ball count to be open at); the balls it names were drawn while that goal was
+  // open; the seat does not have the goal; and it was made after the seat's last shout was judged.
+  function ropTil(sp, sete, t) {
+    const nr = MAALREKKE.indexOf(t.maal);
+    if (t.bingo !== sp.ropt[sete] || nr < 0 || !Number.isInteger(t.ved)) return -1;
+    const fra = nr ? sp.lukket[nr - 1] : 0; // the goal opened at this ball count …
+    const til = t.maal === sp.maal ? sp.trukket : sp.lukket[nr]; // … and this is the last one it is, or was, open at
+    return t.ved >= fra && t.ved <= til && ropRang(t.maal, t.ved) > sp.sistRop[sete] && !harMaal(sp, sete, t.maal) ? til : -1;
+  }
   let skylder = null; // the shout this phone owes: { oppgave, t }
   let sendtVed = -1; // the moves played on this phone when it was last sent
   let linjeBrutt = false; // the line has been down since then
@@ -398,7 +420,7 @@
     S.gjest = { nett: n, modus: "tall", fro: sp.fro, nr: meg(), merket, feiret: x && Number.isInteger(x.f) ? x.f : 0 };
     // A shout that had not got to the room when the page was loaded again is owed still.
     const r = x && x.r;
-    if (!skylder && r && typeof r === "object" && minOppgave(sp) && r.bingo === sp.ropt[meg()] && MAALREKKE.includes(r.maal) && Number.isInteger(r.ved)) {
+    if (!skylder && r && typeof r === "object" && minOppgave(sp) && ropTil(sp, meg(), r) >= 0) {
       skylder = { oppgave: minOppgave(sp), t: { bingo: r.bingo, maal: r.maal, ved: r.ved } };
       linjeBrutt = true; // (whatever the page before this one sent is not on its way any more)
     }
@@ -416,9 +438,10 @@
     if (!paNett(sp) || sp.ferdig || i < 0 || sp.ute.includes(i)) return "";
     return `rop:${sp.fro}:${sp.ropt[i]}`;
   }
-  // «BINGO!» can be tapped: the marks make up the goal, this seat does not have it already, no
-  // shout of its own is on its way, and it has not shouted since the last ball.
-  const kanRope = (sp, g) => !!g && !!minOppgave(sp) && !skylder && !harVunnet(sp, meg()) && ropRang(sp.maal, sp.trukket) > sp.sistRop[meg()] && merketHar(g, sp.maal);
+  // «BINGO!» can be tapped: the marks make up the goal, no shout of its own is on its way, and the
+  // rules would take one now (this seat does not have the goal, and a ball has come since its
+  // last shout was judged).
+  const kanRope = (sp, g) => !!g && !!minOppgave(sp) && !skylder && ropTil(sp, meg(), { bingo: sp.ropt[meg()], maal: sp.maal, ved: sp.trukket }) >= 0 && merketHar(g, sp.maal);
   // What the phone owes goes to the room. false: it did not go (no line, or a move of mine is on its way).
   function sendNa() {
     if (!skylder) return false;
@@ -517,10 +540,10 @@
   function nettSluttHtml(S) {
     const sp = S.spill;
     const v = sp.vinnere.filter((x) => !sp.ute.includes(x.sete));
-    const sisteMaal = v.length ? v[v.length - 1].maal : null;
-    const toppen = v.filter((x) => x.maal === sisteMaal).map((x) => R.navn(x.sete));
-    const rader = ["rekke", "to", "full"]
-      .filter((m) => v.some((x) => x.maal === m))
+    // (Not the goal of the last entry: a late shout for a closed goal can stand last in the list.)
+    const topp = toppMaal(v);
+    const toppen = v.filter((x) => x.maal === topp).map((x) => R.navn(x.sete));
+    const rader = MAALREKKE.filter((m) => v.some((x) => x.maal === m))
       .map(
         (m) =>
           `<li><span class="bb-premie">${esc(MAAL[m].navn)}</span><span class="bb-vinner">${esc(R.ramsOpp(v.filter((x) => x.maal === m).map((x) => R.navn(x.sete))))}</span><small>${esc(R.t("ball {n}", { n: Math.min(...v.filter((x) => x.maal === m).map((x) => x.ball)) }))}</small></li>`,
@@ -619,7 +642,7 @@
         vinnere: [], // { sete, maal, ball }
         rop: null, // the last shout: { sete, ok, mangler, maal } (told until the next ball)
         ropt: range(n).map(() => 0), // shouts per seat
-        sistRop: range(n).map(() => -1), // each seat's last shout: its goal and ball count (ropRang)
+        sistRop: range(n).map(() => -1), // each seat's last shout: its goal, and the ball count it was judged at (ropRang)
         lukket: [], // the ball count at which each goal was closed («play on»), in the order of the goals
         ute: [],
         steg: 0,
@@ -645,16 +668,15 @@
         sp.trukket += 1;
         sp.rop = null;
       } else if (Number.isInteger(t.bingo)) {
-        // The shout names its goal and its ball count. The goal is the one played for now, with
-        // balls that are drawn – or one that is closed, with balls drawn while it was open. One
-        // shout per seat per ball, only forwards, and none from a seat that has that goal already.
-        const nr = MAALREKKE.indexOf(t.maal);
-        if (t.bingo !== sp.ropt[sete] || nr < 0 || !Number.isInteger(t.ved)) return;
+        // The shout names its goal and its ball count (see ropTil for what the rules take). It is
+        // judged now: the seat's next shout must be made after this ball count – one judged shout
+        // per seat per ball for the goal played for, and one for a goal that is closed (its last
+        // ball count is the highest a shout for it can name).
+        const til = ropTil(sp, sete, t);
+        if (til < 0) return;
         const apent = t.maal === sp.maal;
-        const tak = apent ? sp.trukket : sp.lukket[nr]; // (a goal that is not reached has none)
-        if (!(t.ved >= 0 && t.ved <= tak) || ropRang(t.maal, t.ved) <= sp.sistRop[sete] || harMaal(sp, sete, t.maal)) return;
         sp.ropt[sete] += 1;
-        sp.sistRop[sete] = ropRang(t.maal, t.ved);
+        sp.sistRop[sete] = ropRang(t.maal, til);
         const res = sjekkBrett(sp.fro, sete, sp.rekke.slice(0, t.ved));
         if (oppfyller(res, t.maal)) {
           sp.vinnere.push({ sete, maal: t.maal, ball: t.ved });
