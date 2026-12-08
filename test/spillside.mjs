@@ -1,7 +1,7 @@
 // A game on a page in node:vm, for unit tests of what a game does around its rounds: the kit
 // (rusj/kit/rusj.js) and the game's own script, with a stand-in for the page. Not a browser: drawing,
 // sheets and sounds are stood in for, and the test drives the game through what it gave Rusj.start.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -47,11 +47,12 @@ export const pust = () => new Promise((r) => setImmediate(r));
 //   sagt     what the game said through R.si and R.toast
 // valg: kaffe (the coffee link on <html>), vindu (more on window: DeviceOrientationEvent,
 //   AudioContext …), navigator (more on navigator), klokke (a klokke() above instead of real
-//   time), utenInn (screens whose inn() is not run when the game goes there: ["runde"])
-export function side(id, lager = new Map(), { kaffe = "", vindu = {}, navigator = {}, klokke: tid = null, utenInn = [] } = {}) {
+//   time), utenInn (screens whose inn() is not run when the game goes there: ["runde"]),
+//   dag ("2026-12-08": the day R.dag() gives without a date, for daily games)
+export function side(id, lager = new Map(), { kaffe = "", vindu = {}, navigator = {}, klokke: tid = null, utenInn = [], dag = null } = {}) {
   const spill = JSON.parse(les(`rusj/spill/${id}/spill.json`));
   const data = {};
-  for (const fil of readdirSync(join(ROT, `rusj/spill/${id}/data`))) if (fil.endsWith(".json")) data[fil.replace(/\.json$/, "")] = JSON.parse(les(`rusj/spill/${id}/data/${fil}`));
+  if (existsSync(join(ROT, `rusj/spill/${id}/data`))) for (const fil of readdirSync(join(ROT, `rusj/spill/${id}/data`))) if (fil.endsWith(".json")) data[fil.replace(/\.json$/, "")] = JSON.parse(les(`rusj/spill/${id}/data/${fil}`));
   const sendt = [];
   const sagt = [];
   const lyttere = {};
@@ -103,6 +104,10 @@ export function side(id, lager = new Map(), { kaffe = "", vindu = {}, navigator 
   vm.createContext(kontekst);
   vm.runInContext(KIT, kontekst, { filename: "rusj.js" });
   const R = window.Rusj;
+  if (dag) {
+    const ekte = R.dag;
+    R.dag = (dato) => ekte(dato || new Date(`${dag}T12:00:00Z`));
+  }
   let def = null;
   R.start = (d) => (def = d);
   // (Drawing, moving between screens, sheets and sounds are the page's: stood in for here. A move
