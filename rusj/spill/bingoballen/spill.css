@@ -760,3 +760,199 @@ span.bb-rute {
     display: none;
   }
 }
+
+/* ---------- On the net: the balls over this phone's own card ---------- */
+
+#bb-nett-topp {
+  display: grid;
+  gap: 8px;
+}
+
+.bb-nett-baller,
+.bb-nett-bingo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 72px;
+}
+
+.bb-ball.mellom {
+  width: 72px;
+  height: 72px;
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.18), 0 8px 18px var(--skygge), 0 0 26px color-mix(in srgb, var(--bf) 30%, transparent);
+}
+
+.bb-ball.mellom .bb-ball-indre {
+  align-content: center;
+}
+
+.bb-ball.mellom small {
+  display: block;
+  color: var(--bf-dyp);
+  font: 900 0.74rem/1 var(--font-display);
+}
+
+.b-N.mellom small {
+  color: var(--lilla-dyp);
+}
+
+.bb-ball.mellom b {
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+
+.bb-ball.mellom.inn {
+  animation: bb-rull 0.75s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.bb-trommel.mellom {
+  width: 72px;
+  height: 72px;
+  border-width: 3px;
+  font-size: 2rem;
+}
+
+.bb-nett-baller .bb-ball.liten {
+  opacity: 0.9;
+}
+
+.bb-nett-baller .bb-ball.liten:nth-child(n + 4) {
+  opacity: 0.6;
+}
+
+.bb-nett-bingo {
+  gap: 14px;
+}
+
+.bb-nett-bingo .stempel {
+  flex: none;
+  border-width: 4px;
+  font-size: 1.5rem;
+}
+
+.bb-nett-bingo p {
+  min-width: 0;
+  color: var(--tekst);
+  font: 800 1.05rem/1.25 var(--font-display);
+  text-wrap: balance;
+}
+
+/* The notice over the buttons (in the dock, so the smallest phone shows it too). */
+.bb-nett-melding {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 1.5px var(--strek);
+  color: var(--tekst);
+  font: 700 0.95rem/1.3 var(--font-tekst);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.bb-nett-melding.ny {
+  animation: bb-melding 0.3s ease-out both;
+}
+
+@keyframes bb-melding {
+  from {
+    opacity: 0.3;
+    transform: scale(0.94);
+  }
+}
+
+.bb-nett-melding:empty {
+  display: none;
+}
+
+@media (max-height: 700px) {
+  .bb-nett-baller,
+  .bb-nett-bingo {
+    min-height: 56px;
+  }
+
+  .bb-ball.mellom,
+  .bb-trommel.mellom {
+    width: 56px;
+    height: 56px;
+  }
+
+  .bb-ball.mellom b {
+    font-size: 1.2rem;
+  }
+
+  .bb-ball.mellom small {
+    font-size: 0.62rem;
+  }
+
+  .bb-trommel.mellom {
+    font-size: 1.5rem;
+  }
+
+  .bb-nett-melding {
+    padding: 5px 10px;
+    font-size: 0.86rem;
+    line-height: 1.25;
+  }
+}
+
+/* The smallest phones: a slightly lower card, so the notice never lies over its numbers. */
+@media (max-height: 600px) {
+  .skjerm-n-spill .bb-rute {
+    aspect-ratio: 1 / 0.74;
+  }
+
+  .skjerm-n-spill .dokk {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 359px) {
+  .bb-nett-baller .bb-ball.liten:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* Home on a phone in the browser (390 × 664): start, «Bli med i et spill», «Spill med en venn på
+   nett», the link and the fact chips fit the first screen */
+@media (max-height: 700px) and (max-width: 767px) and (orientation: portrait) {
+  .skjerm-hjem .spillhjem {
+    gap: 8px;
+  }
+
+  .skjerm-hjem .spillhjem .figur-ramme {
+    width: min(30vw, 116px);
+  }
+
+  .skjerm-hjem .spillhjem h1 {
+    font-size: clamp(2.2rem, 10.5vw, 2.8rem);
+  }
+
+  .skjerm-hjem .spillhjem .slagord {
+    line-height: 1.25;
+  }
+
+  .skjerm-hjem .hjem-knapper {
+    gap: 9px;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp.stor {
+    min-height: 60px;
+    padding-block: 8px;
+  }
+
+  .skjerm-hjem .hjem-knapper .knapp-2 {
+    min-height: 50px;
+    padding-block: 6px;
+  }
+
+  .skjerm-hjem .hjem-knapper .lenke {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+
+  .skjerm-hjem .merker {
+    padding-bottom: 8px;
+  }
+}
