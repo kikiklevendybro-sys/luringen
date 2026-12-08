@@ -183,5 +183,12 @@
   "Brettene du har klart, teller fortsatt.": "The boards you've cleared still count.",
   "Dere går rett til kåringen med poengene dere har nå.": "You'll go straight to the results with the points you have now.",
   "Spill videre": "Keep playing",
-  "fjær|fjær": { "one": "feather", "other": "feathers" }
+  "fjær|fjær": { "one": "feather", "other": "feathers" },
+  "Venter på de andre …": "Waiting for the others …",
+  "{n} av {m} har svart": "{n} of {m} have answered",
+  "har svart": "has answered",
+  "Vis svaret nå": "Show the answer now",
+  "{navn} går videre når dere er klare.": "{navn} moves on when you're ready.",
+  "Du ser på omkampen.": "You're watching the tie-break.",
+  "På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet.": "Online: everyone sees the same board on their own phone and guesses in secret. The answer is shown when everyone has guessed."
 }

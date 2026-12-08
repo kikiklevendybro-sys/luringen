@@ -5134,3 +5134,193 @@ test("Edderkoppen: a seat that leaves is never waited for, its words no longer c
   r3.borte(1);
   assert.ok(r3.tlf[0].def.nett.ferdig(r3.tlf[0].S));
 });
+
+// ---------- Skjæra ----------
+
+// What the magpie took from the board on the table, and options it did not take.
+const skjTatt = (p) => p.S.spill.b.stjalet.map((x) => p.S.spill.b.brett[x]);
+const skjBom = (p) => p.S.spill.b.valg.filter((x) => !skjTatt(p).includes(x));
+
+test("Skjæra: three phones – the same board from the room's seed, one move per player with its guesses, points when all are in, harder boards, and tie-break boards for a shared lead", () => {
+  const r = rom("skjaera", 3, { niva: "lett", runder: 3, jul: false });
+  const [a, b, c] = r.tlf;
+  const sp = () => a.S.spill;
+  const tatt = () => somJson(skjTatt(a));
+  const bom = () => somJson(skjBom(a));
+  assert.equal(sp().modus, "nett");
+  assert.equal(sp().b.niva, 0);
+  assert.equal(sp().b.brett.length, 4);
+  assert.equal(tatt().length, 1);
+  likt(a, b);
+  likt(a, c);
+  const andre = new Set([1, 2, 3, 4, 5, 6].map((fro) => JSON.stringify(rom("skjaera", 2, {}, fro).tlf[0].S.spill.b.brett)));
+  assert.ok(andre.size > 3, "other rooms, other boards");
+  // The host's setup: how hard, how many boards, the Christmas set. Anything else: the standard.
+  const s2 = rom("skjaera", 2, { niva: "vanskelig", runder: 5, jul: true }).tlf[0].S.spill;
+  assert.deepEqual([s2.start, s2.runder, s2.jul, s2.b.niva], [6, 5, true, 6]);
+  const vanlige = a.window.RUSJ_DATA.ting.temaer.reduce((n, t) => n + t.ting.length, 0); // (the Christmas things come after these)
+  assert.ok(s2.b.brett.every((x) => x >= vanlige), "a board of Christmas things");
+  assert.ok(sp().b.brett.every((x) => x < vanlige));
+  const s3 = rom("skjaera", 2, { niva: "constructor", runder: 4, jul: "ja" }).tlf[0].S.spill;
+  assert.deepEqual([s3.start, s3.runder, s3.jul], [0, 3, false]);
+  assert.equal(a.def.nett.oppsettTekst({ niva: "middels", runder: 5 }), "Middels · 5 runder");
+  assert.equal(a.def.nett.oppsettTekst({ jul: true }), "Lett · 3 runder · 🎄 Julebrett");
+  assert.equal(a.def.nett.oppsettTekst(null), "Lett · 3 runder");
+
+  assert.equal(a.def.nett.tur(a.S), 0, "my turn while my guesses are not in");
+  assert.equal(b.def.nett.tur(b.S), 1);
+  assert.equal(a.def.nett.skjerm(a.S), "brett");
+  r.trekk(0, { gjett: tatt(), b: 5 }); // another board
+  r.trekk(0, { gjett: String(tatt()[0]), b: 0 }); // not a list
+  r.trekk(1, { vis: 0 }); // not the leader
+  r.trekk(0, { vis: 0 }); // the leader has not guessed
+  r.trekk(0, { neste: 0 }); // no answer to go on from
+  assert.deepEqual(somJson(sp().inn), [null, null, null]);
+  // A's guess: only things among the options count, each once, as many as were taken – never a text.
+  r.trekk(0, { gjett: [tatt()[0], tatt()[0], 99999, "1", -1, null, bom()[0]], b: 0 });
+  assert.deepEqual(somJson(sp().inn), [tatt(), null, null]);
+  r.trekk(0, { gjett: [bom()[0]], b: 0 }); // one move per player
+  assert.deepEqual(somJson(sp().inn), [tatt(), null, null]);
+  assert.equal(sp().fase, "brett");
+  assert.deepEqual(somJson(sp().poeng), [0, 0, 0], "no points before the answer");
+  assert.equal(a.def.nett.tur(a.S), 1, "then the first one still to guess");
+  r.trekk(1, { gjett: [bom()[0]], b: 0 });
+  r.trekk(2, { gjett: tatt(), b: 0 });
+  assert.equal(sp().fase, "svar");
+  assert.deepEqual(somJson(sp().poeng), [1, 0, 1]);
+  assert.deepEqual(somJson(sp().rundePoeng), [1, 0, 1]);
+  for (const p of r.tlf) assert.equal(p.def.nett.tur(p.S), 0, "the leader goes on");
+  r.trekk(2, { neste: 0 }); // not the leader
+  r.trekk(0, { neste: 5 }); // not this step
+  r.trekk(1, { gjett: tatt(), b: 0 }); // the answer is out
+  assert.equal(sp().nr, 0);
+  r.trekk(0, { neste: 0 });
+  assert.deepEqual([sp().nr, sp().runde, sp().fase, sp().b.niva], [1, 1, "brett", 1]);
+  assert.deepEqual(somJson(sp().inn), [null, null, null]);
+  likt(a, b);
+  likt(a, r.sen(1));
+
+  // Board 2: the leader shows the answer without waiting for C – after its own guess.
+  r.trekk(1, { gjett: tatt(), b: 1 });
+  r.trekk(0, { vis: 1 }); // the leader has not guessed
+  assert.equal(sp().fase, "brett");
+  r.trekk(0, { gjett: tatt(), b: 1 });
+  r.trekk(0, { vis: 0 }); // not this board
+  r.trekk(0, { vis: 1 });
+  assert.equal(sp().fase, "svar");
+  assert.equal(sp().inn[2], null);
+  assert.deepEqual(somJson(sp().poeng), [2, 1, 1]);
+  r.trekk(2, { gjett: tatt(), b: 1 }); // too late
+  assert.deepEqual(somJson(sp().poeng), [2, 1, 1]);
+  r.trekk(0, { neste: 1 });
+
+  // The last board ends 2–2–2: a tie-break board, two levels harder, for everyone who shares the lead.
+  assert.equal(sp().b.niva, 2);
+  r.trekk(0, { gjett: [bom()[0]], b: 2 });
+  r.trekk(1, { gjett: tatt(), b: 2 });
+  r.trekk(2, { gjett: tatt(), b: 2 });
+  assert.deepEqual(somJson(sp().poeng), [2, 2, 2]);
+  assert.equal(sp().ferdig, false);
+  r.trekk(0, { neste: 2 });
+  assert.deepEqual([sp().omkamp, sp().b.niva, tatt().length, sp().ferdig], [1, 4, 2, false]);
+  assert.deepEqual(somJson(sp().ko), [0, 1, 2]);
+  r.trekk(0, { gjett: tatt(), b: 3 });
+  r.trekk(1, { gjett: tatt(), b: 3 });
+  r.trekk(2, { gjett: [tatt()[0], bom()[0]], b: 3 });
+  assert.deepEqual(somJson(sp().poeng), [4, 4, 3]);
+  r.trekk(0, { neste: 3 });
+  // The next one is between A and B: C watches, is not waited for, and its guesses do not count.
+  assert.deepEqual([sp().omkamp, sp().b.niva], [2, 6]);
+  assert.deepEqual(somJson(sp().ko), [0, 1]);
+  r.trekk(2, { gjett: tatt(), b: 4 });
+  assert.equal(sp().inn[2], null);
+  assert.equal(c.def.nett.tur(c.S), 0);
+  r.trekk(0, { gjett: tatt(), b: 4 });
+  assert.equal(c.def.nett.tur(c.S), 1);
+  r.trekk(1, { gjett: [tatt()[0], bom()[0]], b: 4 });
+  assert.deepEqual(somJson(sp().poeng), [6, 5, 3]);
+  assert.equal(sp().ferdig, false);
+  r.trekk(0, { neste: 4 });
+  assert.ok(a.def.nett.ferdig(a.S));
+  assert.equal(c.def.nett.skjerm(c.S), "slutt");
+  assert.equal(a.def.nett.tur(a.S), null);
+  r.trekk(0, { neste: 5 }); // over
+  likt(a, b);
+  likt(a, c);
+  likt(a, r.sen(2));
+});
+
+test("Skjæra: a seat that leaves is never waited for and the next seat leads; alone at the top of a tie-break it is settled; three tie-break boards at the most", () => {
+  const r = rom("skjaera", 4, { niva: "middels", runder: 3 });
+  const [a, b] = r.tlf;
+  const sp = () => b.S.spill;
+  const alle = (hvem, nr) => hvem.forEach((s) => r.trekk(s, { gjett: skjTatt(b), b: nr }));
+  assert.equal(sp().b.niva, 3);
+  alle([0, 1, 3], 0);
+  assert.equal(sp().fase, "brett", "C is still guessing");
+  assert.equal(a.def.nett.tur(a.S), 2);
+  r.borte(2);
+  assert.equal(sp().fase, "svar", "not waited for");
+  assert.deepEqual(somJson(sp().poeng), [1, 1, 0, 1]);
+  r.trekk(2, { gjett: skjTatt(b), b: 0 }); // gone
+  // The host leaves: the next seat leads.
+  r.trekk(1, { neste: 0 }); // not yet the leader
+  r.borte(0);
+  assert.equal(sp().ferdig, false);
+  assert.equal(b.def.nett.tur(b.S), 1);
+  r.trekk(3, { neste: 0 });
+  assert.equal(sp().nr, 0);
+  r.trekk(1, { neste: 0 });
+  assert.equal(sp().nr, 1);
+  alle([1], 1);
+  r.trekk(3, { gjett: [skjBom(b)[0]], b: 1 });
+  r.trekk(1, { neste: 1 });
+  alle([1, 3], 2);
+  assert.deepEqual(somJson(sp().poeng), [1, 4, 0, 2]); // (the middle board had two things to find)
+  r.trekk(1, { neste: 2 });
+  assert.ok(b.def.nett.ferdig(b.S), "B leads alone among those still in");
+  assert.deepEqual(somJson(sp().ute), [2, 0]);
+  likt(b, r.tlf[3]);
+  likt(b, r.sen(3));
+
+  // A and B share the lead, C is last: B leaves on the tie-break board, and it is settled.
+  const r2 = rom("skjaera", 3, { runder: 3 });
+  const s2 = () => r2.tlf[0].S.spill;
+  for (let nr = 0; nr < 3; nr++) {
+    [0, 1].forEach((s) => r2.trekk(s, { gjett: skjTatt(r2.tlf[0]), b: nr }));
+    r2.trekk(2, { gjett: [skjBom(r2.tlf[0])[0]], b: nr });
+    r2.trekk(0, { neste: nr });
+  }
+  assert.deepEqual([s2().omkamp, s2().ferdig], [1, false]);
+  assert.deepEqual(somJson(s2().ko), [0, 1]);
+  r2.trekk(0, { gjett: skjTatt(r2.tlf[0]), b: 3 });
+  r2.borte(1);
+  assert.ok(s2().ferdig);
+  assert.deepEqual(somJson(s2().poeng), [3, 3, 0], "no points for a board that was never answered");
+  likt(r2.tlf[0], r2.tlf[2]);
+  likt(r2.tlf[0], r2.sen(2));
+  // A seat that leaves a board the others have answered: the answer comes.
+  const r4 = rom("skjaera", 3, {});
+  [0, 1].forEach((s) => r4.trekk(s, { gjett: skjTatt(r4.tlf[0]), b: 0 }));
+  r4.borte(2);
+  assert.equal(r4.tlf[0].S.spill.fase, "svar");
+  // Under two the match is over (the room ends it too).
+  r4.borte(1);
+  assert.ok(r4.tlf[0].def.nett.ferdig(r4.tlf[0].S));
+
+  // Two who find everything: three rounds, three tie-break boards (the hardest level at the most), a shared win.
+  const r3 = rom("skjaera", 2, { niva: "vanskelig", runder: 3 });
+  const s3 = () => r3.tlf[1].S.spill;
+  const nivaer = [];
+  for (let nr = 0; nr < 6; nr++) {
+    nivaer.push(s3().b.niva);
+    assert.equal(s3().ferdig, false);
+    [1, 0].forEach((s) => r3.trekk(s, { gjett: skjTatt(r3.tlf[1]), b: nr }));
+    r3.trekk(0, { neste: nr });
+  }
+  assert.deepEqual(nivaer, [6, 7, 8, 10, 11, 11]);
+  assert.ok(s3().ferdig);
+  assert.equal(s3().omkamp, 3);
+  assert.equal(s3().poeng[0], s3().poeng[1]);
+  likt(r3.tlf[0], r3.tlf[1]);
+});

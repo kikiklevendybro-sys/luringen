@@ -12,7 +12,19 @@
 // 4 Together, turns: three players, a reload right after the last guess, «Avslutt» asks first; two
 //   share the lead after the last round and play a tie-break (twice) until one of them wins.
 // 5 The Christmas boards: offered in season only.
-import { readFileSync } from "node:fs";
+// The home screen has «Spill med en venn på nett» and still fits a phone in the browser (390 × 664).
+// (A match on the net – a phone each – is test/nett/skjaera.mjs.)
+import { readFileSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+
+function bildemappe(id) {
+  const i = process.argv.indexOf("--bilder");
+  const rot = i > 0 ? resolve(process.argv[i + 1]) : join(tmpdir(), "rusj-e2e");
+  const mappe = join(rot, id);
+  mkdirSync(mappe, { recursive: true });
+  return mappe;
+}
 
 // The ordinary things come first in the game's list; the Christmas set has the numbers after them.
 const VANLIGE = JSON.parse(readFileSync(new URL("../../rusj/spill/skjaera/data/ting.json", import.meta.url), "utf8")).temaer.reduce((n, tema) => n + tema.ting.length, 0);
@@ -62,6 +74,21 @@ export default async function (t) {
   await t.start({ navn: ["Testspiller A", "Testspiller B", "Testspiller C"] });
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()"); // no "install as an app" sheet in the scripted run
   t.sjekk(!(await t.finnes(".skj-rek")), "Hjem-skjermen viser en rekord før noen er satt");
+  t.sjekk(await t.finnes('.hjem-knapper [data-h="nett-apne"]'), "Hjem mangler «Spill med en venn på nett»");
+  const [B0, H0] = await t.js("[window.innerWidth, window.innerHeight]");
+  if (B0 <= H0) {
+    // A phone in the browser (390 × 664): the three buttons, the Christmas switch (in season), the
+    // link and the fact chips fit the first screen
+    await t.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 2, mobile: true });
+    await t.sov(400);
+    // (On a busy machine the screen may still be sliding its 10 px into place: wait until it rests.)
+    await t.vent(`document.querySelector(".merker li:last-child").getBoundingClientRect().bottom <= 664`, 3000).catch(() => {});
+    const bunn = await t.js(`Math.round(document.querySelector(".merker li:last-child").getBoundingClientRect().bottom)`);
+    t.sjekk(bunn <= 664, `Hjem-skjermen får ikke plass på 390×664 (merkene slutter på ${bunn} px)`);
+    await t.skjermbilde(join(bildemappe(t.id), "hjem-390x664.png"));
+    await t.send("Emulation.setDeviceMetricsOverride", { width: B0, height: H0, deviceScaleFactor: 2, mobile: true });
+    await t.sov(300);
+  }
 
   // ---------- 1 Levels alone ----------
   await t.klikk('[data-h="alene"]');

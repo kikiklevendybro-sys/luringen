@@ -182,5 +182,12 @@
   "Brettene du har klart, teller fortsatt.": "De bræt, du har klaret, tæller stadig.",
   "Dere går rett til kåringen med poengene dere har nå.": "I går direkte til kåringen med de point, I har nu.",
   "Spill videre": "Spil videre",
-  "fjær|fjær": { "one": "fjer", "other": "fjer" }
+  "fjær|fjær": { "one": "fjer", "other": "fjer" },
+  "Venter på de andre …": "Venter på de andre …",
+  "{n} av {m} har svart": "{n} af {m} har svaret",
+  "har svart": "har svaret",
+  "Vis svaret nå": "Vis svaret nu",
+  "{navn} går videre når dere er klare.": "{navn} går videre, når I er klar.",
+  "Du ser på omkampen.": "Du ser med på omkampen.",
+  "På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet.": "Online: Alle ser det samme bræt på hver sin mobil og gætter i hemmelighed. Svaret kommer, når alle har gættet."
 }
