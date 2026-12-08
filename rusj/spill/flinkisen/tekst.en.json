@@ -30,7 +30,7 @@
   "Svaret må begynne på bokstaven. Skriv bare selve ordet: «bjørn», ikke «en bjørn».": "The answer has to begin with the letter. Write just the word itself: ‘bear’, not ‘a bear’.",
   "Uenige om et svar holder? Flertallet bestemmer.": "Can't agree whether an answer is good enough? The majority decides.",
   "På nett kan alle trykke «Teller ikke» på et svar. Sier flertallet av de andre det samme, gir svaret 0 poeng.": "Online, anyone can tap ‘Doesn't count’ on an answer. If most of the others say the same, the answer scores 0 points.",
-  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.": "Online, the answers go through the room to the other phones. The room is deleted a day after the last move at the latest.",
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the answers go through the room to the other phones. The room is deleted no later than a day after the last activity.",
   "På én mobil skriver dere på papir. Mobilen husker bare poengene.": "On one phone you write on paper. The phone only remembers the points.",
   "Én bokstav, fem kategorier.": "One letter, five categories.",
   "Én bokstav, seks kategorier.": "One letter, six categories.",

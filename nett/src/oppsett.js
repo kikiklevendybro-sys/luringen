@@ -59,13 +59,14 @@ export const SPILL = {
   edderkoppen: [2, 8],
   skjaera: [2, 8],
   bingoballen: [3, 20],
+  ballongen: [2, 6],
 };
 
 // Games where a player who leaves on purpose is skipped and the others play on (party games with
 // many seats). The room then adds a move `{ "$": "borte" }` from that seat to the list, so every
 // phone takes the seat out at the same place in the match; when fewer than the game's minimum (and
 // never fewer than 2) are left, the match is over as in every other game.
-export const FORTSETT = new Set(["hopperen", "dobbelsekseren", "meyer", "elefanten", "tidsmaskinen", "tieren", "vriatter", "narren", "samleren", "golfballen", "pusen", "brevduen", "skronemakeren", "hviskeren", "sauen", "spionen", "varulven", "nissen", "dommeren", "detektiven", "tankeleseren", "kodeknekkeren", "flinkisen", "lurendreieren", "gradigper", "hjerteknuseren", "makkeren", "fiskeren", "bedreviteren", "edderkoppen", "skjaera", "bingoballen"]);
+export const FORTSETT = new Set(["hopperen", "dobbelsekseren", "meyer", "elefanten", "tidsmaskinen", "tieren", "vriatter", "narren", "samleren", "golfballen", "pusen", "brevduen", "skronemakeren", "hviskeren", "sauen", "spionen", "varulven", "nissen", "dommeren", "detektiven", "tankeleseren", "kodeknekkeren", "flinkisen", "lurendreieren", "gradigper", "hjerteknuseren", "makkeren", "fiskeren", "bedreviteren", "edderkoppen", "skjaera", "bingoballen", "ballongen"]);
 
 // Limits per message and per socket.
 export const MAKS_BYTES = 2048; // one message from a phone, as UTF-8

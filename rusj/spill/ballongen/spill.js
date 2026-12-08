@@ -4,7 +4,8 @@
    parachute opens and the basket lands softly in the grass. Three ways to play:
    Sammen        – alone or all together, words from the shared word bank (window.RUSJ_ORD).
    Mot hverandre – take turns, one letter each; points for every letter found, a bonus for the word.
-   Eget ord      – one player types a secret word on the game's own keyboard, the others guess. */
+   Eget ord      – one player types a secret word on the game's own keyboard, the others guess.
+   On the net (R.nett) «Eget ord» is played with a phone each: see «On the net» below. */
 (function () {
   "use strict";
 
@@ -14,10 +15,16 @@
 
   // ---------- Letters ----------
 
-  // The keyboard follows the edition: English has no Æ, Ø, Å (its last row has wider keys instead).
+  // The keyboard follows the edition: English has no Æ, Ø, Å (its last row has wider keys instead)
+  // – on one phone. On the net the guessers' keys are all 29 on every phone (see tastatur).
   const ENGELSK = R.sprak === "en";
-  const RADER = ENGELSK ? ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ"] : ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZÆØÅ"]; // sprak-ok
+  const ALLE_RADER = ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZÆØÅ"]; // sprak-ok
+  const RADER = ENGELSK ? ["ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ"] : ALLE_RADER;
   const ALFABET = RADER.join("").split("");
+  // On the net the RULES know every letter of the three editions, whatever this phone's own keys
+  // are: phones on different editions can meet in one room (the address decides the edition, the
+  // room code does not), and they must agree on what is a word and what is a guess.
+  const ALLE_BOKSTAVER = ALLE_RADER.join("").split("");
   const stor = (t) => String(t == null ? "" : t).toLocaleUpperCase("nb");
   const bokstavene = (ord) => stor(ord).replace(/[^A-ZÆØÅ]/g, "");
   const unike = (ord) => Array.from(new Set(bokstavene(ord).split("")));
@@ -117,7 +124,7 @@
     return n;
   }
 
-  function lagRunde(sp, w) {
+  function lagRunde(sp, w, rng) {
     const tur = sp.modus === "tur" ? (sp.start + sp.nr) % sp.antall : -1;
     return Object.assign(w, {
       gjettet: [], // letters in the order they were tried
@@ -127,7 +134,7 @@
       tur,
       utfall: null, // "reddet" | "landet"
       angre: false, // the last letter can still be taken back
-      pass: R.velg(PASSASJERER),
+      pass: R.velg(PASSASJERER, rng), // (rng: the move's own generator on the net)
     });
   }
   function nyttOrd(sp) {
@@ -340,10 +347,12 @@
                 return `<span class="bl-rute tegn">-</span>`;
               }
               const synlig = vist(r, b);
-              beskrivelse.push(synlig || tapt ? b : R.t("tom"));
+              // (o.apen: the writer's own phone on the net – the letters not found yet are there, muted.)
+              beskrivelse.push(synlig || tapt ? b : o.apen ? R.t("{b}, ikke funnet", { b }) : R.t("tom"));
               const ny = synlig && o.ny === b ? " ny" : "";
               if (synlig) return `<span class="bl-rute vist${r.hintB === b ? " hint" : ""}${ny}">${esc(b)}</span>`;
               if (tapt) return `<span class="bl-rute mistet">${esc(b)}</span>`;
+              if (o.apen) return `<span class="bl-rute egen">${esc(b)}</span>`;
               return `<span class="bl-rute"></span>`;
             })
             .join("")}</span>`,
@@ -353,45 +362,60 @@
     return `<div class="bl-ord" style="--n: ${lengst}" role="img" aria-label="${esc(R.t("Ordet har {n} bokstaver: {ruter}", { n: antall, ruter: beskrivelse.join(", ") }))}">${html}</div>`;
   }
 
-  function tast(b, r) {
+  // av: no key can be tapped now; sendt: the letter of mine that is on its way to the room (the net).
+  const EKSTRA_TASTER = ["Æ", "Ø", "Å"]; // sprak-ok
+  function tast(b, r, av, sendt) {
     const provd = r.gjettet.includes(b);
     const hint = r.hintB === b;
     const treff = antallI(r.o, b) > 0;
-    const klasse = hint ? "hint" : provd ? (treff ? "riktig" : "feil") : "";
-    const etikett = hint ? R.t("{b}, vist med hint", { b }) : provd ? (treff ? R.t("{b}, finnes i ordet", { b }) : R.t("{b}, finnes ikke", { b })) : "";
+    const underveis = sendt === b && !provd && !hint;
+    const klasse = hint ? "hint" : provd ? (treff ? "riktig" : "feil") : underveis ? "sendt" : "";
+    const etikett = hint ? R.t("{b}, vist med hint", { b }) : provd ? (treff ? R.t("{b}, finnes i ordet", { b }) : R.t("{b}, finnes ikke", { b })) : underveis ? R.t("{b}, sendes …", { b }) : "";
     // aria-disabled, not disabled: a used key keeps keyboard focus (the handler ignores it).
-    return `<button class="bl-tast ${klasse}" data-h="bokstav" data-v="${b}" data-stille${provd || hint || r.utfall ? ' aria-disabled="true"' : ""}${etikett ? ` aria-label="${esc(etikett)}"` : ""}>${b}</button>`;
+    // Æ, Ø and Å on an English phone (the net) are Norwegian letters, and say so (screen readers).
+    const lang = ENGELSK && EKSTRA_TASTER.includes(b) ? ' lang="nb"' : "";
+    return `<button class="bl-tast ${klasse}" data-h="bokstav" data-v="${b}" data-stille${provd || hint || r.utfall || av ? ' aria-disabled="true"' : ""}${etikett ? ` aria-label="${esc(etikett)}"` : ""}${lang}>${b}</button>`;
   }
 
-  function tastatur(r) {
-    const rader = RADER.map((rad, n) => {
+  // o (the net only): { nett: true, les: the writer's phone – the keys show what the others have
+  // tried and none can be tapped; sendes: my move on its way – nothing more can be tapped until it
+  // is back }.
+  // On the net the keys are all 29 on every phone, whatever its edition: a phone on another edition
+  // may be in the room, and its word may have Æ, Ø or Å in it. Always all of them – were they shown
+  // only when the word in play has one, the keys themselves would give that away.
+  function tastatur(r, o = {}) {
+    const av = !!(o.les || o.sendes);
+    const sendt = o.sendes && typeof o.sendes.b === "string" ? o.sendes.b : "";
+    const alle = !ENGELSK || !!o.nett;
+    const rader = (alle ? ALLE_RADER : RADER).map((rad, n) => {
       let html = rad
         .split("")
-        .map((b) => tast(b, r))
+        .map((b) => tast(b, r, av, sendt))
         .join("");
       if (n === 3) {
         const igjen = hintIgjen(r);
-        html += `<button class="bl-tast ${ENGELSK ? "vid6" : "vid3"} bl-hintknapp" data-h="hint"${hintMulig(r) ? "" : ' aria-disabled="true"'} aria-label="${esc(igjen > 0 ? R.t("Hint, {n} igjen", { n: igjen }) : R.t("Ingen flere hint"))}"><span aria-hidden="true">💡</span> ${esc(R.t("Hint"))}${igjen > 0 ? `<i aria-hidden="true">${igjen}</i>` : ""}</button>`;
+        html += `<button class="bl-tast ${alle ? "vid3" : "vid6"} bl-hintknapp" data-h="hint"${hintMulig(r) && !av ? "" : ' aria-disabled="true"'} aria-label="${esc(igjen > 0 ? R.t("Hint, {n} igjen", { n: igjen }) : R.t("Ingen flere hint"))}"><span aria-hidden="true">💡</span> ${esc(R.t("Hint"))}${igjen > 0 ? `<i aria-hidden="true">${igjen}</i>` : ""}</button>`;
       }
       return `<div class="bl-rad">${html}</div>`;
     });
-    return `<div class="bl-tastatur" role="group" aria-label="${esc(R.t("Bokstaver"))}">${rader.join("")}</div>`;
+    return `<div class="bl-tastatur${o.les ? " les" : o.sendes ? " venter" : ""}" role="group" aria-label="${esc(R.t("Bokstaver"))}">${rader.join("")}</div>`;
   }
 
   // The writer's keyboard: letters, space and delete. All keys are one action ("skriv"), so fast
   // typing is never mistaken for a ghost tap.
-  function skriveTastatur(sp) {
+  // (av: on the net, while the word is on its way to the room.)
+  function skriveTastatur(sp, av) {
     const tekst = sp.utkast || "";
     const fullt = bokstavene(tekst).length >= MAKS_BOKSTAVER;
     const rader = RADER.map((rad, n) => {
       let html = rad
         .split("")
-        .map((b) => `<button class="bl-tast" data-h="skriv" data-v="${b}"${fullt ? " disabled" : ""}>${b}</button>`)
+        .map((b) => `<button class="bl-tast" data-h="skriv" data-v="${b}"${fullt || av ? " disabled" : ""}>${b}</button>`)
         .join("");
       if (n === 3) {
-        const kanMellomrom = tekst && !tekst.endsWith(" ") && tekst.split(" ").length < 3 && !fullt;
+        const kanMellomrom = tekst && !tekst.endsWith(" ") && tekst.split(" ").length < 3 && !fullt && !av;
         html += `<button class="bl-tast ${ENGELSK ? "vid4" : "vid"}" data-h="skriv" data-v="mellomrom"${kanMellomrom ? "" : " disabled"}>${esc(R.t("Mellomrom"))}</button>`;
-        html += `<button class="bl-tast${ENGELSK ? " vid" : ""}" data-h="skriv" data-v="slett" aria-label="${esc(R.t("Slett siste bokstav"))}"${tekst ? "" : " disabled"}>⌫</button>`;
+        html += `<button class="bl-tast${ENGELSK ? " vid" : ""}" data-h="skriv" data-v="slett" aria-label="${esc(R.t("Slett siste bokstav"))}"${tekst && !av ? "" : " disabled"}>⌫</button>`;
       }
       return `<div class="bl-rad">${html}</div>`;
     });
@@ -417,6 +441,7 @@
       const p = poengSum(sp)[r.tur] || 0;
       return `<p class="bl-hvem">${R.avatar(r.tur)}<span>${medFet(R.t("{navn} sin tur"), "navn", R.navn(r.tur))}</span><span class="bl-hvem-poeng">${p} ${esc(R.t("p", { n: p }))}</span></p>`;
     }
+    if (paNett(sp) && R.nett.erMeg(r.skriver)) return `<p class="bl-hvem">${R.avatar(r.skriver)}<span>${esc(R.t("De andre gjetter ordet ditt"))}</span></p>`;
     if (sp.modus === "eget" && r.skriver >= 0) return `<p class="bl-hvem">${R.avatar(r.skriver)}<span>${medFet(R.t("Ord fra {navn}"), "navn", R.navn(r.skriver))}</span></p>`;
     return "";
   }
@@ -445,12 +470,334 @@
     return tekst;
   }
 
+  // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
+  // «Eget ord» with a phone each, 2–6. It is the way of playing where a player makes the word, and
+  // that is the fun of it; and as round one phone, the others guess it together: anyone who is not
+  // the writer may tap a letter, there are no turns. In the order of the seats each player makes a
+  // secret word on their own phone – one or two each (the host's «Hvor mange ord?»), with the
+  // host's number of balloons. No points, as on one phone: «Kåringen» counts the baskets saved.
+  // The moves:
+  //   { ord: "RAR BIL", k: "ting", nr }  the word for word number nr, from the one whose turn it is
+  //                      to make it (k: the writer's hint, or ""). Cleaned with rensOrd before it
+  //                      is sent and again when it is played (a modified phone could send
+  //                      anything): R.nett.tekst, then only the letters A–Z and Æ Ø Å;
+  //   { b: "A", nr }     a guesser tries a letter of word nr;
+  //   { hint: n, nr }    a guesser asks for hint number n of word nr;
+  //   { neste: nr }      word nr is done: the next player in the ring goes on (and makes the next).
+  // Anything else, or anything the rules don't allow now (nettLes), is ignored the same way on
+  // every phone. Chance – the passenger, the letter a hint shows – comes from the move's own
+  // generator (okt.rng). No «Angre» on the net: the others have seen the letter.
+  // A seat that leaves is never waited for: the words it had left to make go (the one it was about
+  // to make too), a word it has given is guessed to the end, and the next one in the ring goes on.
+  // Friends level: the secret word is a move in the room's list, so it is in every phone's memory
+  // before it is guessed (kept in the room and deleted with it, at the latest after 24 hours). The
+  // guessers' screens never have it – not in a tile, a label, a title or an attribute – before it
+  // is found or the basket has landed; a modified phone could read the list.
+  const paNett = (sp) => !!sp && sp.nett === true && !!R.nett;
+  const meg = () => (R.nett ? R.nett.meg() : -1);
+  // The next seat still in after seat s (s itself when nobody else is).
+  function nesteInne(sp, s) {
+    for (let k = 1; k <= sp.antall; k++) {
+      const i = (s + k) % sp.antall;
+      if (!sp.ute.includes(i)) return i;
+    }
+    return s;
+  }
+  // Who makes word number sp.nr (−1: nobody is left to).
+  const giver = (sp) => (sp.nr < sp.plan.length ? sp.plan[sp.nr] : -1);
+  // Who goes on when the word is done: the next one in the ring after the writer – a guesser, so
+  // somebody who is there – and the one who makes the next word when there is one.
+  const leder = (sp) => nesteInne(sp, sp.r.skriver);
+  const kanGjette = (sp) => paNett(sp) && !sp.ferdig && !!sp.r && !sp.r.utfall && meg() >= 0 && meg() !== sp.r.skriver && !sp.ute.includes(meg());
+  // Who makes the word on the «skriv» screen.
+  const skriverNa = (sp) => (paNett(sp) ? giver(sp) : sp.nr % sp.antall);
+
+  // A word a player has made, as the rules take it: one line of letters – A–Z and Æ Ø Å, the same
+  // on every phone whatever its edition (see ALLE_BOKSTAVER) – in one to three parts with one
+  // space between, 2–14 letters, no part longer than 13. null: not a word. R.nett.tekst puts a
+  // letter typed in two pieces (A + a ring) together; beyond that nothing is changed to make it
+  // fit (no upper-casing, no cutting), so no phone can read it differently from another.
+  const EGET_ORD = new RegExp(`^[${ALLE_BOKSTAVER.join("")}]{1,13}(?: [${ALLE_BOKSTAVER.join("")}]{1,13}){0,2}$`);
+  function rensOrd(tekst) {
+    if (typeof tekst !== "string" || !R.nett) return null;
+    const t = R.nett.tekst(tekst, 60);
+    if (!EGET_ORD.test(t)) return null;
+    const n = t.replace(/ /g, "").length;
+    return n >= 2 && n <= MAKS_BOKSTAVER ? t : null;
+  }
+
+  // What a move from this seat is right now, by the rules – null when they don't allow it. The one
+  // place that decides: before a move is sent, when it is played, and whether a move this phone
+  // has on its way still makes sense.
+  function nettLes(sp, t, sete) {
+    if (!paNett(sp) || sp.ferdig || !t || typeof t !== "object" || !Number.isInteger(sete) || sete < 0 || sete >= sp.antall || sp.ute.includes(sete)) return null;
+    const r = sp.r;
+    if (typeof t.ord === "string") {
+      const ord = rensOrd(t.ord);
+      if (r || t.nr !== sp.nr || sete !== giver(sp) || !ord) return null;
+      return { type: "ord", ord, k: typeof t.k === "string" && egenKat(t.k) ? t.k : null };
+    }
+    if (typeof t.b === "string") {
+      if (!r || r.utfall || t.nr !== sp.nr || sete === r.skriver || !ALLE_BOKSTAVER.includes(t.b) || vist(r, t.b)) return null;
+      return { type: "b", b: t.b };
+    }
+    if (Number.isInteger(t.hint)) {
+      if (!r || r.utfall || t.nr !== sp.nr || sete === r.skriver || t.hint !== r.hint || !hintMulig(r)) return null;
+      return { type: "hint" };
+    }
+    if (Number.isInteger(t.neste)) {
+      if (!r || !r.utfall || t.neste !== sp.nr || sete !== leder(sp)) return null;
+      return { type: "neste" };
+    }
+    return null;
+  }
+
+  // A move of mine on its way to the room: { t, ved, igjen, tid } – the move, the moves played on
+  // this phone when it was last sent, the same number when it was last sent again by itself (−1:
+  // never), and when that was. Two guessers may tap at the same moment, and each move asks for the
+  // same place in the room's list: the room takes the first and drops the other («utdatert»).
+  // NETT.etter then sends mine again if the rules still allow it (the word is not done, nobody
+  // tried that letter) – once per move that came in between, never on a timer (the house pattern:
+  // Brevduen, Hjerteknuseren). When they don't, it is dropped, and the screen shows why: the key
+  // is used, or the word is done.
+  let venter = null;
+  let antallTrekk = 0; // moves played on this phone in this match
+  let tegnes = false; // a live move changed the state: etter() draws
+  let tilTopps = false; // … and the word was done by it: the answer is shown from the top
+  let feire = false; // the match ended on this phone just now (a replay is silent)
+  // How long a move that was sent again by itself is taken to be on its way without the kit
+  // saying so (see paVei). Only what this phone shows and lets be tapped – never the match.
+  const TREG_MS = 1500;
+  let tregTimer = null;
+  // My move is on its way: sent, and not back. A move the room dropped for another reason than
+  // «utdatert» («fort», its brake on fast messages) is forgotten here – a draw is all the kit does
+  // then – so the key is live again and nothing goes by itself later.
+  // Once a move has been sent again by itself, the kit cannot tell: the room's «utdatert» for the
+  // first one comes after, and clears the kit's mark for the second. So this phone takes it to be
+  // on its way – for a short while (TREG_MS). Was it stopped too («fort»: then the kit does
+  // nothing at all), no answer ever comes; so after that while it is forgotten, the keys and the
+  // button are live again (slippSnart draws), and a tap sends again. Never a dead end – and never
+  // a move counted twice: should the first one arrive after all, the room refuses the second (its
+  // place in the list is taken), and the rules ignore a letter, a hint or a «next» that is played.
+  function paVei(sp) {
+    if (!venter || !nettLes(sp, venter.t, meg())) return false;
+    if (R.nett.venter() || antallTrekk > venter.ved) return true;
+    if (venter.igjen === antallTrekk && performance.now() - venter.tid < TREG_MS) return true;
+    venter = null;
+    return false;
+  }
+  // Send a move of mine. false: it did not go (not allowed now, one is on its way, or no line –
+  // the kit says that itself).
+  function nettSend(sp, t) {
+    if (paVei(sp) || !nettLes(sp, t, meg()) || !R.nett.send(t)) return false;
+    venter = { t, ved: antallTrekk, igjen: -1, tid: performance.now() };
+    return true;
+  }
+  // A move was sent again by itself: draw once more when the short while is over, if it is still
+  // the one this phone waits for (paVei then lets go of it).
+  function slippSnart(S) {
+    clearTimeout(tregTimer);
+    const v = venter;
+    tregTimer = setTimeout(() => {
+      if (venter === v && R.S === S && paNett(S.spill) && S.skjerm && S.skjerm !== "nett") R.vis();
+    }, TREG_MS + 100);
+  }
+  // After a live move: the screen the state asks for – a new one, or the same one again.
+  function nettTegn(S) {
+    const sp = S.spill;
+    const topp = tilTopps;
+    tilTopps = false;
+    if (R.S !== S || !S.skjerm || S.skjerm === "nett" || !paNett(sp)) {
+      effekt = { pang: null, blas: null, ny: null, utfall: false }; // (nothing is drawn: no effect is kept for later)
+      return;
+    }
+    const mal = NETT.skjerm(S);
+    if (S.skjerm !== mal) return R.gaTil(mal);
+    R.vis();
+    if (topp && typeof window.scrollTo === "function") window.scrollTo(0, 0);
+  }
+
+  const NETT = {
+    min: 2,
+    maks: 6,
+    oppsett: (S) => ({ ballonger: S.oppsett.ballonger, egne: S.oppsett.egne }),
+    oppsettTekst(o) {
+      const x = o || {};
+      return R.t("{ballonger} · {ord} hver", { ballonger: R.flertall(BALLONGER.includes(x.ballonger) ? x.ballonger : STD.ballonger, "ballong", "ballonger"), ord: R.flertall(x.egne === 2 ? 2 : 1, "ord", "ord") });
+    },
+    start(S, okt) {
+      const o = okt.oppsett || {};
+      const antall = R.klamp(Number(okt.antall) || 2, 2, 6);
+      const egne = o.egne === 2 ? 2 : 1;
+      const forste = (Math.max(1, Number(okt.kamp) || 1) - 1) % antall; // the first writer: one seat on per match
+      const plan = Array.from({ length: antall * egne }, (_, i) => (forste + i) % antall);
+      S.spill = {
+        modus: "eget",
+        nett: true,
+        niva: 1,
+        kat: null,
+        ballonger: BALLONGER.includes(o.ballonger) ? o.ballonger : STD.ballonger,
+        antall,
+        egne,
+        plan, // who makes each word; a seat that leaves is taken out of what is left
+        runder: plan.length,
+        nr: 0,
+        start: 0,
+        logg: [],
+        r: null,
+        ute: [],
+        utkast: "", // (the writer's own phone only: what is typed so far, and the hint chosen)
+        ekat: "",
+        ferdig: false,
+      };
+      venter = null;
+      clearTimeout(tregTimer);
+      antallTrekk = 0;
+      tegnes = false;
+      tilTopps = false;
+      feire = false;
+      effekt = { pang: null, blas: null, ny: null, utfall: false };
+    },
+    trekk(S, t, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      // My own move is back (played or not): it is not on its way any more.
+      if (venter && sete === meg() && JSON.stringify(t) === JSON.stringify(venter.t)) venter = null;
+      const m = nettLes(sp, t, sete);
+      if (!m) return;
+      const live = !okt.gjenspill;
+      const r = sp.r;
+      if (m.type === "ord") {
+        sp.r = lagRunde(sp, { o: m.ord, k: m.k, h: "", egen: true, skriver: sete }, okt.rng);
+        sp.utkast = "";
+        sp.ekat = "";
+        if (live) {
+          R.lyd.pop();
+          R.si(sete === meg() ? R.t("Ordet er klart. Nå gjetter de andre!") : R.t("Ordet er klart. Gjett en bokstav!"));
+        }
+      } else if (m.type === "b") {
+        const feilFor = feil(r);
+        r.gjettet.push(m.b);
+        r.hvem.push(sete);
+        const treff = antallI(r.o, m.b);
+        sjekkUtfall(sp, r);
+        if (live) {
+          if (treff) {
+            effekt.ny = m.b;
+            R.lyd.riktig();
+            if (sete === meg()) R.vibrer(20);
+            R.si(treff > 1 ? R.t("Riktig! {b} er med {n} ganger.", { b: m.b, n: treff }) : R.t("Riktig! {b} er med.", { b: m.b }));
+          } else {
+            effekt.pang = SPREKK[sp.ballonger][feilFor];
+            pang();
+            R.si(R.t("Ingen {b}. {ballonger} igjen.", { b: m.b, ballonger: R.flertall(sp.ballonger - feilFor - 1, "ballong", "ballonger") }));
+          }
+          if (r.utfall) {
+            effekt.utfall = true;
+            tilTopps = true;
+            if (r.utfall === "reddet") {
+              R.lyd.fanfare();
+              R.konfetti();
+              R.vibrer([30, 40, 60]);
+            } else landing();
+          }
+        }
+      } else if (m.type === "hint") {
+        const type = hintListe(r)[r.hint];
+        if (type === "bokstav") {
+          // The letter that shows the most; never the very last one. Which, by the move's own chance.
+          const igjen = mangler(r);
+          const flest = Math.max(...igjen.map((b) => antallI(r.o, b)));
+          r.hintB = R.velg(igjen.filter((b) => antallI(r.o, b) === flest), okt.rng);
+        }
+        r.hint += 1;
+        if (live) {
+          const k = katInfo(r);
+          if (type === "bokstav") {
+            effekt.ny = r.hintB;
+            R.si(R.t("Hint: ordet har bokstaven {b}.", { b: r.hintB }));
+          } else if (k) R.si(R.t("Hint: {hint}.", { hint: k.navn }));
+          R.lyd.pling();
+          if (sete === meg()) R.vibrer(15);
+        }
+      } else {
+        sp.logg.push(loggRad(sp, r));
+        sp.r = null;
+        if (sp.nr + 1 >= sp.plan.length) {
+          sp.ferdig = true;
+          if (live) feire = true;
+        } else sp.nr += 1;
+      }
+      if (live) tegnes = true;
+    },
+    // The seat left: the words it had left to make go – the one it was about to make too, so the
+    // next one in the ring makes theirs. A word it has given stays and is guessed to the end.
+    borte(S, sete, okt) {
+      const sp = S.spill;
+      antallTrekk += 1;
+      if (!paNett(sp) || sp.ferdig || !Number.isInteger(sete) || sete < 0 || sete >= sp.antall || sp.ute.includes(sete)) return;
+      sp.ute.push(sete);
+      const fra = sp.r ? sp.nr + 1 : sp.nr;
+      sp.plan = sp.plan.filter((s, i) => i < fra || s !== sete);
+      sp.runder = sp.plan.length;
+      // No word left to make, or (the room ends the match before this happens) fewer than two left.
+      if ((!sp.r && sp.nr >= sp.plan.length) || sp.antall - sp.ute.length < 2) {
+        if (sp.r && sp.r.utfall) sp.logg.push(loggRad(sp, sp.r));
+        sp.r = null;
+        sp.ferdig = true;
+        if (!okt.gjenspill) feire = true;
+      }
+      if (!okt.gjenspill) tegnes = true;
+    },
+    skjerm(S) {
+      const sp = S.spill;
+      if (!sp || sp.ferdig) return "slutt";
+      if (sp.r) return "gjett";
+      return giver(sp) === meg() ? "skriv" : "gi";
+    },
+    // The writer while the word is made; every guesser while it is guessed (the writer watches);
+    // the one who goes on when it is done.
+    tur(S) {
+      const sp = S.spill;
+      if (!paNett(sp) || sp.ferdig) return null;
+      if (!sp.r) return giver(sp);
+      if (sp.r.utfall) return leder(sp);
+      return kanGjette(sp) ? meg() : null;
+    },
+    ferdig: (S) => !!S.spill && !!S.spill.ferdig,
+    // After every live move, a replay, a move the room dropped as «utdatert», or the line coming
+    // back: my move again if another one got its place in the room's list, then the screen.
+    etter(S) {
+      const sp = S.spill;
+      if (!paNett(sp)) return;
+      if (venter) {
+        if (!nettLes(sp, venter.t, meg())) venter = null; // (played, or it no longer makes sense: the screen shows why)
+        else if (antallTrekk > venter.ved) {
+          if (R.nett.tilkoblet() && !R.nett.venter() && R.nett.send(venter.t)) {
+            venter.ved = venter.igjen = antallTrekk;
+            venter.tid = performance.now();
+            slippSnart(S);
+          }
+        } else if (!R.nett.venter() && venter.igjen !== antallTrekk) {
+          // Not on its way, and nothing came in between: the line was down. Forgotten – the key is live again.
+          venter = null;
+          tegnes = true;
+        }
+      }
+      if (tegnes) {
+        tegnes = false;
+        nettTegn(S);
+      }
+    },
+  };
+
   // ---------- The game ----------
 
   R.start({
     id: "ballongen",
     versjon: 1,
     pagar, // a game is running until «Kåringen» (front-page badge, wake lock)
+    nett: NETT,
 
     tilstand: () => ({
       antall: R.klamp(R.felles.navn.filter((n) => String(n || "").trim()).length || 2, 2, 6),
@@ -489,20 +836,44 @@
       if (S.spill && S.skjerm === "gjett" && !S.spill.r) S.skjerm = "gi";
     },
 
-    regler: {
-      intro: R.t("Gjett ordet bokstav for bokstav. Hver feil bokstav får en ballong til å sprekke – men ingen fare: kurven har fallskjerm!"),
-      steg: [
-        [R.t("Trykk på en bokstav"), R.t("Finnes den i ordet, dukker den opp. Hvis ikke, sprekker en ballong.")],
-        [R.t("Bruk hint"), R.t("Står dere fast? Hint-knappen viser kategorien, et tips og til slutt en bokstav.")],
-        [R.t("Redd kurven"), R.t("Finn hele ordet før alle ballongene har sprukket. Da seiler kurven videre!")],
-      ],
-      tips: [
-        R.t("Begynn med vokaler – A, E, I og O finnes i nesten alle ord."),
-        R.t("Mot hverandre: én bokstav hver. Hver riktig bokstav gir poeng – og den som fullfører ordet, får to ekstra."),
-        R.t("Eget ord: den som lager ordet, holder fingeren på øye-knappen 👁 for å se det. De andre ser bort så lenge."),
-        R.t("Flere ballonger gjør det lettere. Velg 10 når de minste er med."),
-        R.t("Trykket feil? «Angre» under tastaturet tar tilbake bokstaven – rett etterpå, én gang per ord."),
-      ],
+    // (a getter: in a match on the net the tips say how it is played there – no «Angre», what
+    // happens when somebody leaves, and that the word a player makes does leave the phone)
+    get regler() {
+      const paNettNa = !!R.paNett && R.paNett() === true;
+      // A word a player made has no clue from the word bank: its hints are the writer's own (if
+      // one was chosen) and then a letter. So on the net, and in «Eget ord» on one phone.
+      const S = R.S;
+      const egetOrd = paNettNa || !!(S && S.spill && S.spill.modus === "eget" && S.skjerm !== "hjem" && S.skjerm !== "oppsett");
+      const nettTips = R.t("På nett spiller dere to til seks med hver deres mobil. Dere lager et hemmelig ord etter tur, og de andre gjetter sammen – alle kan trykke på bokstavene.");
+      return {
+        intro: R.t("Gjett ordet bokstav for bokstav. Hver feil bokstav får en ballong til å sprekke – men ingen fare: kurven har fallskjerm!"),
+        steg: [
+          [R.t("Trykk på en bokstav"), R.t("Finnes den i ordet, dukker den opp. Hvis ikke, sprekker en ballong.")],
+          [
+            R.t("Bruk hint"),
+            egetOrd
+              ? R.t("Står dere fast? Har den som laget ordet, valgt et hint, viser hint-knappen det først. Så viser den en bokstav.")
+              : R.t("Står dere fast? Hint-knappen viser kategorien, et tips og til slutt en bokstav."),
+          ],
+          [R.t("Redd kurven"), R.t("Finn hele ordet før alle ballongene har sprukket. Da seiler kurven videre!")],
+        ],
+        tips: paNettNa
+          ? [
+              R.t("Begynn med vokaler – A, E, I og O finnes i nesten alle ord."),
+              nettTips,
+              R.t("På nett kan en bokstav ikke angres – de andre har allerede sett den."),
+              R.t("Går noen midt i kampen, spiller dere andre videre så lenge minst to er igjen. Er dere bare to, er kampen over for begge."),
+              R.t("På nett går ordet du lager, gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
+            ]
+          : [
+              R.t("Begynn med vokaler – A, E, I og O finnes i nesten alle ord."),
+              R.t("Mot hverandre: én bokstav hver. Hver riktig bokstav gir poeng – og den som fullfører ordet, får to ekstra."),
+              R.t("Eget ord: den som lager ordet, holder fingeren på øye-knappen 👁 for å se det. De andre ser bort så lenge."),
+              R.t("Flere ballonger gjør det lettere. Velg 10 når de minste er med."),
+              R.t("Trykket feil? «Angre» under tastaturet tar tilbake bokstaven – rett etterpå, én gang per ord."),
+              ...(R.nett ? [nettTips] : []),
+            ],
+      };
     },
 
     skjermer: {
@@ -514,7 +885,7 @@
             knapperHtml: R.ui.startKnapper({
               pagar: pagar(S),
               fortsettTekst: pagar(S) ? R.t("Fortsett · ord {n} av {antall}", { n: S.spill.nr + 1, antall: S.spill.runder }) : "",
-              ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler"),
+              ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
             }),
             merker: [
               ["1–6", R.t("spillere")],
@@ -573,6 +944,19 @@
         tilbake: "hjem",
         vis(S) {
           const sp = S.spill;
+          // On the net: the writer has the «skriv» screen on their own phone; everyone else waits here.
+          if (paNett(sp)) {
+            const g = giver(sp);
+            return `
+              ${R.ui.fremdrift(sp.runder, sp.nr)}
+              <div class="gi-til">
+                <span class="gi-til-avatar">${R.avatar(g, "gigant")}</span>
+                <p class="etikett">${esc(R.t("Hemmelig ord"))}</p>
+                <h1 id="skjerm-tittel">${esc(R.t("{navn} lager et ord", { navn: R.navn(g) }))}</h1>
+                <p class="ingress">${esc(R.t("Dere gjetter så snart ordet er klart."))}</p>
+              </div>
+              ${R.ui.dokk(R.ui.lenkerad(R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
+          }
           const i = sp.nr % sp.antall;
           return R.ui.giTil({
             i,
@@ -585,7 +969,7 @@
         },
         inn(S) {
           R.holdVaken();
-          if (S.spill) S.spill.skjerm = "gi";
+          if (S.spill && !paNett(S.spill)) S.spill.skjerm = "gi";
         },
       },
 
@@ -598,10 +982,11 @@
           const sp = S.spill;
           const k = egenKat(sp.ekat);
           const antall = bokstavene(sp.utkast || "").length;
+          const sendes = paNett(sp) && paVei(sp); // (the net: the word is on its way to the room)
           return `
             <div class="bl-skriv-midt">
               <div class="bl-skriv-hode">
-                <p class="bl-skriver">${R.avatar(sp.nr % sp.antall)}<span>${esc(R.navn(sp.nr % sp.antall))}</span></p>
+                <p class="bl-skriver">${R.avatar(skriverNa(sp))}<span>${esc(R.navn(skriverNa(sp)))}</span></p>
                 <h1 id="skjerm-tittel">${esc(R.t("Lag et hemmelig ord"))}</h1>
                 <p class="hjelp">${esc(R.t("Bare du skal se det. Trykk på bokstavene."))}</p>
               </div>
@@ -617,7 +1002,7 @@
               }</div>
               <p class="feil" id="bl-feil" aria-live="assertive"></p>
             </div>
-            ${R.ui.dokk(skriveTastatur(sp), R.ui.knapp(R.t("Ferdig"), "ferdig", { av: antall < 2, ikon: "✓" }))}`;
+            ${R.ui.dokk(skriveTastatur(sp, sendes), R.ui.knapp(R.t("Ferdig"), "ferdig", { av: antall < 2 || sendes, ikon: "✓" }))}`;
         },
         etter(S, rot) {
           // Hold the eye to see the word (pointer or Space/Enter); it hides again when let go.
@@ -655,7 +1040,7 @@
         },
         inn(S) {
           visUtkast = false;
-          S.spill.skjerm = "skriv";
+          if (!paNett(S.spill)) S.spill.skjerm = "skriv";
         },
         ut() {
           visUtkast = false;
@@ -673,10 +1058,15 @@
           effekt = { pang: null, blas: null, ny: null, utfall: false };
           const igjen = sp.ballonger - feil(r);
           const sceneHtml = scene(sp, r, { pang: fx.pang, blas: fx.blas, animer: fx.utfall });
+          // On the net: the writer's own phone has the word and watches; a guesser's phone never
+          // has more of it than is found. A move of mine on its way locks the keys until it is back.
+          const nett = paNett(sp);
+          const skriverMeg = nett && R.nett.erMeg(r.skriver);
+          const sendes = nett && paVei(sp) ? venter.t : null;
           if (!r.utfall) {
-            const forste = sp.nr === 0 && !r.gjettet.length && !r.hint;
+            const forste = sp.nr === 0 && !r.gjettet.length && !r.hint && !(nett && !kanGjette(sp));
             return `
-              <h1 class="vh" id="skjerm-tittel">${esc(R.t("Gjett ordet"))}</h1>
+              <h1 class="vh" id="skjerm-tittel">${esc(skriverMeg ? R.t("De andre gjetter ordet ditt") : R.t("Gjett ordet"))}</h1>
               <div class="bl-spill">
                 ${hvemRad(sp, r)}
                 <div class="bl-midt">
@@ -684,10 +1074,10 @@
                   <p class="bl-igjen${igjen <= 2 ? " fare" : ""}"><span aria-hidden="true">🎈</span> ${esc(R.t("{ballonger} igjen", { ballonger: R.flertall(igjen, "ballong", "ballonger") }))}</p>
                 </div>
                 ${hintRad(r)}
-                ${ordRuter(r, { ny: fx.ny })}
+                ${ordRuter(r, { ny: fx.ny, apen: skriverMeg })}
                 ${forste ? `<p class="bl-start-tips">${esc(R.t("Trykk på en bokstav"))} <span aria-hidden="true">👇</span></p>` : ""}
               </div>
-              ${R.ui.dokk(tastatur(r), R.ui.lenkerad(kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
+              ${R.ui.dokk(tastatur(r, nett ? { nett: true, les: !kanGjette(sp), sendes } : {}), R.ui.lenkerad(!nett && kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
           }
           // The word is done: the answer, the points and the way on.
           const reddet = r.utfall === "reddet";
@@ -710,17 +1100,27 @@
               <p class="bl-svar-tekst">${esc(utfallTekst(sp, r))}</p>
             </div>
             ${poeng}
-            ${R.ui.dokk(
-              R.ui.knapp(siste ? R.t("Se resultatet") : sp.modus === "eget" ? R.t("Neste: {navn}", { navn: R.navn((sp.nr + 1) % sp.antall) }) : R.t("Neste ord"), "neste", { ikon: siste ? "🏆" : "🎈" }),
-              R.ui.lenkerad(kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", siste ? "" : R.ui.lenke(R.t("Avslutt"), "avslutt")),
-            )}`;
+            ${
+              nett
+                ? // On the net one player goes on – the next one in the ring, who then makes the next word.
+                  R.ui.dokk(
+                    R.nett.erMeg(leder(sp))
+                      ? R.ui.knapp(siste ? R.t("Se resultatet") : R.t("Lag neste ord"), "neste", { ikon: siste ? "🏆" : "✍️", av: !!sendes })
+                      : `<p class="hjelp bl-vent-linje">${esc(siste ? R.t("{navn} går videre til resultatet.", { navn: R.navn(leder(sp)) }) : R.t("{navn} lager neste ord.", { navn: R.navn(leder(sp)) }))}</p>`,
+                    R.ui.lenkerad(R.ui.lenke(R.t("Avslutt"), "avslutt")),
+                  )
+                : R.ui.dokk(
+                    R.ui.knapp(siste ? R.t("Se resultatet") : sp.modus === "eget" ? R.t("Neste: {navn}", { navn: R.navn((sp.nr + 1) % sp.antall) }) : R.t("Neste ord"), "neste", { ikon: siste ? "🏆" : "🎈" }),
+                    R.ui.lenkerad(kanAngre(r) ? R.ui.lenke(R.t("Angre"), "angre") : "", siste ? "" : R.ui.lenke(R.t("Avslutt"), "avslutt")),
+                  )
+            }`;
         },
         etter(S, rot) {
           rot.classList.toggle("bl-ferdig", !!(S.spill.r && S.spill.r.utfall));
         },
         inn(S) {
           R.holdVaken();
-          S.spill.skjerm = "gjett";
+          if (!paNett(S.spill)) S.spill.skjerm = "gjett";
         },
       },
 
@@ -742,7 +1142,9 @@
                 })
                 .join("")}</ol>
             </section>`;
-          const dokk = `${R.ui.flereSpill(sp.modus === "sammen" ? {} : { antall: sp.antall })}
+          const dokk = paNett(sp)
+            ? R.nett.sluttDokk() // (the net: «Ny kamp» and «Forlat»)
+            : `${R.ui.flereSpill(sp.modus === "sammen" ? {} : { antall: sp.antall })}
             ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "nytt"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
           if (sp.modus === "tur") {
             const sum = poengSum(sp);
@@ -789,6 +1191,18 @@
         },
         inn(S) {
           const sp = S.spill;
+          // On the net the kit counts the match (nothing is saved or counted here), and the sound
+          // comes only when the match ended on this phone just now – never after a reload.
+          if (paNett(sp)) {
+            R.slippVaken();
+            if (!feire) return;
+            feire = false;
+            if (sp.logg.length && sp.logg.filter((l) => l.utfall === "reddet").length / sp.logg.length >= 0.6) {
+              R.lyd.fanfare();
+              R.konfetti();
+            } else R.lyd.pling();
+            return;
+          }
           const forste = !sp.feiret;
           sp.ferdig = true;
           sp.feiret = true;
@@ -916,7 +1330,11 @@
         const sp = S.spill;
         const r = sp && sp.r;
         const b = el.dataset.v;
-        if (!r || r.utfall || S.skjerm !== "gjett" || !ALFABET.includes(b) || vist(r, b)) return;
+        // (On the net every letter of the three editions is a guess – see ALLE_BOKSTAVER.)
+        if (!r || r.utfall || S.skjerm !== "gjett" || !(paNett(sp) ? ALLE_BOKSTAVER : ALFABET).includes(b) || vist(r, b)) return;
+        // On the net the letter is a move: it is played when the room sends it back. Until then
+        // the key shows that it is on its way.
+        if (paNett(sp)) return void (nettSend(sp, { b, nr: sp.nr }) && R.vis());
         const feilFor = feil(r);
         r.gjettet.push(b);
         r.hvem.push(sp.modus === "tur" ? r.tur : -1);
@@ -952,6 +1370,7 @@
         const sp = S.spill;
         const r = sp && sp.r;
         if (!r || !hintMulig(r)) return; // also when the key is aria-disabled
+        if (paNett(sp)) return void (nettSend(sp, { hint: r.hint, nr: sp.nr }) && R.vis());
         const type = hintListe(r)[r.hint];
         if (type === "bokstav") {
           // The letter that shows the most; never the very last one (the word is the players' to find).
@@ -974,7 +1393,7 @@
       angre(el, e, S) {
         const sp = S.spill;
         const r = sp && sp.r;
-        if (!kanAngre(r)) return;
+        if (!kanAngre(r) || paNett(sp)) return; // (no «Angre» on the net: the others have seen it)
         const b = r.gjettet.pop();
         const hvem = r.hvem.pop();
         if (sp.modus === "tur" && hvem >= 0) r.tur = hvem;
@@ -994,6 +1413,7 @@
         const sp = S.spill;
         const r = sp && sp.r;
         if (!r || !r.utfall) return;
+        if (paNett(sp)) return void (nettSend(sp, { neste: sp.nr }) && R.vis());
         sp.logg.push(loggRad(sp, r));
         sp.logg = sp.logg.slice(-40);
         sp.r = null;
@@ -1043,7 +1463,7 @@
       skriv(el, e, S) {
         const sp = S.spill;
         const v = el.dataset.v;
-        if (!sp || S.skjerm !== "skriv") return;
+        if (!sp || S.skjerm !== "skriv" || (paNett(sp) && paVei(sp))) return;
         const tekst = sp.utkast || "";
         if (v === "slett") {
           if (!tekst) return;
@@ -1060,7 +1480,7 @@
       },
       async "velg-hint"(el, e, S) {
         const sp = S.spill;
-        if (!sp) return;
+        if (!sp || (paNett(sp) && paVei(sp))) return;
         const fortsatt = R.vakt();
         const valg = await R.velgIArk(
           R.t("Hva slags ord er det?"),
@@ -1087,6 +1507,13 @@
           R.lyd.feil();
         };
         if (bokstavene(tekst).length < 2) return vis(R.t("Ordet må ha minst to bokstaver."));
+        // On the net the word is a move from this phone, cleaned here and again when it is played.
+        // The screen stays until the room sends it back.
+        if (paNett(sp)) {
+          const ord = rensOrd(tekst);
+          if (ord && nettSend(sp, { ord, k: egenKat(sp.ekat) ? sp.ekat : "", nr: sp.nr })) R.vis();
+          return;
+        }
         const skriver = sp.nr % sp.antall;
         sp.r = lagRunde(sp, { o: tekst, k: sp.ekat || null, h: "", egen: true, skriver });
         sp.utkast = "";
@@ -1128,7 +1555,8 @@
     const iKnapp = mal && mal.closest && mal.closest("button, a");
     const b = e.key && e.key.length === 1 ? stor(e.key) : "";
     if (S.skjerm === "gjett") {
-      if (!ALFABET.includes(b)) return;
+      // (The keys on the screen decide: Æ, Ø and Å only where this phone has them – always on the net.)
+      if (!ALLE_BOKSTAVER.includes(b)) return;
       const knapp = R.$(`.bl-tast[data-h="bokstav"][data-v="${b}"]`);
       if (!knapp || knapp.disabled) return;
       e.preventDefault();
