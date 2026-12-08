@@ -672,3 +672,179 @@ html[data-spill="sladrehanken"] .skjerm-kort > .bunke:not(.kompakt) {
     padding: 8px 12px 8px 8px;
   }
 }
+
+/* ---------- On the net: a phone each ---------- */
+/* The card grows into the free space above the answers, as on one phone. */
+html[data-spill="sladrehanken"] .skjerm-n-svar > .bunke:not(.kompakt) {
+  flex: 1 1 auto;
+  max-height: 620px;
+}
+
+/* The two answers: big toggles, side by side. Nothing is sent before «Send svaret». */
+.sladre-nett-svar {
+  display: grid;
+  gap: 10px;
+}
+
+.sladre-svarknapper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.sladre-svarknapp {
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-mid);
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px var(--strek);
+  color: var(--tekst);
+  font: 900 1.12rem/1.15 var(--font-display);
+  text-wrap: balance;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s;
+}
+
+.sladre-svarknapp:active {
+  transform: scale(0.97);
+}
+
+.sladre-svarknapp[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--aksent) 16%, var(--natt-2));
+  box-shadow: inset 0 0 0 3px var(--aksent), 0 4px 0 var(--aksent-dyp);
+  color: var(--aksent);
+}
+
+.sladre-nett-teller {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 1.5px var(--strek);
+  color: var(--tekst);
+  white-space: nowrap;
+}
+
+/* My own answer, on my own phone: in the room's list, or on its way there. */
+.sladre-mitt {
+  margin: 0;
+  color: var(--tekst);
+  font: 800 1.05rem/1.3 var(--font-display);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sladre-mitt b {
+  color: var(--aksent);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.sladre-mitt.sender {
+  color: var(--tekst-2);
+}
+
+.sladre-klare {
+  margin-top: 12px;
+}
+
+/* The story: the two answers side by side, as on one phone. */
+.skjerm-n-fortell .dokk .knapprad {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: stretch;
+}
+
+/* The result: who is out is one part of the page, with the answers under it. */
+.sladre-ute.nett {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.sladre-ute-hvem {
+  margin: 0;
+  font: 900 clamp(1.6rem, 7.4vw, 2.2rem) / 1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.sladre-utfall {
+  gap: 12px;
+}
+
+.sladre-utfall h1 {
+  font-size: clamp(1.45rem, 6.6vw, 1.9rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.sladre-svarliste {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sladre-svarliste li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 14px 8px 8px;
+  border-radius: var(--r-mid);
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 1.5px var(--strek);
+}
+
+.sladre-svarliste li.har {
+  box-shadow: inset 0 0 0 2px var(--aksent);
+}
+
+.sladre-svarliste li.uten {
+  opacity: 0.7;
+}
+
+.sladre-svar-hvem {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sladre-svar-hvem b {
+  font: 800 1.05rem/1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.sladre-svar-hvem small {
+  color: var(--tekst-2);
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+
+.sladre-svarliste li.har .sladre-svar-hvem small {
+  color: var(--aksent);
+  font-weight: 700;
+}
+
+.sladre-svarliste .sladre-hjerter {
+  flex: none;
+}
+
+.sladre-svarliste .sladre-hjerter i {
+  width: 15px;
+  height: 15px;
+}
+
+/* «Waiting for …» in the dock, on a solid pill so it never sits over the page. */
+.dokk > .nett-vent {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 1.5px var(--strek);
+  color: var(--tekst-2);
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
+}
