@@ -5799,6 +5799,35 @@ function bbMerkAlt(p) {
 // The caller of a match: the first seat still in.
 const bbLeder = (sp) => Array.from({ length: sp.antall }, (_, i) => i).find((i) => !sp.ute.includes(i));
 // The caller draws until two cards have a line, and nobody shouts meanwhile: those two seats.
+test("Bingoballen: a wrong «Bingo!» that the next ball crossed never costs the line that ball gives – she heard a number before her phone had it, tapped, and the ball that came made it true", () => {
+  for (const sene of [false, true]) {
+    const r = rom("bingoballen", 4, {});
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    // Draw until a seat other than the caller has its first line; that ball is the one before it.
+    let s;
+    for (;;) {
+      const har = bbHar(a, "rekke").filter((i) => i !== 0);
+      if (har.length) { s = har[0]; break; }
+      r.trekk(0, { ball: sp().trukket });
+    }
+    const k = sp().trukket; // the line came with ball k …
+    // … and S tapped at k − 1 balls (one number short), but ball k reached the room first.
+    r.trekk(s, { bingo: 0, maal: "rekke", ved: k - 1 });
+    assert.deepEqual([sp().rop.sete, sp().rop.ok, sp().rop.mangler], [s, false, 1], "judged against the balls it names");
+    // Her own phone: «BINGO!» can be tapped again at once, for the ball that gave the line.
+    const ps = sene ? r.sen(s) : r.tlf[s]; // (… also on a phone that comes back and replays the list)
+    bbMerkAlt(ps);
+    ps.S.gjest.merket = Array.from({ length: 25 }, (_, i) => i);
+    {
+      assert.doesNotMatch(bbSkjerm(ps), /<button[^>]*id="bb-bingo"[^>]* disabled|<button[^>]* disabled[^>]*id="bb-bingo"/);
+    }
+    r.trekk(s, { bingo: 1, maal: "rekke", ved: k });
+    assert.deepEqual(somJson(sp().vinnere.map((v) => [v.sete, v.maal, v.ball])), [[s, "rekke", k]], "the line counts");
+    for (const p of r.tlf) likt(a, p);
+  }
+});
+
 function bbToMedRekke(r) {
   const a = r.tlf[0];
   while (bbHar(a, "rekke").length < 2) r.trekk(0, { ball: a.S.spill.trukket });
@@ -6083,7 +6112,7 @@ test("Bingoballen: the match is won by whoever took the highest goal – a late 
   likt(p2, r2.sen(y2));
 });
 
-test("Bingoballen: however many shouts a phone sends, one is judged per seat per ball for the goal played for, and one per seat for a closed goal – a burst with rising ball counts is one wrong shout, not sixty; a real shout that crossed several balls still counts", () => {
+test("Bingoballen: however many shouts a phone sends, at most two are judged per seat per ball for the goal played for, and two per seat for a closed goal – a burst with rising ball counts is two wrong shouts, not sixty; a real shout that crossed several balls still counts", () => {
   const r = rom("bingoballen", 5, {});
   const a = r.tlf[0];
   const sp = () => a.S.spill;
@@ -6097,21 +6126,24 @@ test("Bingoballen: however many shouts a phone sends, one is judged per seat per
   assert.ok(uten.length >= 2, "two cards without a line after ten balls");
   const [s, s2] = uten;
   // A modified phone sends ved = 0, 1, 2 … one after another: the first is judged (against the
-  // balls it names: none), the rest were not made after that one was judged.
+  // balls it names: none), then only one for the ball drawn now – two, not eleven.
   for (let ved = 0; ved <= 10; ved++) r.trekk(s, { bingo: sp().ropt[s], maal: "rekke", ved });
-  assert.equal(sp().ropt[s], 1, "a burst with rising ball counts is one judged shout");
+  assert.equal(sp().ropt[s], 2, "a burst with rising ball counts is at most two judged shouts per ball");
   assert.deepEqual([sp().rop.sete, sp().rop.ok], [s, false]);
-  // … also when it begins one ball back, as a shout that the last ball crossed would.
+  for (let ved = 0; ved <= 10; ved++) r.trekk(s, { bingo: sp().ropt[s], maal: "rekke", ved });
+  assert.equal(sp().ropt[s], 2, "and no more for this ball, however many follow");
+  // A shout that the last ball crossed, then one for that ball: both judged (the honest case).
   r.trekk(s2, { bingo: 0, maal: "rekke", ved: 9 });
   r.trekk(s2, { bingo: 1, maal: "rekke", ved: 10 });
-  assert.equal(sp().ropt[s2], 1);
-  // The next ball: one more each – made after the last one was judged, not before.
+  r.trekk(s2, { bingo: 2, maal: "rekke", ved: 10 });
+  assert.equal(sp().ropt[s2], 2);
+  // The next ball: one more each – for that ball, not an earlier one.
   r.trekk(0, { ball: 10 });
-  r.trekk(s, { bingo: 1, maal: "rekke", ved: 10 });
-  assert.equal(sp().ropt[s], 1);
-  r.trekk(s, { bingo: 1, maal: "rekke", ved: 11 });
-  r.trekk(s, { bingo: 2, maal: "rekke", ved: 11 });
+  r.trekk(s, { bingo: 2, maal: "rekke", ved: 10 });
   assert.equal(sp().ropt[s], 2);
+  r.trekk(s, { bingo: 2, maal: "rekke", ved: 11 });
+  r.trekk(s, { bingo: 3, maal: "rekke", ved: 11 });
+  assert.equal(sp().ropt[s], 3);
   assert.equal(sp().vinnere.length, 0);
   for (const p of r.tlf) likt(a, p);
   likt(a, r.sen(s));
@@ -6139,15 +6171,13 @@ test("Bingoballen: however many shouts a phone sends, one is judged per seat per
   assert.deepEqual([t2().ropt[x], t2().sistRop[x], t2().rop], [0, -1, null]);
   r2.trekk(x, { bingo: 0, maal: "rekke", ved: 0 });
   assert.deepEqual([t2().rop.ok, t2().rop.mangler, t2().vinnere.length, t2().fase], [false, 4, 0, "trekk"]);
+  // Its real shout for the ball drawn now counts at once: a wrong one that named fewer balls
+  // never takes its place.
   r2.trekk(x, { bingo: 1, maal: "rekke", ved: m });
-  assert.deepEqual([t2().ropt[x], t2().vinnere.length], [1, 0]);
-  r2.trekk(0, { ball: m });
-  r2.trekk(x, { bingo: 1, maal: "rekke", ved: m });
-  assert.equal(t2().ropt[x], 1, "not with a ball count from before its last shout was judged");
-  r2.trekk(x, { bingo: 1, maal: "rekke", ved: m + 1 });
-  assert.deepEqual(somJson(t2().vinnere), [{ sete: x, maal: "rekke", ball: m + 1 }]);
+  assert.deepEqual([t2().ropt[x], somJson(t2().vinnere)], [2, [{ sete: x, maal: "rekke", ball: m }]]);
 
-  // A closed goal: one judged shout per seat, whatever ball counts it tries.
+  // A closed goal: at most two judged shouts per seat, whatever ball counts it tries – one with
+  // fewer balls, and one with all the balls drawn while it was open.
   const r3 = rom("bingoballen", 5, {});
   const a3 = r3.tlf[0];
   const t3 = () => a3.S.spill;
@@ -6157,16 +6187,18 @@ test("Bingoballen: however many shouts a phone sends, one is judged per seat per
   r3.trekk(0, { videre: 0 });
   const u3 = [0, 1, 2, 3, 4].find((i) => i !== x3 && i !== y3);
   for (let ved = 0; ved <= m3; ved++) r3.trekk(u3, { bingo: t3().ropt[u3], maal: "rekke", ved });
-  assert.equal(t3().ropt[u3], 1, "a burst for the closed goal is one judged shout");
-  // Y has the line, but spends its one shout for the closed goal on a ball count without it.
+  assert.equal(t3().ropt[u3], 2, "a burst for the closed goal is at most two judged shouts");
+  for (let ved = 0; ved <= m3; ved++) r3.trekk(u3, { bingo: t3().ropt[u3], maal: "rekke", ved });
+  assert.equal(t3().ropt[u3], 2, "and no more");
+  // Y has the line: a shout with a ball count without it does not cost the one with it.
   r3.trekk(y3, { bingo: 0, maal: "rekke", ved: 0 });
   r3.trekk(y3, { bingo: 1, maal: "rekke", ved: m3 });
-  assert.deepEqual([t3().ropt[y3], t3().vinnere.length], [1, 1]);
+  assert.deepEqual([t3().ropt[y3], somJson(t3().vinnere.map((v) => v.sete)).sort()], [2, [x3, y3].sort()]);
   // Both can still shout for the goal that is played for – with balls from after it opened.
-  r3.trekk(u3, { bingo: 1, maal: "to", ved: m3 - 1 });
-  assert.equal(t3().ropt[u3], 1, "«two lines» was not the goal at that ball count");
-  r3.trekk(u3, { bingo: 1, maal: "to", ved: m3 });
-  assert.deepEqual([t3().ropt[u3], t3().rop.sete, t3().rop.maal], [2, u3, "to"]);
+  r3.trekk(u3, { bingo: 2, maal: "to", ved: m3 - 1 });
+  assert.equal(t3().ropt[u3], 2, "«two lines» was not the goal at that ball count");
+  r3.trekk(u3, { bingo: 2, maal: "to", ved: m3 });
+  assert.deepEqual([t3().ropt[u3], t3().rop.sete, t3().rop.maal], [3, u3, "to"]);
   for (const p of r3.tlf) likt(a3, p);
   likt(a3, r3.sen(u3));
 
