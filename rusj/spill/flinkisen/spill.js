@@ -923,7 +923,7 @@
           R.t("Uenige om et svar holder? Flertallet bestemmer."),
           R.t("På nett kan alle trykke «Teller ikke» på et svar. Sier flertallet av de andre det samme, gir svaret 0 poeng."),
           R.paNett && R.paNett() === true
-            ? R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste trekk.")
+            ? R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes et døgn etter at noen sist var i det.")
             : R.t("På én mobil skriver dere på papir. Mobilen husker bare poengene."),
         ],
       };

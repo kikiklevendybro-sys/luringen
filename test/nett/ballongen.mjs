@@ -7,6 +7,9 @@
 // leaves while it is guessed and A plays on alone until the basket lands; C's word is gone, so the
 // result is next. «Ny kamp» with the two left: the next seat writes first; B leaves, and with only
 // two the match is over for A too. A's saved game is untouched.
+// In the Norwegian run C is on the ENGLISH edition of the game (the address decides the edition, the
+// room code is the same): it gets Æ, Ø and Å on its keys when A's word has one of them, guesses Ø
+// with it, and the phones stay in step.
 const nokkel = (sp) => [sp.nr, sp.runder, sp.plan, sp.ute, sp.ferdig, sp.logg, sp.r && [sp.r.o, sp.r.k, sp.r.skriver, sp.r.gjettet, sp.r.hvem, sp.r.hint, sp.r.hintB || null, sp.r.utfall, sp.r.pass]];
 const tast = (b) => `.bl-tast[data-h="bokstav"][data-v="${b}"]`;
 
@@ -95,12 +98,17 @@ export default async function (t) {
   // ---------- The room ----------
   const lenke = await t.lagRom(a, null, { kallenavn: "Testspiller A" });
   await t.bliMed(b, lenke, "Testspiller B");
-  await t.bliMed(c, lenke, "Testspiller C");
+  // (Norwegian run: C opens the same room from the English edition's page.)
+  const blandet = t.norsk;
+  const lenkeC = blandet ? t.url + new URL(await a.js(`document.querySelector('link[rel="alternate"][hreflang="en"]').href`)).pathname + lenke.slice(lenke.indexOf("#")) : lenke;
+  await t.bliMed(c, lenkeC, "Testspiller C");
+  if (blandet) t.sjekk((await c.js("document.documentElement.lang")) === "en" && (await c.js("Rusj.sprak")) === "en", "C er ikke på den engelske utgaven");
+  const taster = (p) => p.antall('.bl-tast[data-h="bokstav"]');
   await a.vent(`document.querySelectorAll(".nett-seter li:not(.ledig)").length === 3 && document.querySelector('[data-h="nett-start"]')`, 15000);
   await c.vent(`document.querySelectorAll(".nett-seter li.med").length === 3`, 8000);
   const seter = await c.js(`[...document.querySelectorAll(".nett-seter li b")].map((x) => x.textContent).join("|")`);
   t.sjekk(seter.startsWith("Testspiller A|Testspiller B|Testspiller C"), `Navnene i venterommet hos C: ${seter}`);
-  if (t.norsk) t.sjekk(/6 ballonger · 1 ord hver/.test(await c.tekst("#skjerm")), `Oppsettet står ikke i venterommet: «${(await c.tekst("#skjerm")).replace(/\s+/g, " ").slice(0, 200)}»`);
+  if (t.norsk) t.sjekk(/6 ballonger · 1 ord hver/.test(await b.tekst("#skjerm")), `Oppsettet står ikke i venterommet: «${(await b.tekst("#skjerm")).replace(/\s+/g, " ").slice(0, 200)}»`);
   await a.bilde("venterom");
   await c.bilde("venterom");
   await a.klikk('[data-h="nett-start"]');
@@ -139,6 +147,9 @@ export default async function (t) {
   await enige(a, [b, c], "at ordet ble sendt");
   t.sjekk((await b.spill()).r.o === ORD1 && (await b.spill()).r.k === "ting" && (await b.spill()).r.skriver === 0, "Ordet kom ikke likt fram");
   for (const p of [b, c]) await skjult(p, ORD1, [], "før noen har gjettet");
+  // The English phone has all three extra keys now that the word in play has one of them.
+  if (blandet) t.sjekk((await taster(c)) === 29 && (await c.finnes(tast("Æ"))) && (await c.finnes(tast("Ø"))) && (await c.finnes(tast("Å"))) && (await taster(b)) === 29, `Den engelske mobilen mangler Æ, Ø eller Å (${await taster(c)} taster)`);
+  await c.bilde("gjett-start");
   // The writer sees the word and watches; the keys are the guessers'.
   t.sjekk((await a.antall(".bl-ord .bl-rute.egen")) === 6 && (await a.finnes(".bl-tastatur.les")), "Skriveren ser ikke sitt eget ord, eller har et levende tastatur");
   t.sjekk((await b.minTur()) && (await c.minTur()) && !(await a.minTur()), "Det skal være begge gjetternes tur, ikke skriverens");
@@ -158,7 +169,7 @@ export default async function (t) {
   // Both guessers tap at the very same moment: both letters are played, once each.
   await klar(b);
   await klar(c);
-  await Promise.all([b.klikk(tast(resten1[0]), 40), c.klikk(tast(FEIL[1]), 40)]);
+  await Promise.all([c.klikk(tast(resten1[0]), 40), b.klikk(tast(FEIL[1]), 40)]); // (C's is Ø in the Norwegian run)
   for (const p of alle) await p.vent(`Rusj.S.spill.r.gjettet.length === 4 && !Rusj.nett.venter()`, 12000).catch(async () => t.feil(`${p.navn}: to bokstaver samtidig ble ikke begge spilt (${JSON.stringify((await p.spill()).r.gjettet)})`));
   await enige(a, [b, c], "to bokstaver samtidig");
   const g4 = (await a.spill()).r.gjettet;
@@ -197,7 +208,10 @@ export default async function (t) {
   t.sjekk(tips.length === 5, `Tipsene på nett: ${tips.length} stk`);
   if (t.norsk) {
     t.sjekk(tips.some((x) => /så lenge minst to er igjen\. Er dere bare to, er kampen over for begge\./.test(x)), "Tipsene sier ikke hva som skjer når noen går");
-    t.sjekk(tips.some((x) => /ordet du lager, gjennom rommet til de andre mobilene/.test(x)), "Tipsene sier ikke at ordet går gjennom rommet");
+    t.sjekk(tips.some((x) => /ordet du lager, gjennom rommet til de andre mobilene\. Rommet slettes et døgn etter at noen sist var i det\./.test(x)), "Tipsene sier ikke at ordet går gjennom rommet, og når rommet slettes");
+    // The rule about hints is the one for a word a player made: no clue from the word bank.
+    const hintRegel = await b.js(`document.querySelectorAll("#ark .steg li")[1].textContent`);
+    t.sjekk(/Har den som laget ordet, valgt et hint, viser hint-knappen det først\. Så viser den en bokstav\./.test(hintRegel) && !/et tips/.test(hintRegel), `Regelen om hint på nett: «${hintRegel}»`);
     t.sjekk(!tips.some((x) => /Angre/.test(x) && !/ikke angres/.test(x)), "Tipsene lover «Angre» på nett");
   }
   await b.bilde("tips-pa-nett");
@@ -242,6 +256,8 @@ export default async function (t) {
   for (const p of alle) await p.ventSkjerm("gjett");
   await enige(b, [a, c], "ord 2");
   for (const p of [a, c]) await skjult(p, ORD2, [], "på ord 2");
+  // (No Æ, Ø or Å in play now: the English phone is back on its own A–Z.)
+  if (blandet) t.sjekk((await taster(c)) === 26 && (await taster(a)) === 29, `Den engelske mobilen har ${await taster(c)} taster på et ord uten Æ, Ø og Å`);
   await gjett(a, FEIL[0], [b, c]);
   await gjett(c, FEIL[1], [a, b]);
   await c.bilde("for-c-gaar");

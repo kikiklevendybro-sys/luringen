@@ -159,6 +159,21 @@ test("the privacy page names the new kinds of anonymous counting in every editio
   }
 });
 
+test("the privacy page's «Spill på nett» says what a move can carry in the games where the players write: a short answer, a hint or a secret word (Ballongen)", () => {
+  const nb = readFileSync(join(WEB, "personvern/index.html"), "utf8");
+  if (!/id="pv-spill-nett"/.test(nb)) return; // (only when the rooms are switched on)
+  const sider = {
+    "personvern/index.html": ["I spillene der dere skriver selv, kan et trekk også være et kort svar, et hint eller et hemmelig ord som de andre skal gjette (høyst 60 tegn hver) – det havner på mobilene til de andre i rommet, så skriv ikke noe privat.", "ingen konto, ingen chat og ingen fritekst utenom kallenavnet og de korte svarene, hintene og de hemmelige ordene i spillene der dere skriver selv, og vi logger ikke IP-adressen din."],
+    "en/privacy/index.html": ["a move can also be a short answer, a clue or a secret word for the others to guess (at most 60 characters each) – it ends up on the phones of the others in the room, so don't write anything private.", "no free text apart from the nickname and the short answers, clues and secret words in the games where you write your own, and we don't log your IP address."],
+    "da/privatliv/index.html": ["kan et træk også være et kort svar, et hint eller et hemmeligt ord, som de andre skal gætte (højst 60 tegn hver) – det ender på mobilerne hos de andre i rummet, så skriv ikke noget privat.", "ingen fritekst ud over kaldenavnet og de korte svar, hint og hemmelige ord i de spil, hvor I selv skriver, og vi logger ikke din IP-adresse."],
+  };
+  for (const [fil, tekster] of Object.entries(sider)) {
+    const html = tekst(readFileSync(join(WEB, fil), "utf8"));
+    for (const t of tekster) assert.ok(html.includes(t), `${fil}: ${t}`);
+    assert.doesNotMatch(html, /korte svar eller et hint|de korte svarene og hintene|short answers or a clue|short answers and clues|de korte svar og hint/, `${fil}: the old sentence is gone`);
+  }
+});
+
 test("every page has its own title of a sensible length, search phrase before « | rusj»", () => {
   const sett = new Map();
   for (const s of sider) {
