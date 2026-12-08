@@ -9,9 +9,12 @@
 //   --sprak en|da: the same in another edition (rusj/SPRAK.md): /en/ for "forside", /en/<slug>/ for a
 //   game published in it. The front page gets language-neutral checks; every screen is checked for
 //   Norwegian words left in it, and <html lang>.
+//   --dato 2027-02-10: the pages run with that day as today (the phone's own date decides what the
+//   front page shows of a season, rusj/sesonger.json). Default: the real day.
 import { readdirSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { startChrome, startTjener } from "./chrome.mjs";
 
@@ -41,6 +44,32 @@ if (SPRAK && !["en", "da"].includes(SPRAK)) {
   console.error("--sprak må være en eller da");
   process.exit(2);
 }
+// --dato ÅÅÅÅ-MM-DD: the day the pages believe it is. Only Date is replaced, before any script of a
+// page runs: that day at noon in the browser's own time zone, running on from there. Timers and
+// animations keep real time.
+const DATO = flagg("--dato");
+if (DATO && (!/^\d{4}-\d{2}-\d{2}$/.test(DATO) || Number.isNaN(new Date(`${DATO}T12:00:00`).getTime()))) {
+  console.error("--dato må være en dag skrevet ÅÅÅÅ-MM-DD");
+  process.exit(2);
+}
+const I_DAG = DATO ? new Date(`${DATO}T12:00:00`) : new Date();
+const KLOKKE = `(() => {
+  const Ekte = Date;
+  const [ar, maned, dag] = ${JSON.stringify(DATO || "")}.split("-").map(Number);
+  const foran = new Ekte(ar, maned - 1, dag, 12).getTime() - Ekte.now();
+  function Dato(...a) {
+    if (!new.target) return new Ekte(Ekte.now() + foran).toString();
+    return a.length ? new Ekte(...a) : new Ekte(Ekte.now() + foran);
+  }
+  Dato.prototype = Ekte.prototype;
+  Dato.now = () => Ekte.now() + foran;
+  Dato.parse = Ekte.parse;
+  Dato.UTC = Ekte.UTC;
+  window.Date = Dato;
+})();`;
+// The season rows of the front page: the table, and the rules the page itself uses.
+const Sesong = createRequire(import.meta.url)(join(ROT, "rusj/portal/sesong.js"));
+const SESONGER = existsSync(join(ROT, "rusj/sesonger.json")) ? JSON.parse(readFileSync(join(ROT, "rusj/sesonger.json"), "utf8")).sesonger : [];
 // Words that give Norwegian away in the other editions (Danish shares many words, so its list is short).
 const NORSKE = {
   en: new Set("og ikke er på med som har kan vil det et av du dere deg din ditt dine jeg meg hva når nå igjen spill spillet spiller spillere mobilen runde runder trekk poeng vinner avslutt fortsett angre lukk tilbake ferdig neste velg trykk start spill".split(" ")),
@@ -198,6 +227,82 @@ async function forsideTur(t, c) {
   t.sjekk(nettRom && nettRom.antall === nettRom.ventet && nettRom.antall > 0, `Rommet «På nett» mangler eller teller feil (${JSON.stringify(nettRom)})`);
   if (staende && HOYDE >= 800) t.sjekk(forste.sisteRom <= forste.vh, `Rommene får ikke plass på første skjerm (slutter på ${forste.sisteRom} av ${forste.vh} px)`);
   else if (staende || stor) t.sjekk(forste.forsteRom <= forste.vh, `Den første raden med rom er ikke på første skjerm (slutter på ${forste.forsteRom} av ${forste.vh} px)`);
+  // ---------- The season row («Jul på rusj», rusj/sesonger.json) ----------
+  // In season: under the shortcuts and above the rooms, on the first screen, with the edition's own
+  // games in the table's order and the link to the collection page last. Out of season: nothing of
+  // it is drawn, takes room or can be reached. What to expect comes from the table and the day
+  // (--dato, or today), by the same rules as the page (rusj/portal/sesong.js).
+  const sesongVentet = SESONGER.map((s) => {
+    const spill = s.spill.map((x) => (typeof x === "string" ? { id: x } : x)).filter((x) => vanlige.some((g) => g.id === x.id));
+    const iSiden = !!s.tittel[t.sprak] && spill.length >= Sesong.MINST;
+    return { id: s.id, fra: s.fra, iSiden, tittel: s.tittel[t.sprak], vist: iSiden ? Sesong.synlige({ fra: s.fra, til: s.til, spill }, I_DAG) : [], samling: (s.samling || {})[t.sprak] || null };
+  }).filter((v) => v.iSiden);
+  const lesSesong = () =>
+    c.js(`Array.from(document.querySelectorAll("[data-sesong]")).map((rad) => {
+      const r = (e) => { const b = e.getBoundingClientRect(); return { topp: Math.round(b.top), bunn: Math.round(b.bottom), venstre: Math.round(b.left), hoyre: Math.round(b.right) }; };
+      const kort = Array.from(rad.querySelectorAll(".forside-rad > li")).filter((li) => !li.hidden);
+      return {
+        id: rad.dataset.sesong,
+        vist: !rad.hidden && getComputedStyle(rad).display !== "none",
+        boks: r(rad),
+        tittel: rad.querySelector("h2").textContent.replace(/\\s+/g, " ").trim(),
+        h2: r(rad.querySelector("h2")),
+        kort: kort.map((li) => ({ id: li.dataset.id || "", href: li.querySelector("a").getAttribute("href"), navn: (li.querySelector(".spillflis-navn") || {}).textContent || "", bilde: !li.dataset.id || !!(li.querySelector("img") && li.querySelector("img").complete && li.querySelector("img").naturalWidth), ...r(li) })),
+        lenker: Array.from(rad.querySelectorAll("a, button")).filter((e) => e.offsetParent).length,
+        hurtigBunn: Math.round(document.querySelector("#hurtig").getBoundingClientRect().bottom),
+        romTopp: Math.round(document.querySelector("#rommene").getBoundingClientRect().top),
+      };
+    })`);
+  const sesongSett = await lesSesong();
+  t.sjekk(sesongSett.map((r) => r.id).join() === sesongVentet.map((v) => v.id).join(), `Sesongradene i siden: ${sesongSett.map((r) => r.id).join(", ") || "ingen"} (ventet ${sesongVentet.map((v) => v.id).join(", ") || "ingen"})`);
+  let sesongStopp = 0; // links of a shown season row: stops for the Tab key, between the shortcuts and the rooms
+  for (const v of sesongVentet) {
+    const r = sesongSett.find((x) => x.id === v.id);
+    if (!r) continue;
+    if (!v.vist.length) {
+      t.sjekk(!r.vist && r.boks.bunn === r.boks.topp && r.lenker === 0, `Sesongraden «${v.id}» vises eller tar plass utenfor sesongen (${JSON.stringify({ vist: r.vist, boks: r.boks, lenker: r.lenker })})`);
+      continue;
+    }
+    const kort = r.kort.filter((k) => k.id);
+    t.sjekk(r.vist && kort.map((k) => k.id).join() === v.vist.join(), `Sesongraden «${v.id}» viser ${kort.map((k) => k.id).join(", ") || "ingenting"}, ventet ${v.vist.join(", ")}`);
+    t.sjekk(kort.every((k) => { const g = side.alle.find((x) => x.id === k.id); return g && !g.alder18 && k.href === g.url && k.navn === g.navn; }), `Sesongraden «${v.id}»: et kort går ikke til utgavens eget spill under utgavens navn (${kort.map((k) => `${k.navn} ${k.href}`).join(", ")})`);
+    t.sjekk(r.tittel.endsWith(v.tittel), `Sesongraden «${v.id}» har overskriften «${r.tittel}», ventet «${v.tittel}»`);
+    t.sjekk(r.boks.topp >= r.hurtigBunn && r.boks.bunn <= r.romTopp && r.h2.venstre >= 0 && r.h2.hoyre <= forste.vw && r.h2.bunn <= forste.vh, `Sesongraden «${v.id}» står ikke mellom snarveiene og rommene, med overskriften på første skjerm (${JSON.stringify(r.boks)}, snarveiene til ${r.hurtigBunn}, rommene fra ${r.romTopp})`);
+    if (staende) {
+      // A phone held upright: the whole row without scrolling – every card at 390 px, three at
+      // 320 px (the rest by a sideways swipe, as in «Nytt»).
+      const hele = kort.filter((k) => k.venstre >= 0 && k.hoyre <= forste.vw && k.bunn <= forste.vh).length;
+      t.sjekk(r.boks.bunn <= forste.vh && hele >= Math.min(kort.length, BREDDE >= 390 ? 4 : 3), `Sesongraden «${v.id}» er ikke hel på første skjerm (slutter på ${r.boks.bunn} av ${forste.vh} px, ${hele} av ${kort.length} kort hele)`);
+    }
+    t.sjekk(kort.every((k) => k.bilde), `Sesongraden «${v.id}»: et kort mangler figuren sin`);
+    const siste = r.kort[r.kort.length - 1];
+    if (v.samling) {
+      t.sjekk(siste && !siste.id && siste.href === `/${v.samling.slug}/` && siste.navn === v.samling.tekst, `Sesongraden «${v.id}» slutter ikke med lenken til samlingen (${JSON.stringify(siste)})`);
+      t.sjekk((await c.js(`fetch(${JSON.stringify(`/${v.samling.slug}/`)}).then((x) => x.status)`)) === 200, `Samlingen /${v.samling.slug}/ finnes ikke`);
+    } else t.sjekk(r.kort.every((k) => k.id), `Sesongraden «${v.id}» lenker til en samling utgaven ikke har`);
+    sesongStopp += r.lenker;
+  }
+  // Nothing jumps: the row was decided before the page was first drawn (sesong.js is the first
+  // script and holds the drawing back), so the rooms under it have never moved on the screen.
+  // (Asked before the next check, which moves them on purpose.)
+  const flyttet = await c.js(`new Promise((ferdig) => {
+    const ut = [];
+    try {
+      new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const k of e.sources || []) if (k.node && k.node.closest && k.node.closest("#rommene")) ut.push(e.value.toFixed(3) + " etter " + Math.round(e.startTime) + " ms"); }).observe({ type: "layout-shift", buffered: true });
+    } catch (e) { /* a browser without the measurement */ }
+    setTimeout(() => ferdig([...new Set(ut)]), 150);
+  })`);
+  t.sjekk(flyttet.length === 0, `Rommene flyttet seg etter at siden var tegnet (${flyttet.join(", ")}) – sesongraden skal være på plass før første tegning`);
+  // A page that comes back another day asks again (portal.js, on «visibilitychange»), so the row
+  // follows the calendar while the page stays open: turned the wrong way here, it is put right.
+  const utenSesong = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m) => `${m}-15`).find((d) => SESONGER.every((x) => !Sesong.iVindu(d, x.fra, x.til)));
+  for (const v of sesongVentet) {
+    await c.js(`window.RusjSesong && window.RusjSesong.vis(${JSON.stringify(v.vist.length ? utenSesong : v.fra)})`);
+    const snudd = (await lesSesong()).find((x) => x.id === v.id);
+    await c.js(`document.dispatchEvent(new Event("visibilitychange"))`);
+    const rett = (await lesSesong()).find((x) => x.id === v.id);
+    t.sjekk(snudd && rett && snudd.vist === !v.vist.length && rett.vist === !!v.vist.length, `Sesongraden «${v.id}» følger ikke dagen når siden kommer fram igjen (snudd: ${snudd && snudd.vist}, etterpå: ${rett && rett.vist})`);
+  }
   // The search field's placeholder fits («Søk i 104 spill»), also on the smallest phones.
   const ph = await c.js(`(() => { const f = document.querySelector("#sok"); const s = getComputedStyle(f, "::placeholder"); const x = document.createElement("canvas").getContext("2d"); x.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily; const px = (n) => parseFloat(getComputedStyle(f)[n]) || 0; return { tekst: f.placeholder, bredde: Math.ceil(x.measureText(f.placeholder).width), rom: Math.floor(f.getBoundingClientRect().width - px("paddingLeft") - px("paddingRight")) }; })()`);
   t.sjekk(ph.bredde <= ph.rom, `Plassholderen «${ph.tekst}» får ikke plass i søkefeltet (${ph.bredde} px tekst, ${ph.rom} px rom)`);
@@ -212,7 +317,8 @@ async function forsideTur(t, c) {
   // ---------- Keyboard: the order of the first stops, each with a visible ring ----------
   await c.js("document.activeElement && document.activeElement.blur(); scrollTo(0, 0)");
   // («Hjelp oss å velge», #flere, comes before the shortcuts: it was the last chip, out of sight.)
-  const ventetStopp = ["hopp", "linje-logo", "#sok", "#overrask", "SUMMARY", "#flere", ...Array(6).fill("hurtig"), ...Array(forste.rom).fill("rom"), "#installtips-vis", "#installtips-lukk"];
+  // (In season the cards of the season row and its link come between the shortcuts and the rooms.)
+  const ventetStopp = ["hopp", "linje-logo", "#sok", "#overrask", "SUMMARY", "#flere", ...Array(6).fill("hurtig"), ...Array(sesongStopp).fill("spillflis"), ...Array(forste.rom).fill("rom"), "#installtips-vis", "#installtips-lukk"];
   const stopp = [];
   for (let i = 0; i < ventetStopp.length; i++) {
     await tast("Tab", 9);
@@ -678,7 +784,7 @@ async function forsideTur(t, c) {
   const navn = ["Ada", "Bo", "Cia", "Dag", "Eli", "Fia", "Gro"];
   await c.js(`localStorage.setItem(${JSON.stringify(`${t.nokkel(fortsett.id)}.v1`)}, JSON.stringify({ _aktiv: true, _tid: Date.now(), skjerm: "spill" }))`);
   // Four players with points (Ada 5, Dag 3, Bo 2, Cia 1) and three without.
-  const kveld = { start: Date.now(), spill: [{ id: "x", resultat: navn.map((n, i) => ({ navn: n, plass: Math.min(i + 1, 4) })) }, { id: "y", resultat: [{ navn: "Dag", plass: 1 }, { navn: "Ada", plass: 2 }] }] };
+  const kveld = { start: await c.js("Date.now()"), spill: [{ id: "x", resultat: navn.map((n, i) => ({ navn: n, plass: Math.min(i + 1, 4) })) }, { id: "y", resultat: [{ navn: "Dag", plass: 1 }, { navn: "Ada", plass: 2 }] }] };
   await c.js(`localStorage.setItem(${JSON.stringify(t.nokkel("kveld"))}, ${JSON.stringify(JSON.stringify(kveld))})`);
   // «På nett» (spill.json "nett"): the game in progress is marked as one, as the list would say it.
   const { identifier } = await c.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -820,6 +926,7 @@ for (const id of valgt) {
   // A desktop is no phone: no touch emulation, and pixel ratio 1 (at 2 headless Chrome never
   // finishes a 1280 px wide screenshot of the front page).
   const c0 = await startChrome({ bredde: BREDDE, hoyde: HOYDE, mikrofon: true, ...(BREDDE >= 1000 ? { skala: 1, mobil: false } : {}) });
+  if (DATO) await c0.send("Page.addScriptToEvaluateOnNewDocument", { source: KLOKKE });
   // With --a11y the same helpers, with clicks and gestures observed.
   const a11y = lagA11y ? await lagA11y(c0, { id, axMappe: join(A11Y_MAPPE, "ax", id) }) : null;
   const c = a11y ? a11y.chrome : c0;

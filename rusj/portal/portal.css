@@ -2366,6 +2366,23 @@ body.portal {
   }
 }
 
+/* The season row («Jul på rusj», rusj/sesonger.json): the tiles of «Nytt» in the start block,
+   between the shortcuts and the rooms. Last in it the link to the collection page: an arrow where
+   the others have a mascot. Out of season the row is [hidden] and takes no room. */
+.start > .sesong {
+  min-width: 0;
+}
+
+.sesong-alle svg {
+  width: 40%;
+  aspect-ratio: 1;
+  fill: none;
+  stroke: var(--tekst);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* «Mest spilt nå» and «Dagens» side by side on a wide screen. */
 .naa {
   display: grid;

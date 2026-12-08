@@ -57,6 +57,11 @@ same page in the other edition, or to its front page when the game is not there 
   use for a game in its `sok`. An 18+ game is only found by its own name, genre and `sok` and by the
   words under the tag `drikke` – never by the words for a party or another kind of game.
   `test/sok.test.mjs` checks all three editions on the real games.
+- **The season row** at the top of the front page («Jul på rusj», `rusj/sesonger.json`): the
+  heading of each edition is written in the table (`tittel: { nb, en, da }`); an edition without
+  one has no row. The cards are the edition's own games under its own names, and no row with fewer
+  than two of them. The link last in the row goes to the edition's collection page (`samling`) –
+  Norwegian only until the other editions have collection pages.
 - **Anonymous counting** (`rusj/kit/stat.js`): a page of another edition is counted under its game id (data-spill), the front page as «forside»
   (the first part of its address); «start» and «ferdig» carry the game id as before.
 - **Luringen** (`src/`, not on the kit) is Snyderen in Danish, at `/da/snyderen/`; not in English
