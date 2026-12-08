@@ -71,6 +71,10 @@ export default async function (t) {
   // The saved state is small and has no sound in it
   t.sjekk(!(await t.tekst(".poengliste")).includes("++"), "Poenglista viser «++»");
   t.sjekk(JSON.stringify(s).length < 4000, "Den lagrede tilstanden er mistenkelig stor");
+  // The first turn has its verdict: that is «ferdig» in the numbers, once, and saved with the game.
+  const hendelser = () => t.js(`Rusj._statKo.map((h) => h.h)`);
+  let stat = await hendelser();
+  t.sjekk(stat.filter((x) => x === "ferdig").length === 1 && !stat.includes("slutt") && s.spill.talt === true, `Første dom skal telles som «ferdig» én gang (${stat.join(", ")})`);
   await t.sov(800);
   await t.bilde("poeng", true);
   await t.klikk('[data-h="angre"]');
@@ -109,6 +113,9 @@ export default async function (t) {
   await t.vent("document.querySelector('.ka-resultat')");
   s = await t.tilstand();
   t.sjekk(s.spill.poeng[a] === 1 && s.spill.poeng[(a + 1) % 3] === 1, `«Nesten» ga ikke 1 poeng hver: ${JSON.stringify(s.spill.poeng)}`);
+  // (After «Angre» and two reloads: the same game is not counted again.)
+  stat = await hendelser();
+  t.sjekk(!stat.includes("ferdig") && s.spill.talt === true, `En ny dom i samme spill skal ikke telles på nytt (${stat.join(", ")})`);
   await t.klikk('[data-h="neste-tur"]');
   await t.vent("document.querySelector('.gi-til')");
   t.sjekk((await t.tekst("#skjerm h1")).includes(`Testspiller ${"ABC"[(a + 1) % 3]}`), "Fortelleren gikk ikke videre");
@@ -126,4 +133,6 @@ export default async function (t) {
   t.sjekk((await t.tekst("#topp-tittel")).trim().toLowerCase() === O.kaaring, "Sluttskjermen heter ikke «Kåringen»");
   const kveld = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("kveld")}") || "null")`);
   t.sjekk(kveld && kveld.spill.some((x) => x.id === "kassetten"), "Resultatet ble ikke lagt i «Kveldens gjeng»");
+  stat = await hendelser();
+  t.sjekk(!stat.includes("ferdig") && stat.filter((x) => x === "slutt").length === 1, `«Kåringen» skal melde «slutt» én gang, og ikke «ferdig» (${stat.join(", ")})`);
 }

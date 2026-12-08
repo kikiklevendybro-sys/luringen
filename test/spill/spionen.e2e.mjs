@@ -203,6 +203,8 @@ const endreTilstand = (c, kilde) => c.js(`(() => { const s = JSON.parse(localSto
 const skrivTilstand = (c, tilstand) => c.js(`localStorage.setItem("${NOKKEL}", ${JSON.stringify(typeof tilstand === "string" ? tilstand : JSON.stringify(tilstand))})`);
 const trykket = (c, h) => c.js(`(document.querySelector('[data-h="${h}"][aria-pressed="true"]') || { dataset: {} }).dataset.v`);
 const statistikk = (c, hendelse) => c.js(`(window.Rusj._statKo.filter((e) => e.h === ${JSON.stringify(hendelse)}).pop() || {}).d || null`);
+// How many times the event was reported since the page loaded.
+const antallStat = (c, hendelse) => c.js(`window.Rusj._statKo.filter((e) => e.h === ${JSON.stringify(hendelse)}).length`);
 
 // Every part starts here: the game's home screen, whatever screen was saved.
 async function tilHjem(t) {
@@ -426,6 +428,8 @@ async function enMobil(t, ctx) {
   await t.vent("document.querySelector('.skjerm-resultat .poengliste')");
   let s = await t.tilstand();
   t.sjekk(s.spill.poeng.every((p, i) => p === (i === spion ? 0 : 1)), `Feil poeng etter at spionen ble tatt: ${s.spill.poeng}`);
+  // The first round has its result: that is «ferdig» in the numbers, once, and saved with the game.
+  t.sjekk((await antallStat(t, "ferdig")) === 1 && (await antallStat(t, "slutt")) === 0 && s.spill.talt === true, `Første runde skal telles som «ferdig» én gang: ${await antallStat(t, "ferdig")} / ${s.spill.talt}`);
   t.sjekk(!N || /tok spionen/.test(await t.tekst("#skjerm h1")), "Resultatet sier ikke at dere tok spionen");
 
   // «Hvem ropte stopp?»: one tap gives the accuser one more point; «Ingen bestemt» takes it back.
@@ -537,8 +541,9 @@ async function enMobil(t, ctx) {
   const kveld = () => lagret(t, KVELD);
   let kv = await kveld();
   t.sjekk(kv && kv.spill.length === 1 && kv.spill[0].id === "spionen" && kv.spill[0].resultat.map((x) => `${x.navn}:${x.plass}`).join("|") === [`${navn[1]}:1`, `${navn[0]}:2`, `${navn[2]}:3`, `${navn[3]}:4`].join("|"), `«Kveldens gjeng» fikk ikke resultatet: ${JSON.stringify(kv && kv.spill)}`);
-  const ferdig = await statistikk(t, "ferdig");
-  t.sjekk(ferdig && ferdig.runder === 3 && ferdig.avbrutt === false, `Statistikk ved slutt: ${JSON.stringify(ferdig)}`);
+  // («ferdig» was counted after round one; rounds two and three and «Kåringen» add none.)
+  const ferdig = await statistikk(t, "slutt");
+  t.sjekk(ferdig && ferdig.runder === 3 && ferdig.avbrutt === false && (await antallStat(t, "ferdig")) === 0, `Statistikk ved slutt: ${JSON.stringify(ferdig)} / ${await antallStat(t, "ferdig")} «ferdig»`);
   // «Del resultatet»: the result in numbers, the winner and the award holders – and the game's address.
   await t.js(`Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { window.__delt = d; } })`);
   await t.klikk('[data-h="del"]');
@@ -646,7 +651,7 @@ async function friSpill(t, ctx) {
   await t.vent("document.querySelector('.skjerm-slutt .poengliste')");
   s = await t.tilstand();
   const kv = await lagret(t, KVELD);
-  const ferdig = await statistikk(t, "ferdig");
+  const ferdig = await statistikk(t, "slutt");
   t.sjekk(T(/Etter 1 runde$/i, /After 1 round$/i, /Efter 1 runde$/i).test((await t.tekst(".banner .etikett")).trim()) && s.spill.ferdig && s._aktiv === false && s.spill.spilt === 1, `«Avslutt» midt i runde 2 skal gi kåring etter 1 runde: «${await t.tekst(".banner .etikett")}»`);
   t.sjekk(kv.spill.length === forKveld + 1 && ferdig && ferdig.runder === 1 && ferdig.avbrutt === false, `Et avsluttet spill med én ferdig runde skal registreres én gang: ${kv.spill.length - forKveld} / ${JSON.stringify(ferdig)}`);
   t.sjekk(T(/vinner!/, /wins?!/, /vinder!/).test(await t.tekst("#skjerm h1")), "Sluttskjermen viser ikke hvem som vinner");

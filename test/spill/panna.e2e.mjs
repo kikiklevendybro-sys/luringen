@@ -297,6 +297,9 @@ export default async function (t) {
   t.sjekk((await t.js(`getComputedStyle(document.querySelector(".topp")).visibility`)) === "visible", "Toppknappene kom ikke tilbake etter runden");
   await t.bilde("resultat", true);
   await smal("resultat", ".panna-banner");
+  // The first round has its result: that is «ferdig» in the numbers, once, and saved with the game.
+  const forste = await t.js(`Rusj._statKo.map((h) => h.h)`);
+  t.sjekk(forste.filter((x) => x === "ferdig").length === 1 && !forste.includes("slutt") && (await t.tilstand()).spill.talt === true, `Første runde skal telles som «ferdig» én gang (${forste.join(", ")})`);
   S = await t.tilstand();
   const h = S.spill.historikk[0];
   t.sjekk(h && h.ord.length === 6 && h.ord[5].ute, "Siste ord ble ikke merket som «tiden gikk ut»");
@@ -416,8 +419,9 @@ export default async function (t) {
   const kveld = () => t.js(`(JSON.parse(localStorage.getItem(${NK("kveld")}) || "{}").spill || []).filter((s) => s.id === "panna")`);
   let kv = await kveld();
   t.sjekk(kv.length === 1 && kv[0].resultat.length === 2 && kv[0].resultat[0].plass === 1 && kv[0].resultat[1].plass === 2, `Kåringen ble ikke meldt til «Kveldens gjeng» én gang (${JSON.stringify(kv)})`);
+  // (The page was loaded again after round one: round two and the crowning add no «ferdig».)
   const stat = await t.js(`Rusj._statKo.map((h) => h.h)`);
-  t.sjekk(stat.filter((x) => x === "ferdig").length === 1 && stat.includes("runde"), `Statistikken fikk ikke «runde» og ett «ferdig» (${stat.join(", ")})`);
+  t.sjekk(!stat.includes("ferdig") && stat.filter((x) => x === "slutt").length === 1 && stat.includes("runde"), `Statistikken skal ha «runde» og ett «slutt», og ikke «ferdig» på nytt (${stat.join(", ")})`);
   await delStubb();
   await t.klikk('[data-h="del"]');
   delt = await sistDelt();

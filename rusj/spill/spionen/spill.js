@@ -484,6 +484,7 @@
       fangst: nuller(antall), // times a player called stop and was right
       logg: [], // per finished round: did the spy win?
       vertPlass: null,
+      talt: false, // «ferdig» was counted for this game (the first round got its result)
     };
     if (hver) sp.kode = lagKode(sp);
     S.spill = sp;
@@ -561,6 +562,12 @@
       sp.utfall = { spionVant, grunn, pluss, modig, stoppet: null };
       bokfor(sp, 1);
       stemple(sp.r.sted); // the place is in the open now
+      // «ferdig» in the numbers = the first round of a game was played to its result: once per
+      // started game (sp.talt is saved with it; «Angre poengene» and a reload never count it again).
+      if (!sp.talt) {
+        sp.talt = true;
+        R.statistikk("ferdig", { modus: sp.modus, spillere: sp.antall, spionvant: !!spionVant }, { underveis: true });
+      }
     }
     R.gaTil("resultat");
   }
@@ -708,6 +715,8 @@
       if (!heltall(u.stoppet, 0, n - 1)) u.stoppet = null;
     } else sp.utfall = null;
     if (!heltall(sp.spilt, 0, 9999)) sp.spilt = sp.runde - (sp.utfall ? 0 : 1);
+    // A game that is past its first result is never counted (again) as «ferdig».
+    sp.talt = !!sp.talt || sp.spilt > 0;
     if (!heltall(sp.sporsmal, 0, SPORSMAL.length - 1)) sp.sporsmal = 0;
     if (!sp.vis || typeof sp.vis !== "object" || !heltall(sp.vis.i, 0, n - 1)) sp.vis = { i: 0, sett: false };
     if (!heltall(sp.anklaget, 0, n - 1)) sp.anklaget = null;
@@ -1913,7 +1922,8 @@
           sp.ferdig = true;
           R.lagre();
           R.slippVaken();
-          R.statistikk("ferdig", { runder: sp.spilt, avbrutt: !!sp.runder && sp.spilt < sp.runder });
+          // («ferdig» in the numbers was counted at the first result, in ferdigRunde; "slutt" is never sent.)
+          R.statistikk("slutt", { runder: sp.spilt, avbrutt: !!sp.runder && sp.spilt < sp.runder });
           if (sp.spilt) {
             // Points decide the evening's places too, with the same tie-break as on the screen.
             R.kveld.registrer(rangering(sp).map((r) => ({ i: r.i, poeng: r.poeng * 100 + r.seire })));

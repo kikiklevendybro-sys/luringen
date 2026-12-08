@@ -297,6 +297,8 @@
       const sp = S.spill;
       const ok = sp && Number.isInteger(sp.antall) && sp.antall >= 2 && Array.isArray(sp.poeng) && sp.poeng.length === sp.antall && Array.isArray(sp.logg) && Number.isInteger(sp.tur) && sp.tur < sp.turer && sp.na && ALLE[sp.na.q] && TYPER.includes(sp.type);
       if (sp && !ok) S.spill = null;
+      // A game that is past its first verdict is never counted (again) as «ferdig».
+      else if (sp) sp.talt = !!sp.talt || sp.logg.length > 0;
       if (!S.spill && !["hjem", "oppsett", null, undefined].includes(S.skjerm)) S.skjerm = "hjem";
       // The recordings never survive a reload: an unjudged turn starts over with the same word.
       if (S.spill && !S.spill.ferdig && ["gi", "si", "herm", "fasit"].includes(S.skjerm)) {
@@ -527,7 +529,8 @@
           R.slippVaken();
           R.lagre();
           if (!forste) return;
-          R.statistikk("ferdig", { spillere: sp.antall, turer: sp.logg.length, likt: sp.logg.filter((l) => l.p === 2).length });
+          // («ferdig» in the numbers was counted at the first verdict, in «dom»; "slutt" is never sent.)
+          R.statistikk("slutt", { spillere: sp.antall, turer: sp.logg.length, likt: sp.logg.filter((l) => l.p === 2).length });
           R.kveld.registrer(rader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
           if (sp.poeng.some((p) => p > 0)) {
             R.lyd.fanfare();
@@ -567,7 +570,7 @@
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S))) || !fortsatt()) return;
         const antall = R.klamp(S.antall, 2, 20);
-        S.spill = { antall, type: o.type, runder: o.runder, start: R.heltall(0, antall - 1), tur: 0, turer: antall * o.runder, poeng: Array(antall).fill(0), logg: [], na: null, ferdig: false };
+        S.spill = { antall, type: o.type, runder: o.runder, start: R.heltall(0, antall - 1), tur: 0, turer: antall * o.runder, poeng: Array(antall).fill(0), logg: [], na: null, ferdig: false, talt: false };
         nyTur(S.spill);
         R.statistikk("start", { spillere: antall, type: o.type, runder: o.runder });
         R.holdVaken();
@@ -636,6 +639,12 @@
         sp.poeng[b] += p;
         sp.logg.push({ a, b, p, ord: ordNa(sp), tur: sp.tur });
         sp.logg = sp.logg.slice(-200);
+        // «ferdig» in the numbers = the first turn of a game was played to its verdict: once per
+        // started game (sp.talt is saved with it; «Angre» and a reload never count it again).
+        if (!sp.talt) {
+          sp.talt = true;
+          R.statistikk("ferdig", { spillere: sp.antall, type: sp.type, likt: p === 2 }, { underveis: true });
+        }
         if (p === 2) {
           R.lyd.fanfare();
           R.vibrer([30, 40, 60]);

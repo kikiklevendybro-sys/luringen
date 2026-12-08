@@ -165,14 +165,15 @@
     const best = sp.historikk.reduce((b, h) => (h.i >= 0 && riktige(h) > 0 && (!b || riktige(h) > riktige(b)) ? h : b), null);
     return { rader, sortert, topp, vinnere: sortert.filter((r) => r.poeng === topp && topp > 0), best, totalt: sp.historikk.reduce((s, h) => s + riktige(h), 0) };
   }
-  // The game is over (once): the evening's scoreboard and the statistics hear about it here.
+  // The game is over (once): the evening's scoreboard hears about it here. («ferdig» in the
+  // numbers was counted when the first round ended, in avsluttRunde; "slutt" is never sent.)
   function avsluttSpill(S) {
     const sp = S.spill;
     if (!sp || sp.ferdig) return;
     sp.ferdig = true;
     if (!sp.historikk.length) return; // (given up before the first round: nothing to tell)
     const totalt = sp.historikk.reduce((s, h) => s + riktige(h), 0);
-    R.statistikk("ferdig", { poeng: !!sp.poeng, spillere: sp.antall, runder: sp.historikk.length, ord: totalt });
+    R.statistikk("slutt", { poeng: !!sp.poeng, spillere: sp.antall, runder: sp.historikk.length, ord: totalt });
     if (sp.poeng) R.kveld.registrer(poengRader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
   }
   function rundeTittel(sp) {
@@ -673,6 +674,12 @@
     const h = { i: spiller(sp), ord, tid: r.tid, rk, gml: rekorder()[`${rk}:${r.tid}`] || 0 };
     sp.historikk.push(h);
     lagreRekord(h, r.tid);
+    // «ferdig» in the numbers = the first round of a game was played to its end: once per started
+    // game (sp.talt is saved with it, so a reload or «Fortsett» never counts it again).
+    if (!sp.talt) {
+      sp.talt = true;
+      R.statistikk("ferdig", { poeng: !!sp.poeng, spillere: sp.antall, tid: r.tid, riktige: riktige(h) }, { underveis: true });
+    }
     R.statistikk("runde", { stokk: rk, tid: r.tid, riktige: riktige(h), pass: ord.length - riktige(h), vipp: !!(S.oppsett.vipp && Vipp.status === "aktiv") });
     return true;
   }
@@ -874,8 +881,12 @@
           (!sp.poeng || (sp.antall >= 2 && sp.antall <= 20)) &&
           (!sp.runde || (gyldig(sp.runde.ord) && sp.runde.tid > 0));
         if (!ok) S.spill = null;
-        // (Games saved before the first player rotated: player 1 started.)
-        else sp.start = sp.poeng ? R.klamp(Math.round(Number(sp.start)) || 0, 0, sp.antall - 1) : 0;
+        else {
+          // (Games saved before the first player rotated: player 1 started.)
+          sp.start = sp.poeng ? R.klamp(Math.round(Number(sp.start)) || 0, 0, sp.antall - 1) : 0;
+          // A game that is past its first round is never counted (again) as «ferdig».
+          sp.talt = !!sp.talt || sp.historikk.length > 0;
+        }
       }
       // A reload in the middle of a round: never start the clock by itself.
       if (S.spill && S.spill.runde) {
@@ -1299,7 +1310,7 @@
         // The phone starts with a new player in every game (player 1 in the first one).
         const start = antall ? (S.nesteStart || 0) % antall : 0;
         if (antall) S.nesteStart = (start + 1) % antall;
-        S.spill = { poeng: o.poeng, antall, runder: o.runder, start, historikk: [], runde: null, skjerm: "klar", ferdig: false };
+        S.spill = { poeng: o.poeng, antall, runder: o.runder, start, historikk: [], runde: null, skjerm: "klar", ferdig: false, talt: false };
         R.statistikk("start", { poeng: !!o.poeng, spillere: antall, tid: o.tid, runder: o.runder, stokker: o.stokker.length + o.ordbank.length, vipp: !!o.vipp });
         R.gaTil("klar"); // the kit keeps the screen awake while pagar(S) is true
       },
