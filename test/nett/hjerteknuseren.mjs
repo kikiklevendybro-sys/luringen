@@ -68,15 +68,31 @@ export default async function (t) {
     t.sjekk(dom.opp === dom.hand.length + dom.bord && dom.andre === 0, `${p.navn}: ${dom.opp} kort med forsiden opp, men ${dom.hand.length} på hånda og ${dom.bord} på bordet (${hva})`);
     t.sjekk(dom.bord <= 4, `${p.navn}: ${dom.bord} kort på bordet (${hva})`);
   };
-  // Choose three cards and pass them, tapped in the game.
-  const gi = async (p) => {
+  // Choose three cards, tapped in the hand: the button is live then.
+  const velgTre = async (p) => {
     const jeg = await p.nettMeg();
     const sp = await p.spill();
     const hand = [...sp.r.hender[jeg]].sort((x, y) => rang(x) - rang(y));
     for (const k of jeg === 0 ? hand.slice(0, 3) : hand.slice(-3)) await p.klikk(`#skjerm .hj-hk[data-v="${k}"]`);
     await p.vent(`document.querySelector('#skjerm .dokk [data-h="gi"]:not([disabled])')`, 5000);
-    await p.trekk('#skjerm .dokk [data-h="gi"]', `!!Rusj.S.spill.r.gitt[${jeg}] || Rusj.S.spill.r.fase !== "gi"`);
+    return jeg;
   };
+  // Choose three cards and pass them, tapped in the game. (The button is off while the cards are
+  // on their way, so it is tapped again only if it is live and nothing happened.)
+  const gi = async (p) => {
+    const jeg = await velgTre(p);
+    for (let forsok = 0; forsok < 4; forsok++) {
+      await p.js(`(() => { const el = document.querySelector('#skjerm .dokk [data-h="gi"]:not([disabled])'); if (el) el.click(); })()`);
+      try {
+        await p.vent(`!!Rusj.S.spill.r.gitt[${jeg}] || Rusj.S.spill.r.fase !== "gi"`, forsok < 3 ? 1500 : 8000);
+        return;
+      } catch (e) {
+        if (forsok === 3) throw e;
+      }
+    }
+  };
+  // The cards are on their way on this phone: the button is off, and the three stay lifted.
+  const paVei = (p) => p.js(`!!document.querySelector('#skjerm .dokk [data-h="gi"][disabled]') && document.querySelectorAll("#skjerm .hj-hk.valgt").length === 3 && !document.querySelector("#skjerm .hj-hand.gir")`);
   // The phone whose turn it is plays one card, tapped in its hand once the hand is open (the cards
   // of the phone's seats have landed).
   const sist = new Map();
@@ -171,6 +187,7 @@ export default async function (t) {
   let gammelt = false;
   let runder = 0;
   let mobilKort = false;
+  let kollisjon = false;
   for (let steg = 0; steg < 400; steg++) {
     sp = await a.spill();
     if (sp.lagt && sp.poeng.some((x) => x >= 50)) break;
@@ -188,9 +205,60 @@ export default async function (t) {
       await likt("ny runde");
       continue;
     }
-    if (sp.r.fase === "gi") {
-      for (const p of [b, a, c]) await gi(p);
+    if (sp.r.fase === "gi" && !kollisjon) {
+      // Two passes for the same place in the room's list. B's line holds what B sends, so its
+      // pass is on its way when A's gets the place: B sends its three cards again by itself, the
+      // room drops the first («utdatert») and plays the second – and B tapped once.
+      kollisjon = true;
+      const jeg = await velgTre(b);
+      await b.js(`(() => {
+        const ekte = WebSocket.prototype.send;
+        window.__holdt = [];
+        window.__sendt = [];
+        window.__hold = true;
+        window.__slipp = () => { window.__hold = false; for (const [ws, m] of window.__holdt) ekte.call(ws, m); };
+        WebSocket.prototype.send = function (m) {
+          if (m === "ping") return ekte.call(this, m);
+          window.__sendt.push(m);
+          if (window.__hold) window.__holdt.push([this, m]);
+          else ekte.call(this, m);
+        };
+      })()`);
+      await b.klikk('#skjerm .dokk [data-h="gi"]');
+      await b.vent(`window.__sendt.length === 1`, 5000).catch(() => t.feil("B sendte ikke kortene"));
+      t.sjekk(await paVei(b), "B: knappen er ikke av (eller kortene ikke løftet) mens kortene er på vei");
+      if (t.norsk) t.sjekk(/Venter på de andre/.test(await b.tekst(".hj-melding")), `B med kortene på vei: «${await b.tekst(".hj-melding")}»`);
+      await b.bilde("kortene-pa-vei");
+      // A tap more, on the button and on a card: nothing.
+      await b.js(`document.querySelector('#skjerm .dokk [data-h="gi"]').click()`);
+      await b.js(`document.querySelector("#skjerm .hj-hk.valgt").click()`);
+      await t.sov(300);
+      t.sjekk((await b.js("window.__sendt.length")) === 1 && (await paVei(b)), "B: et trykk til mens kortene var på vei gjorde noe");
+      await gi(a);
+      await b.vent(`window.__sendt.length === 2`, 8000).catch(() => t.feil("B sendte ikke kortene på nytt da A sitt trekk kom først"));
+      const sendt = (await b.js("window.__sendt")).map((m) => JSON.parse(m));
+      t.sjekk(sendt.length === 2 && sendt.every((m) => m.h === "trekk") && sendt[1].n === sendt[0].n + 1 && tekst(sendt[0].t) === tekst(sendt[1].t), `B sendte ikke det samme trekket for neste plass: ${tekst(sendt)}`);
+      sp = await b.spill();
+      t.sjekk(sp.r.fase === "gi" && !!sp.r.gitt[0] && !sp.r.gitt[jeg], "B sine kort kom fram selv om linja holdt dem");
+      t.sjekk(await paVei(b), "B: knappen er på igjen mens kortene er sendt på nytt");
+      await b.js("window.__slipp()");
+      for (const p of med) await p.vent(`!!Rusj.S.spill.r.gitt[${jeg}]`, 10000).catch(() => t.feil(`${p.navn}: B sine kort kom ikke fram uten et nytt trykk`));
+      await t.sov(600);
+      t.sjekk((await b.js("window.__sendt.length")) === 2, `B sendte kortene ${await b.js("window.__sendt.length")} ganger (to: det som ble forkastet, og det som kom fram)`);
+      sp = await a.spill();
+      t.sjekk(tekst([...sp.r.gitt[jeg]].sort()) === tekst([...sendt[0].t.g].sort()), "Det som kom fram, er ikke de tre kortene B valgte");
+      await likt("at B sine kort kom fram på andre forsøk");
+      await gi(c);
       for (const p of med) await p.vent(`Rusj.S.spill.r.fase === "spill"`, 10000);
+      await likt("byttet etter kollisjonen");
+      continue;
+    }
+    if (sp.r.fase === "gi") {
+      // All three tap «Gi kortene» at the same moment, once each: whoever the room drops sends
+      // again by itself, and the cards change hands.
+      for (const p of med) await velgTre(p);
+      await Promise.all(med.map((p) => p.js(`document.querySelector('#skjerm .dokk [data-h="gi"]').click()`)));
+      for (const p of med) await p.vent(`Rusj.S.spill.r.fase === "spill"`, 10000).catch(() => t.feil(`${p.navn}: kortene skiftet ikke hender da alle ga samtidig`));
       await likt("byttet");
       continue;
     }
@@ -267,7 +335,7 @@ export default async function (t) {
     await p.ventSkjerm("slutt");
   }
   const lav = Math.min(...sp.poeng);
-  if (t.norsk) for (const p of med) t.sjekk((sp.poeng[await p.nettMeg()] === lav ? /^Du (vinner|og )/ : /^(?!Du ).* vinner!$/).test(await p.tekst("#skjerm h1")), `${p.navn}: kåringen sier «${await p.tekst("#skjerm h1")}»`);
+  if (t.norsk) for (const p of med) t.sjekk((sp.poeng[await p.nettMeg()] === lav ? /^Du( vinner!$| og |, )/ : /^(?!Du[ ,]).* vinner!$/).test(await p.tekst("#skjerm h1")), `${p.navn}: kåringen sier «${await p.tekst("#skjerm h1")}»`);
   t.sjekk(await a.finnes('[data-h="nett-ny"]'), "Ingen «Ny kamp» på kåringen");
   await a.bilde("kaaring");
   await c.bilde("kaaring");

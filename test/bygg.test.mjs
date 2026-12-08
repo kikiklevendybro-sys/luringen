@@ -930,6 +930,14 @@ test("the games that can be played online are flagged in the game list, and thei
     assert.equal(fakta.includes("Også på nett, på hver sin mobil"), paNett.includes(id), `${id}: «Også på nett» i fakta`);
     assert.equal(/felles\/nett\.js\?v=/.test(html), paNett.includes(id), `${id}: nett.js on the page`);
   }
+  // The card games against the phone that can also be played online need one phone: "mobiler" is
+  // "en" in the game list (the finder), the facts say «1 mobil», and the line «Også på nett» alone
+  // says that friends bring a phone each.
+  for (const id of ["elefanten", "fiskeren", "golfballen", "hjerteknuseren", "makkeren", "narren", "vriatter"]) {
+    assert.equal(spill.find((g) => g.id === id).mobiler, "en", `${id}: "mobiler" i spillista`);
+    const fakta = (readFileSync(join(WEB, id, "index.html"), "utf8").match(/<ul class="om-fakta">([\s\S]*?)<\/ul>/) || [])[1] || "";
+    assert.ok(fakta.includes("<li>1 mobil</li>") && !fakta.includes("1 eller flere mobiler") && fakta.includes("Også på nett, på hver sin mobil"), `${id}: fakta sier «${fakta.replace(/\s+/g, " ")}»`);
+  }
 });
 
 // ---------- "alder" in spill.json: the lowest recommended age (the front-page finder) ----------

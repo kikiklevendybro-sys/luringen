@@ -513,6 +513,10 @@
     return p >= sp.n ? 9 + p : p;
   };
   const rundeFerdig = (sp) => sp.r.fase === "ferdig";
+  // The match is over when a round has been counted and any seat has reached the target – on the
+  // net also a seat that was left (the phone plays on for it, and its points count like everyone's).
+  // Such a seat ends the match but never wins it: vinnere() is the best of those still there
+  // (pinned in test/nett.test.mjs: «a seat that was left can end the match»).
   const kampFerdig = (sp) => sp.lagt && sp.poeng.some((x) => x >= Number(sp.mal));
   // The seats with the most points (on the net a seat that was left is played on, but cannot win).
   const vinnere = (sp) => {
@@ -1170,7 +1174,7 @@
         R.t("Har du kortet det spørres etter, er du makker – men det vet ingen før du legger det."),
         R.t("Reglene følger Amerikaner for fire uten kitty: 13 kort hver og minst 7 i melding."),
         R.t("Ess er høyest, så kommer konge, dame, knekt og ned til to."),
-        R.t("På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går midt i kampen."),
+        R.t("På nett spiller dere to til fire med hver deres mobil. Mobilen spiller de ledige plassene – og tar over for den som går, så lenge minst to av dere er igjen."),
       ],
     },
 

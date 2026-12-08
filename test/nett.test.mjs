@@ -6001,3 +6001,303 @@ test("Fiskeren: on a live page another player's move is shown first – the card
   assert.ok(borte && mobilens >= 1, "the phone's move for the seat that left was shown");
   assert.ok(kjor(), "no timer is left ticking");
 });
+
+// ---------- Hjerteknuseren, Makkeren and Fiskeren: what the review of the three found ----------
+
+// The rows of «Kåringen» on the net, as a page shows them.
+const kaaringRader = (html) =>
+  [...html.matchAll(/<li class="([^"]*)">([\s\S]*?)<\/li>/g)].map(([, kl, inn]) => ({
+    leder: /\bleder\b/.test(kl),
+    forlot: /Forlot kampen/.test(inn),
+    plass: (inn.match(/class="plass-nr">([^<]*)</) || [])[1],
+    sum: Number((inn.match(/class="sum">(-?\d+)</) || [])[1]),
+  }));
+// A match in which the seat that left (seat 1, at once) is the one that reaches the target, and no
+// seat still there has: the first seed that gives one. spillUt(r) plays the room's match to its end.
+function forlattNarMalet(id, oppsett, spillUt, mal) {
+  for (let fro = 1; fro <= 80; fro++) {
+    const r = rom(id, 3, oppsett, 20261200 + fro);
+    r.borte(1);
+    spillUt(r);
+    const sp = r.tlf[0].S.spill;
+    if (r.tlf[0].def.nett.ferdig(r.tlf[0].S) && sp.poeng[1] >= mal && sp.poeng.every((x, p) => p === 1 || x < mal)) return r;
+  }
+  return assert.fail(`${id}: no match in which the seat that left reaches the target alone`);
+}
+// The match is over on every phone – also one that comes late – and «Kåringen» names the best of
+// those still there: best(points of the seats still there) is the winning number of points.
+function forlattVinnerIkke(r, felt, beste) {
+  const [a, , c] = r.tlf;
+  const sen = r.sen(0);
+  const poeng = somJson(a.S.spill.poeng);
+  const igjen = poeng.map((x, p) => p).filter((p) => p !== 1);
+  const best = beste(igjen.map((p) => poeng[p]));
+  const vinnere = igjen.filter((p) => poeng[p] === best);
+  for (const p of [a, c, sen]) {
+    assert.equal(p.def.nett.ferdig(p.S), true, "the match is over");
+    likt(a, p, felt);
+    const html = p.def.skjermer.slutt.vis(p.S);
+    const rader = kaaringRader(html);
+    assert.equal(rader.length, poeng.length);
+    const forlot = rader.filter((x) => x.forlot);
+    assert.equal(forlot.length, 1, "the seat that left is marked");
+    assert.equal(forlot[0].sum, poeng[1]);
+    assert.equal(forlot[0].leder, false, "it reached the target, and it does not win");
+    assert.equal(forlot[0].plass, "–");
+    assert.deepEqual(rader.filter((x) => x.leder).map((x) => x.sum), vinnere.map(() => best), "the best of those still there wins");
+    assert.match(html, vinnere.includes(p.meg) ? /<h1[^>]*>Du (vinner!|og )/ : /<h1[^>]*>(?!Du )[^<]* vinner!/, `the title on seat ${p.meg}`);
+  }
+  assert.equal(sen.def.nett.skjerm(sen.S), "slutt");
+}
+
+test("Hjerteknuseren: two passes sent at the same moment – the one the room drops is sent again by itself, the cards are on their way meanwhile (the button is not live twice), and a pass that arrived is never sent twice", () => {
+  const { Mobil } = regler("hjerteknuseren", "Hjerteknuseren");
+  const OPPSETT = { mal: "50", niva: 2 };
+  const el = (v) => ({ dataset: { v: String(v) }, classList: { add() {}, remove() {} } });
+  // The live phone on seat 1, with a line as the kit has it: one move on its way at a time, and it
+  // asks for the next place in the room's list.
+  const medLinje = () => {
+    const r = rom("hjerteknuseren", 3, OPPSETT);
+    const { c, spill } = livePage(r, 1, 20261115, OPPSETT);
+    const linje = { paVei: null, sendt: [] };
+    c.R.nett.venter = () => linje.paVei != null;
+    c.R.nett.send = (t) => {
+      if (linje.paVei != null) return false;
+      linje.paVei = r.logg.length;
+      linje.sendt.push([linje.paVei, somJson(t)]);
+      return true;
+    };
+    const okt = { n: null, gjenspill: false, meg: 1, kamp: 1, fro: 20261115, oppsett: OPPSETT, antall: 3, ute: [], rng: null };
+    const etter = () => void (c.def.nett.etter && c.def.nett.etter(c.S, okt));
+    return {
+      r,
+      c,
+      linje,
+      etter,
+      // A move from the room, as the kit plays it: a move of ours that asked for this place is not
+      // on its way any more; then the game's trekk and etter.
+      fraRommet(sete, t) {
+        if (linje.paVei != null && linje.paVei <= r.logg.length) linje.paVei = null;
+        spill(sete, t);
+        etter();
+      },
+      // The room's «utdatert» for a move that came too late: nothing is on its way, the screen, etter.
+      utdatert() {
+        linje.paVei = null;
+        c.R.vis();
+        etter();
+      },
+      // The room's «fort» (or a line that swallowed it): nothing is on its way, the screen.
+      mistet() {
+        linje.paVei = null;
+        c.R.vis();
+      },
+      html: () => c.def.skjermer.spill.vis(c.S),
+    };
+  };
+  const knappAv = (html) => /<button[^>]*data-h="gi"[^>]* disabled/.test(html);
+  const loftet = (html) => (html.match(/class="hj-hk[^"]* valgt/g) || []).length;
+  const handApen = (html) => /class="hj-hand[^"]* gir/.test(html);
+
+  const { r, c, linje, etter, fraRommet, utdatert, html } = medLinje();
+  const g = () => c.S.spill.r;
+  const H = c.def.handlinger;
+  const mine = somJson(Mobil.velgGi(somJson(g()), 1, 2, () => 0));
+  for (const k of mine) H.kort(el(k), null, c.S);
+  assert.ok(handApen(html()) && !knappAv(html()) && loftet(html()) === 3, "three chosen: the button is live");
+  H.gi(el(""), null, c.S);
+  assert.deepEqual(linje.sendt, [[0, { g: mine, r: 1 }]]);
+  // On their way: the button is off, the hand is closed, the three cards stay lifted, and neither
+  // another tap on the button nor one on a card does anything.
+  assert.ok(knappAv(html()), "the button is off while the cards are on their way");
+  assert.ok(!handApen(html()));
+  assert.equal(loftet(html()), 3);
+  assert.match(html(), /Venter på de andre/);
+  H.gi(el(""), null, c.S);
+  H.kort(el(mine[0]), null, c.S);
+  assert.equal(linje.sendt.length, 1);
+  assert.deepEqual(somJson(c.S.spill.valgt), mine);
+  etter();
+  assert.equal(linje.sendt.length, 1, "nothing came in between: nothing goes again");
+  // Seat 0 tapped at the same moment and got the place: the room plays its pass and drops ours.
+  fraRommet(0, { g: somJson(Mobil.velgGi(somJson(g()), 0, 2, () => 0)), r: 1 });
+  assert.equal(g().gitt[1], null, "our pass has not arrived");
+  assert.deepEqual(linje.sendt, [[0, { g: mine, r: 1 }], [1, { g: mine, r: 1 }]], "it is sent again by itself, for the next place");
+  assert.ok(knappAv(html()) && !handApen(html()) && loftet(html()) === 3, "still on their way");
+  // The room's «utdatert» for the first one comes after: nothing more goes, and the button stays off.
+  utdatert();
+  assert.equal(linje.sendt.length, 2);
+  assert.ok(knappAv(html()), "the button is not live a second time");
+  H.gi(el(""), null, c.S);
+  etter();
+  etter();
+  assert.equal(linje.sendt.length, 2, "once per move that came in between – never in a loop");
+  // Seat 2 gets in before us once more: again.
+  fraRommet(2, { g: somJson(Mobil.velgGi(somJson(g()), 2, 2, () => 0)), r: 1 });
+  assert.equal(g().fase, "gi");
+  assert.deepEqual(linje.sendt[2], [2, { g: mine, r: 1 }]);
+  utdatert();
+  assert.equal(linje.sendt.length, 3);
+  // Now it arrives: the cards change hands, and it is never sent again.
+  fraRommet(1, { g: mine, r: 1 });
+  assert.equal(linje.paVei, null);
+  assert.equal(g().fase, "spill", "everyone has passed");
+  assert.ok(mine.every((k) => !g().hender[1].includes(k)));
+  etter();
+  utdatert();
+  assert.equal(linje.sendt.length, 3, "a pass that arrived is never sent twice");
+  likt(c, r.tlf[0], hjFelt);
+
+  // A pass the room dropped for another reason (too fast, a lost line): nobody took its place, so
+  // nothing goes by itself – the button is live again, with the three cards still chosen.
+  const to = medLinje();
+  const g2 = () => to.c.S.spill.r;
+  const mine2 = somJson(Mobil.velgGi(somJson(g2()), 1, 2, () => 0));
+  for (const k of mine2) to.c.def.handlinger.kort(el(k), null, to.c.S);
+  to.c.def.handlinger.gi(el(""), null, to.c.S);
+  assert.ok(knappAv(to.html()));
+  to.mistet();
+  assert.equal(to.linje.sendt.length, 1);
+  assert.ok(!knappAv(to.html()) && handApen(to.html()) && loftet(to.html()) === 3, "the button is back");
+  to.c.def.handlinger.gi(el(""), null, to.c.S);
+  assert.equal(to.linje.sendt.length, 2);
+  to.fraRommet(1, { g: mine2, r: 1 });
+  assert.deepEqual(somJson(g2().gitt[1]), mine2);
+  assert.match(to.html(), /Venter på de andre/);
+  // A new match in the room («Ny kamp», or the list read again): nothing from before is owed.
+  const tre = medLinje();
+  for (const k of somJson(Mobil.velgGi(somJson(tre.c.S.spill.r), 1, 2, () => 0))) tre.c.def.handlinger.kort(el(k), null, tre.c.S);
+  tre.c.def.handlinger.gi(el(""), null, tre.c.S);
+  tre.linje.paVei = null;
+  tre.c.def.nett.start(tre.c.S, { n: null, gjenspill: true, meg: 1, kamp: 2, fro: 777, oppsett: OPPSETT, antall: 3, ute: [], rng: null });
+  tre.etter();
+  assert.equal(tre.linje.sendt.length, 1, "the old pass is not sent into the new match");
+});
+
+test("Hjerteknuseren: a seat that was left can end the match by reaching the limit – the match is over, and the best of those still there wins, the same on every phone", () => {
+  const { Mobil } = regler("hjerteknuseren", "Hjerteknuseren");
+  const spillUt = (r) => {
+    const a = r.tlf[0];
+    for (let steg = 0; steg < 6000 && !a.def.nett.ferdig(a.S); steg++) {
+      const sp = a.S.spill;
+      const g = sp.r;
+      if (g.fase === "ferdig") r.trekk(steg % 2 ? 0 : 2, { n: sp.runde + 1 });
+      else if (g.fase === "gi") {
+        for (const s of [0, 2]) if (!g.gitt[s]) r.trekk(s, { g: somJson(Mobil.velgGi(somJson(g), s, 2, () => 0)), r: sp.runde });
+      } else r.trekk(g.tur, { k: Mobil.velgKort(somJson(g), g.tur, 2, () => 0), r: sp.runde, s: g.stikkNr });
+    }
+  };
+  const r = forlattNarMalet("hjerteknuseren", { mal: "50", niva: 2 }, spillUt, 50);
+  // Fewest points win in hearts: the seat that left is last here whatever happens – what is pinned
+  // is that its points end the match.
+  forlattVinnerIkke(r, hjFelt, (poeng) => Math.min(...poeng));
+});
+
+test("Makkeren: a seat that was left can end the match by reaching the target – the match is over, and the best of those still there wins, the same on every phone", () => {
+  const { Mobil } = regler("makkeren", "Makkeren");
+  const spillUt = (r) => {
+    const a = r.tlf[0];
+    for (let steg = 0; steg < 6000 && !a.def.nett.ferdig(a.S); steg++) {
+      const sp = a.S.spill;
+      if (sp.r.fase === "ferdig") r.trekk(steg % 2 ? 0 : 2, { n: sp.runde + 1 });
+      else r.trekk(...maTrekk(sp, Mobil));
+    }
+  };
+  const r = forlattNarMalet("makkeren", { mal: "26", niva: 2 }, spillUt, 26);
+  const sp = r.tlf[0].S.spill;
+  assert.equal(Math.max(...sp.poeng), sp.poeng[1], "the seat that left has the most points");
+  forlattVinnerIkke(r, maFelt, (poeng) => Math.max(...poeng));
+});
+
+test("Fiskeren: a seat that was left can end the match by reaching the target – the match is over, and the best of those still there wins, the same on every phone", () => {
+  const { Mobil } = regler("fiskeren", "Fiskeren");
+  const spillUt = (r) => {
+    const a = r.tlf[0];
+    for (let steg = 0; steg < 6000 && !a.def.nett.ferdig(a.S); steg++) {
+      const sp = a.S.spill;
+      if (sp.r.fase === "ferdig") r.trekk(steg % 2 ? 0 : 2, { n: sp.runde + 1 });
+      else r.trekk(...fiTrekk(sp, Mobil));
+    }
+  };
+  const r = forlattNarMalet("fiskeren", { mal: "11" }, spillUt, 11);
+  const sp = r.tlf[0].S.spill;
+  assert.equal(Math.max(...sp.poeng), sp.poeng[1], "the seat that left has the most points");
+  forlattVinnerIkke(r, fiFelt, (poeng) => Math.max(...poeng));
+});
+
+test("Fiskeren: a phone that gets the next move while one is still being shown drops the old picture – the table on the screen is never older than the last move from the room", () => {
+  const OPPSETT = { mal: "21" };
+  const r = rom("fiskeren", 4, OPPSETT);
+  // The live phone is the seat that plays last in the first lap: three moves reach it before its own.
+  const forste = r.tlf[0].S.spill.r.tur;
+  const jeg = (forste + 3) % 4;
+  const { c, spill, neste, kjor } = livePage(r, jeg, 20261115, OPPSETT, 4);
+  c.R.arkApent = () => false;
+  const b = r.tlf[forste];
+  const sp = () => c.S.spill;
+  const html = () => c.def.skjermer.spill.vis(c.S);
+  // What lies on the table on a page (b replays every move: its page is the match as it is).
+  const bord = (h) => [...h.matchAll(/class="ka-ting[^"]*" data-h="bord" data-v="\d+" aria-label="([^"]*)"/g)].map((m) => m[1]);
+  const iKampen = () => bord(b.def.skjermer.spill.vis(b.S));
+  const vistAv = (h) => (h.match(/class="ka-vist" aria-hidden="true"><span>([^<]*)</) || [])[1];
+  // The seat whose turn it is lays out its first card; the timers of the live page are left alone.
+  const legg = () => {
+    const g = sp().r;
+    const s = g.tur;
+    spill(s, { type: "legg", k: g.hender[s][0], r: sp().runde, i: fiNr(g) });
+    return c.R.navn(s);
+  };
+  const bord0 = iKampen();
+  assert.equal(bord0.length, 4);
+  const n1 = legg();
+  const bord1 = iKampen();
+  assert.equal(bord1.length, 5);
+  assert.deepEqual(bord(html()), bord0, "the first move is shown before it happens");
+  assert.equal(vistAv(html()), n1);
+  // The second move comes while the first is still being shown: the first is on the table at
+  // once, and the second is the one being shown.
+  const n2 = legg();
+  const bord2 = iKampen();
+  assert.deepEqual(bord(html()), bord1, "the table on the screen is the one the last move was made on");
+  assert.equal(vistAv(html()), n2);
+  assert.notEqual(n1, n2);
+  // And a third.
+  const n3 = legg();
+  const bord3 = iKampen();
+  assert.deepEqual(bord(html()), bord2);
+  assert.equal(vistAv(html()), n3);
+  assert.doesNotMatch(html(), /ka-hand min-tur/, "nothing can be played while it is shown");
+  // It happens: one step, and the screen is the match – nothing of the older moves is played out.
+  assert.ok(neste());
+  assert.deepEqual(bord(html()), bord3);
+  assert.equal(vistAv(html()), undefined);
+  assert.equal(sp().r.tur, jeg);
+  assert.match(html(), /ka-hand min-tur/, "caught up: the hand is open");
+  assert.ok(kjor(), "no timer is left ticking");
+  likt(c, b, fiFelt);
+  // A seat that leaves while a move is being shown: the picture is dropped too (the table as it is).
+  const mitt = sp().r.hender[jeg][0];
+  spill(jeg, { type: "legg", k: mitt, r: sp().runde, i: fiNr(sp().r) });
+  kjor();
+  const n5 = legg();
+  assert.equal(vistAv(html()), n5);
+  const neste2 = sp().r.tur;
+  spill(neste2 === jeg ? (jeg + 2) % 4 : (neste2 + 1) % 4 === jeg ? (neste2 + 2) % 4 : (neste2 + 1) % 4, { $: "borte" });
+  assert.equal(vistAv(html()), undefined, "the move that was being shown is on the table");
+  assert.deepEqual(bord(html()), iKampen());
+  assert.ok(kjor());
+  likt(c, b, fiFelt);
+});
+
+test("Hjerteknuseren, Makkeren and Fiskeren: the rules say when the phone takes over a seat – only while at least two people are left – in nb, en and da", () => {
+  for (const id of ["hjerteknuseren", "makkeren", "fiskeren"]) {
+    const tips = Array.from(telefon(id, 0, { antall: 2 }).def.regler.tips, String);
+    const nett = tips.filter((x) => /^På nett /.test(x));
+    assert.equal(nett.length, 1, `${id}: one tip about playing on the net`);
+    assert.match(nett[0], /så lenge minst to av dere er igjen/, `${id}: «${nett[0]}»`);
+    for (const [sprak, vilkar] of [["en", /as long as at least two of you are still in/], ["da", /så længe mindst to af jer er tilbage/]]) {
+      const tabell = JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${sprak}.json`), "utf8"));
+      assert.match(tabell[nett[0]] || "", vilkar, `${id} (${sprak}): «${tabell[nett[0]]}»`);
+    }
+  }
+});

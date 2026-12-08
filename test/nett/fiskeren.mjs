@@ -297,7 +297,7 @@ export default async function (t) {
     await p.ventSkjerm("slutt");
   }
   const hoy = Math.max(...sp.poeng);
-  if (t.norsk) for (const p of med) t.sjekk((sp.poeng[await p.nettMeg()] === hoy ? /^Du (vinner|og )/ : /^(?!Du ).* vinner!$/).test(await p.tekst("#skjerm h1")), `${p.navn}: kåringen sier «${await p.tekst("#skjerm h1")}»`);
+  if (t.norsk) for (const p of med) t.sjekk((sp.poeng[await p.nettMeg()] === hoy ? /^Du( vinner!$| og |, )/ : /^(?!Du[ ,]).* vinner!$/).test(await p.tekst("#skjerm h1")), `${p.navn}: kåringen sier «${await p.tekst("#skjerm h1")}»`);
   t.sjekk((await a.antall("#skjerm .poengliste li")) === 3, "Kåringen har ikke én linje per spiller");
   t.sjekk(await a.finnes('[data-h="nett-ny"]'), "Ingen «Ny kamp» på kåringen");
   await a.bilde("kaaring");

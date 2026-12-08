@@ -568,6 +568,10 @@
   };
   const avatarNr = (p) => (paNett(gjeldende()) ? p : p === 0 ? 0 : 9 + p);
   const rundeFerdig = (sp) => sp.r.fase === "ferdig";
+  // The match is over when a round has been counted and any seat has reached the target – on the
+  // net also a seat that was left (the phone plays on for it, and its points count like everyone's).
+  // Such a seat ends the match but never wins it: vinnere() is the best of those still there
+  // (pinned in test/nett.test.mjs: «a seat that was left can end the match»).
   const kampFerdig = (sp) => sp.lagt && sp.poeng.some((x) => x >= Number(sp.mal));
   // The seats with the most points (on the net a seat that was left is played on, but cannot win).
   const vinnere = (sp) => {
@@ -918,10 +922,14 @@
   }
 
   // The state is always whole: a move from the room is made at once. A phone that is watching
-  // shows the moves of the others one at a time, the way a phone player's move is shown against
-  // the phone – first the card and what it goes for (vis), then it happens. Only what is drawn
-  // waits (V: the round as it is shown, and the moves still to come), never a move; this phone's
-  // own move is drawn at once.
+  // shows the move of another player the way a phone player's move is shown against the phone –
+  // first the card and what it goes for (vis), then it happens – and after it the moves the phone
+  // made for seats that were left, one at a time. Only what is drawn waits (V: the round as it is
+  // shown, and the steps still to come), never a move; this phone's own move is drawn at once.
+  // V never holds more than the last move from the room and what followed from it: the next move
+  // from the room drops whatever is still being shown, so a phone that gets several moves in a
+  // row (a slow line, a tab that was away) shows the table the last one was made on, never an
+  // older one.
   let V = null; // { sp, r, poeng, ko: [{ p, t }] }
   let visId = null;
   function nullstillVisning() {
@@ -973,15 +981,15 @@
     R.si(sagt);
     planleggVis(neste && !forlot(sp, neste.p) ? 250 : FART.tenk);
   }
-  // The moves of others (and of the phone, for a seat that was left) go to the screen's queue;
-  // bilde: the round as it was before the first of them.
+  // What the last move from the room is to show: the move of another player and the moves the
+  // phone made after it for seats that were left. bilde: the round as it was before the first of
+  // them. Whatever an earlier move was still showing is dropped (see V).
   function tilKo(sp, bilde, poeng, steg) {
+    nullstillVisning();
     if (!steg.length) return;
-    const tom = !(V && V.sp === sp);
-    if (tom) V = { sp, r: JSON.parse(bilde), poeng, ko: steg.slice() };
-    else V.ko.push(...steg);
+    V = { sp, r: JSON.parse(bilde), poeng, ko: steg.slice() };
     // A person's move is shown at once; the phone's after a moment's thought.
-    if (tom && !forlot(sp, steg[0].p)) visSteg();
+    if (!forlot(sp, steg[0].p)) visSteg();
     else planleggVis();
   }
   const NETT = {
@@ -1027,8 +1035,8 @@
       const x = lesTrekk(t);
       if (!x || !Kasino.erLovlig(r, sete, x)) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
-      // (This phone's own move is drawn at once: nothing it showed before can still be waiting.)
-      if (min) nullstillVisning();
+      // (What an earlier move was still showing is old now: the table as it is, then this move.)
+      nullstillVisning();
       const for_ = live && !min ? JSON.stringify(r) : null;
       const forPoeng = sp.poeng.slice();
       Kasino.utfor(r, sete, x);
@@ -1056,6 +1064,7 @@
       const sp = S.spill;
       if (!paNett(sp) || !sp.r || !Number.isInteger(sete) || sete < 0 || sete >= sp.antall || forlot(sp, sete)) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
+      nullstillVisning();
       const for_ = live ? JSON.stringify(sp.r) : null;
       const forPoeng = sp.poeng.slice();
       sp.borte.push(sete);
@@ -1123,7 +1132,7 @@
         R.t("Du kan bare eie ett bygg om gangen, og du kan ikke legge ut et kort mens du har et bygg på bordet."),
         R.t("Trykk «Ta» uten å velge kort på bordet, så tar kortet ditt så mye som mulig."),
         R.t("Fire kort hver og fire på bordet; nye kort deles når alle hendene er tomme. Den som tok sist, får det som ligger igjen når kortstokken er tom."),
-        R.t("På nett spiller dere to til fire med hver deres mobil – uten mobilspillere. Går noen midt i kampen, spiller mobilen videre for dem."),
+        R.t("På nett spiller dere to til fire med hver deres mobil – uten mobilspillere. Går noen midt i kampen, spiller mobilen videre for dem så lenge minst to av dere er igjen."),
       ],
     },
 

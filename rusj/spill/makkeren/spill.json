@@ -7,7 +7,7 @@
   "spillere": [1, 4],
   "minutter": [15, 40],
   "alder": 10,
-  "mobiler": "begge",
+  "mobiler": "en",
   "tagger": ["kort", "klassiker", "tenke"],
   "rekkefolge": 100,
   "farge": "#7fa8ff",

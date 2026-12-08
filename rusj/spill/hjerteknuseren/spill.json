@@ -6,7 +6,7 @@
   "kort": "Følg farge – og la de andre ta hjerterne og spar dame.",
   "spillere": [1, 4],
   "minutter": [10, 30],
-  "mobiler": "begge",
+  "mobiler": "en",
   "tagger": ["kort", "klassiker", "familie"],
   "rekkefolge": 68,
   "farge": "#ff6f91",
