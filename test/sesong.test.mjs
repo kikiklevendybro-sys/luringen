@@ -159,6 +159,9 @@ test("the build refuses an 18+ game in a season row – and everything else that
     assert.throws(() => les({ ...jul, spill: ["nissen"] }), /"spill" må ha minst 2 spill/);
     // Days that are no days, and a game's window outside its season.
     assert.throws(() => les({ ...jul, fra: "15. november" }), /"fra" må være en dag skrevet "MM-DD"/);
+    // A day that is on no calendar is no day (29 February is one).
+    for (const galt of ["02-30", "04-31", "06-31", "11-31"]) assert.throws(() => les({ ...jul, fra: galt }), /"fra" må være en dag skrevet "MM-DD"/, galt);
+    assert.doesNotThrow(() => les({ ...jul, fra: "02-29", til: "03-10", spill: ["nissen", "pakketyven"] }));
     assert.throws(() => les({ ...jul, til: "13-06" }), /"til" må være en dag/);
     assert.throws(() => les({ ...jul, spill: ["nissen", { id: "pakketyven", til: "24-12" }] }), /«pakketyven»: "til" må være en dag skrevet "MM-DD"/);
     assert.throws(() => les({ ...jul, spill: ["nissen", { id: "pakketyven", til: "02-01" }] }), /«pakketyven»: "til" \(02-01\) er utenfor sesongen \(11-15 til 01-06\)/);

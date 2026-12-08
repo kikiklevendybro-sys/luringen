@@ -282,8 +282,8 @@ async function forsideTur(t, c) {
     } else t.sjekk(r.kort.every((k) => k.id), `Sesongraden «${v.id}» lenker til en samling utgaven ikke har`);
     sesongStopp += r.lenker;
   }
-  // Nothing jumps: the row was decided before the page was first drawn (sesong.js is the first
-  // script and holds the drawing back), so the rooms under it have never moved on the screen.
+  // Nothing jumps: the row was decided before anything below it was read (sesong.js is a plain
+  // script directly after the row), so the rooms under it have never moved on the screen.
   // (Asked before the next check, which moves them on purpose.)
   const flyttet = await c.js(`new Promise((ferdig) => {
     const ut = [];

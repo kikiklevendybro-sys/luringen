@@ -736,7 +736,13 @@ test("the build: every page names files that exist, and every script and style c
     assert.ok(filer.length >= 2, `${sti}: fant bare ${filer.length} filer med ?v=`);
     // Every script and stylesheet of the page must be among them (nothing the worker cannot see).
     for (const m of html.matchAll(/<(?:script[^>]*\ssrc|link rel="stylesheet" href)="([^"]+)"/g)) assert.ok(filer.includes(m[1]), `${sti}: ${m[1]} har ikke ?v= og blir ikke lagret`);
-    assert.doesNotMatch(html.slice(html.indexOf("<body")), /<script[^>]*\ssrc=/, `${sti}: et skript står i <body> (skal være defer i <head>)`);
+    // (The one exception: the season row's small script stands directly after the row on a front
+    // page, and is fetched from the <head> with a preload – see hode() in scripts/rusj.mjs.)
+    const kropp = html.slice(html.indexOf("<body")).replace(/<\/section>\n    <script src="(\/felles\/sesong\.js\?v=[a-z0-9]+)"><\/script>/, (_, adr) => {
+      assert.ok(html.slice(0, html.indexOf("<body")).includes(`<link rel="preload" as="script" href="${adr}">`), `${sti}: sesong.js hentes ikke fra <head>`);
+      return "</section>";
+    });
+    assert.doesNotMatch(kropp, /<script[^>]*\ssrc=/, `${sti}: et skript står i <body> (skal være defer i <head>)`);
     for (const adr of filer) sett.add(adr);
   }
   for (const adr of sett) {

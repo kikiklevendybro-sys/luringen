@@ -272,7 +272,8 @@ export function seoFor(seo, m) {
 // ---------- <head>, the same for every page (also Luringen, see scripts/bygg.mjs) ----------
 
 // o: tittel, ogTittel, beskrivelse, sti (leave out for a page that must not be indexed), noindex,
-// kortnavn, ikon (svg), pngIkon, appleIkon, deling (share image) + delingAlt, css [], skript [], forst [],
+// kortnavn, ikon (svg), pngIkon, appleIkon, deling (share image) + delingAlt, css [], skript [],
+// forhent [] (scripts to fetch early that the page itself places in <body>, see below),
 // htmlAttr, jsonld (structured data: printed as an inline data block, which the CSP allows – it is
 // not run), sprak ("nb" | "en" | "da", default "nb"), alternativer ([[hreflang, path]] – the same
 // page in the other editions, x-default included; see rusj/SPRAK.md).
@@ -281,9 +282,9 @@ export function seoFor(seo, m) {
 // end of the page were fetched one at a time, each waiting for the one before (a game was playable
 // 1.7–2.9 s later on a slow phone link). Deferred scripts are all found at once, load side by
 // side, and still run in this order after the page has been read – exactly when they ran before.
-// o.forst: small scripts that decide what the first screen holds (the season row). They run before
-// the others, and blocking="render" asks the browser to wait for them with the first drawing of
-// the page (browsers that do not know the attribute just run them first).
+// The one exception is the season row's small script (felles/sesong.js): it must run before
+// anything below the row is read, so it stands as a plain script directly after the row, and
+// o.forhent names it here so that it is fetched from the <head>, side by side with the rest.
 export function hode(o) {
   const url = o.sti ? `${DOMENE}${o.sti}` : null;
   const sprak = o.sprak || "nb";
@@ -322,7 +323,7 @@ export function hode(o) {
     o.ikon && `<link rel="icon" href="${o.ikon}" type="image/svg+xml">`,
     o.appleIkon && `<link rel="apple-touch-icon" href="${o.appleIkon}">`,
     ...(o.css || []).map((c) => `<link rel="stylesheet" href="${c}">`),
-    ...(o.forst || []).map((s) => `<script defer blocking="render" src="${s}"></script>`),
+    ...(o.forhent || []).map((f) => `<link rel="preload" as="script" href="${f}">`),
     ...[...(STAT_FIL ? [STAT_FIL.sti] : []), ...(o.skript || [])].map((s) => `<script defer src="${s}"></script>`),
     o.jsonld && `<script type="application/ld+json">${JSON.stringify(o.jsonld).replace(/</g, "\\u003c")}</script>`,
   ];
@@ -654,7 +655,10 @@ export function lesSesonger(fil, spill) {
   if (!data || !Array.isArray(data.sesonger)) throw new Error(`${fil}: mangler "sesonger" (en liste)`);
   const av = new Map(spill.map((g) => [g.id, g]));
   const tekst = (x) => typeof x === "string" && x.trim().length > 0;
-  const erDag = (v) => !Number.isNaN(Sesong.dagTall(v));
+  // (dagTall takes any month 01–12 and day 01–31; a day that is on no calendar, 30 February or
+  // 31 April, is stopped here. 29 February is a day.)
+  const DAGER = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const erDag = (v) => !Number.isNaN(Sesong.dagTall(v)) && Number(v.slice(3)) <= DAGER[Number(v.slice(0, 2)) - 1];
   const ut = [];
   for (const s of data.sesonger) {
     if (!s || typeof s.id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s.id)) throw new Error(`${fil}: en sesong mangler "id" (små bokstaver a–z, tall og bindestrek)`);
@@ -1301,7 +1305,7 @@ ${toppRad.map((m, i) => "        " + toppKort(m, i + 1)).join("\n")}
     // Hidden as written: felles/sesong.js shows it, and each card, on the days named on them
     // (data-fra and data-til: the row's window, and on a card a shorter one of its own).
     const dager = (x) => ["fra", "til"].map((felt) => (x[felt] ? ` data-${felt}="${x[felt]}"` : "")).join("");
-    const sesongHtml = sesonger
+    const sesongRader = sesonger
       .map((s) => sesongRad(s, vanlige, U.sprak))
       .filter(Boolean)
       .map(
@@ -1317,6 +1321,11 @@ ${r.spill.map((x) => `        <li data-id="${x.id}"${dager(x)}>${flis(x.m)}</li>
     </section>`,
       )
       .join("\n    ");
+    // sesong.js comes as a plain script directly after the row, not deferred: when it runs the row
+    // is there and nothing below it has been read yet, so nothing can jump – in every browser
+    // (a deferred script may run after the first drawing, and the rooms would hop down). The
+    // <head> fetches it early (forhent), so the reading of the page hardly waits for it.
+    const sesongHtml = sesongRader ? `${sesongRader}\n    <script src="${sesongJs}"></script>` : "";
     // «Dagens»: today's daily game is chosen in the browser (the same for everyone that day).
     const daglige = vanlige.filter((m) => m.tagger.includes("daglig"));
     const dagensHtml = daglige.length
@@ -1341,7 +1350,7 @@ ${r.spill.map((x) => `        <li data-id="${x.id}"${dager(x)}>${flis(x.m)}</li>
       delingAlt: t("rusj – gratis spill og selskapsleker på norsk"),
       css: [felles.css, portalCss],
       skript: portalSkript(U, portalData, dagligJs, finnerJs, sokJs, portalJs),
-      forst: sesongHtml ? [sesongJs] : [],
+      forhent: sesongHtml ? [sesongJs] : [],
       jsonld: {
         "@context": "https://schema.org",
         "@graph": [

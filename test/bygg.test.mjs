@@ -297,9 +297,13 @@ test("«Alle spill A–Å»: every game as a plain link in every edition, sorted
   const f = sider.find((s) => s.sti === "/");
   const skript = [...f.html.matchAll(/<script defer src="\/felles\/([a-z]+)\.js\?v=[a-z0-9]+"><\/script>/g)].map((m) => m[1]);
   assert.deepEqual(skript.filter((s) => s !== "stat"), ["tekst", "spilliste", "daglig", "finner", "sok", "portal"]);
-  // Before them all, the small script that shows the season row: the first drawing of the page waits for it.
-  assert.match(f.html.slice(0, f.html.indexOf("<script defer src=")), /<script defer blocking="render" src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>\n$/, "sesong.js står ikke først blant skriptene");
-  assert.equal((f.html.match(/blocking="render"/g) || []).length, 1);
+  // The small script that shows the season row: a plain tag directly after the row (not deferred,
+  // and not in the head), so the row is decided before anything below it is read – in every browser.
+  assert.match(f.html, /<\/section>\n    <script src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>\n/, "sesong.js står ikke rett etter sesongraden");
+  assert.equal((f.html.match(/sesong\.js/g) || []).length, 2, "sesong.js: én gang i <head> (hentes tidlig) og én gang etter raden");
+  assert.match(f.html.slice(0, f.html.indexOf("<body")), /<link rel="preload" as="script" href="\/felles\/sesong\.js\?v=[a-z0-9]+">/);
+  assert.ok(f.html.lastIndexOf("sesong.js") > f.html.indexOf("data-sesong=") && f.html.lastIndexOf("sesong.js") < f.html.indexOf('id="rommene"'), "sesong.js står ikke mellom raden og rommene");
+  assert.ok(!f.html.includes('blocking="render"'));
   assert.equal(readFileSync(join(WEB, "felles/sesong.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/sesong.js"), "utf8"));
   assert.equal(readFileSync(join(WEB, "felles/finner.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/finner.js"), "utf8"));
   assert.equal(readFileSync(join(WEB, "felles/sok.js"), "utf8"), readFileSync(join(ROT, "rusj/portal/sok.js"), "utf8"));
@@ -1163,13 +1167,13 @@ test("the season row: an edition with fewer than two of the season's games has n
       assert.ok(rad, `${sti}: raden mangler med to av spillene`);
       assert.deepEqual(rad.kort.map((k) => k.id), ["pakketyven", "nissen"], sti);
       assert.ok(rad.kort.every((k) => k.href.startsWith(forside)), `${sti}: ${rad.kort.map((k) => k.href).join(", ")}`);
-      assert.match(to(sti), /<script defer blocking="render" src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>/, sti);
+      assert.match(to(sti), /<\/section>\n    <script src="\/felles\/sesong\.js\?v=[a-z0-9]+"><\/script>/, sti);
     }
     // One of the four: no row in any edition, and nothing to wait for.
     const ett = bygg("ett", "nissen,fireren,bonden");
     for (const sti of ["index.html", "en/index.html", "da/index.html"]) {
       assert.equal(sesongRadI(ett(sti)), null, `${sti}: en rad med ett spill`);
-      assert.ok(!ett(sti).includes("data-sesong") && !ett(sti).includes("sesong.js") && !ett(sti).includes('blocking="render"'), `${sti}: sesongskriptet lastes uten rad`);
+      assert.ok(!ett(sti).includes("data-sesong") && !ett(sti).includes("sesong.js"), `${sti}: sesongskriptet lastes uten rad`);
     }
   } finally {
     rmSync(rot, { recursive: true, force: true });

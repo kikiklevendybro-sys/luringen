@@ -2,9 +2,9 @@
    The build writes the row into the page, hidden, from rusj/sesonger.json (scripts/rusj.mjs), with
    its dates on it: <section data-sesong="jul" data-fra="11-15" data-til="01-06" hidden>, and
    data-fra / data-til on a card with a shorter window of its own. This file shows the row while
-   the phone's own date is inside the window. It is the first script of the front page, needs
-   nothing else and holds back the first drawing of the page (blocking="render"), so the row is in
-   place from the start and nothing jumps; portal.js asks again when the page comes back another
+   the phone's own date is inside the window. It is loaded by a plain script tag directly after
+   the row (not deferred) and needs nothing else: the row is there, nothing below it has been read
+   yet, so nothing jumps, in every browser; portal.js asks again when the page comes back another
    day. The rules are pure functions, for the build and the tests too. */
 (function (root) {
   "use strict";
