@@ -96,6 +96,8 @@ function telefon(id, meg, valg = {}) {
     RUSJ_DATA: spillData(id),
     ...(existsSync(join(ROT, "rusj/spill", id, "spill.json")) && spillJson(id).ordbank ? { RUSJ_ORD: ordbank() } : {}),
     RUSJ_NETT: valg.adresse === undefined ? ADR : valg.adresse,
+    // Another edition (valg.sprak: "en" | "da"): the kit's R.sprak, and the game's own table.
+    ...(valg.sprak ? { RUSJ_SPRAK: valg.sprak, RUSJ_TEKST_SPILL: JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${valg.sprak}.json`), "utf8")) } : {}),
     RusjGjengen: { svg: () => "<svg></svg>", logo: () => "<svg></svg>", alle: ["luringen", "elefanten"] },
     matchMedia: () => ({ matches: false }),
     addEventListener() {},
@@ -153,8 +155,8 @@ function telefon(id, meg, valg = {}) {
 // The room's part: a list of moves, each played on every phone in the same order.
 // A move { $: "borte" } (the room adds it when a seat leaves a play-on match) goes to nett.borte,
 // as in the kit.
-function rom(id, antall, oppsett, fro = 20261115, kamp = 1) {
-  const tlf = Array.from({ length: antall }, (_, i) => telefon(id, i, { antall }));
+function rom(id, antall, oppsett, fro = 20261115, kamp = 1, valg = {}) {
+  const tlf = Array.from({ length: antall }, (_, i) => telefon(id, i, { ...valg, antall }));
   const logg = [];
   const okt = (p, n, gjenspill = true) => ({ n, gjenspill, meg: p.meg, kamp, fro, oppsett, antall, ute: [...p.ute], rng: n == null ? null : p.R.nett.tilfeldig(fro, n) });
   const spill = (p, s, t, n) => {
@@ -181,7 +183,7 @@ function rom(id, antall, oppsett, fro = 20261115, kamp = 1) {
     },
     // A late phone: a fresh copy that replays the whole list.
     sen(meg) {
-      const p = telefon(id, meg, { antall });
+      const p = telefon(id, meg, { ...valg, antall });
       p.def.nett.start(p.S, okt(p, null));
       logg.forEach(([s, t], n) => spill(p, s, t, n));
       return p;
@@ -6305,4 +6307,838 @@ test("Hjerteknuseren, Makkeren and Fiskeren: the rules say when the phone takes 
       assert.match(tabell[nett[0]] || "", vilkar, `${id} (${sprak}): «${tabell[nett[0]]}»`);
     }
   }
+});
+
+// ---------- Ballongen: «Eget ord» with a phone each ----------
+// In the order of the seats each player makes a secret word on their own phone; the others guess
+// it together (anyone who is not the writer may tap a letter). The word is a move from the writer.
+
+const BALL = { ballonger: 6, egne: 1 };
+// What every phone must agree on (utkast and ekat are the writer's own draft, on that phone only).
+const ballFelt = (sp) => ({ ...sp, utkast: "", ekat: "" });
+// The page this phone would draw now.
+const ballHtml = (p) => p.def.skjermer[p.def.nett.skjerm(p.S)].vis(p.S);
+const ballRuter = (html) => [...html.matchAll(/<span class="bl-rute([^"]*)">([^<]*)<\/span>/g)].map((m) => [m[1].trim(), m[2]]);
+const ballEtikett = (html) => (/class="bl-ord"[^>]*aria-label="([^"]*)"/.exec(html) || [])[1];
+const ballMerket = (html) => [...html.matchAll(/class="bl-tast (riktig|feil|hint|sendt)" data-h="bokstav" data-v="(.)"/g)].map((m) => m[2]).sort();
+// Nothing of a word that is not found yet is on a guesser's page: not in a tile, in the label that
+// is read aloud, in a title or as a mark on a key. funnet: the letters that are found.
+function ballSkjult(p, ord, funnet, provd) {
+  const html = ballHtml(p);
+  const bokstaver = ord.replace(/ /g, "").split("");
+  assert.deepEqual(ballRuter(html).map((x) => x[1]), bokstaver.map((b) => (funnet.includes(b) ? b : "")), "the tiles");
+  assert.equal(ballEtikett(html), `Ordet har ${bokstaver.length} bokstaver: ${bokstaver.map((b) => (funnet.includes(b) ? b : "tom")).join(", ")}`);
+  const titler = Object.values(p.def.skjermer).map((sk) => (typeof sk.tittel === "function" ? String(sk.tittel(p.S)) : ""));
+  for (const del of [ord, ...ord.split(" ")]) for (const tekst of [html, ...titler]) assert.ok(!tekst.includes(del), `«${del}» is on the page of seat ${p.meg}`);
+  assert.deepEqual(ballMerket(html), [...provd].sort(), "only letters that are tried are marked on the keys");
+  assert.ok(!/bl-rute (egen|mistet)/.test(html));
+}
+
+test("Ballongen: a whole match on three phones – each makes a secret word on their own phone, the others guess it together; hints, a basket saved and one that lands, the next in the ring goes on; every phone ends in the same state", () => {
+  const r = rom("ballongen", 3, BALL);
+  const [a, b, c] = r.tlf;
+  const sp = () => a.S.spill;
+  const alle = () => {
+    likt(a, b, ballFelt);
+    likt(a, c, ballFelt);
+  };
+  assert.ok(sp().nett === true && sp().modus === "eget");
+  assert.deepEqual(somJson(sp().plan), [0, 1, 2]);
+  assert.deepEqual([sp().runder, sp().ballonger, sp().nr], [3, 6, 0]);
+  // The writer has the writing screen, the others wait; it is the writer's turn on every phone.
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.skjerm(p.S)), ["skriv", "gi", "gi"]);
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.tur(p.S)), [0, 0, 0]);
+  assert.match(ballHtml(b), /lager et ord/);
+  assert.match(ballHtml(a), /Lag et hemmelig ord/);
+  r.trekk(1, { b: "A", nr: 0 }); // no word yet
+  r.trekk(1, { neste: 0 });
+  assert.equal(sp().r, null);
+  r.trekk(0, { ord: "RAR BIL", k: "ting", nr: 0 });
+  assert.deepEqual([sp().r.o, sp().r.k, sp().r.skriver, sp().r.egen], ["RAR BIL", "ting", 0, true]);
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.skjerm(p.S)), ["gjett", "gjett", "gjett"]);
+  // Every guesser's turn at once; the writer watches (no turn: the title is the word's number).
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.tur(p.S)), [null, 1, 2]);
+  assert.equal(a.S.spill.r.pass, b.S.spill.r.pass, "the passenger comes from the room's chance");
+  r.trekk(0, { b: "R", nr: 0 }); // the writer cannot guess
+  r.trekk(0, { hint: 0, nr: 0 });
+  assert.deepEqual(somJson(sp().r.gjettet), []);
+  assert.equal(sp().r.hint, 0);
+  r.trekk(1, { b: "R", nr: 0 }); // twice in the word
+  r.trekk(2, { b: "X", nr: 0 }); // a balloon pops
+  assert.deepEqual(somJson([sp().r.gjettet, sp().r.hvem]), [["R", "X"], [1, 2]]);
+  // The hints: the writer's own, then a letter – which one, by the move's own chance.
+  r.trekk(2, { hint: 0, nr: 0 });
+  r.trekk(1, { hint: 0, nr: 0 }); // that hint is given: a second request for it is nothing
+  assert.equal(sp().r.hint, 1);
+  assert.match(ballHtml(b), /class="bl-hintbrikke"[\s\S]*?En ting/);
+  r.trekk(1, { hint: 1, nr: 0 });
+  assert.equal(sp().r.hint, 2);
+  assert.ok(["A", "B", "I", "L"].includes(sp().r.hintB), `the hint shows ${sp().r.hintB}`);
+  r.trekk(2, { hint: 2, nr: 0 }); // no hints left
+  assert.equal(sp().r.hint, 2);
+  alle();
+  likt(a, r.sen(2), ballFelt);
+  const hintet = sp().r.hintB;
+  r.trekk(2, { b: hintet, nr: 0 }); // shown by the hint: not a guess
+  assert.equal(sp().r.gjettet.length, 2);
+  for (const [n, x] of ["A", "B", "I", "L"].filter((x) => x !== hintet).entries()) {
+    assert.equal(sp().r.utfall, null);
+    r.trekk(1 + (n % 2), { b: x, nr: 0 });
+  }
+  assert.equal(sp().r.utfall, "reddet");
+  r.trekk(1, { b: "E", nr: 0 }); // the word is done
+  assert.equal(sp().r.gjettet.length, 5);
+  // The next in the ring after the writer goes on – nobody else – and makes the next word.
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.tur(p.S)), [1, 1, 1]);
+  assert.match(ballHtml(b), /data-h="neste"[^>]*>[\s\S]*?Lag neste ord/);
+  assert.ok(!/data-h="neste"/.test(ballHtml(a)) && !/data-h="neste"/.test(ballHtml(c)));
+  assert.match(ballHtml(c), /lager neste ord\./);
+  r.trekk(0, { neste: 0 });
+  r.trekk(2, { neste: 0 });
+  r.trekk(1, { neste: 1 });
+  assert.ok(sp().r && sp().nr === 0);
+  r.trekk(1, { neste: 0 });
+  assert.deepEqual([sp().nr, sp().r, sp().logg.length], [1, null, 1]);
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.skjerm(p.S)), ["gi", "skriv", "gi"]);
+  alle();
+  // Word 2, from seat 1, without a hint of its own: six wrong letters and the basket lands.
+  r.trekk(0, { ord: "KATT", k: "", nr: 1 }); // not the writer
+  r.trekk(1, { ord: "ZEBRA", k: "", nr: 0 }); // the number of the word before
+  assert.equal(sp().r, null);
+  r.trekk(1, { ord: "ZEBRA", k: "", nr: 1 });
+  r.trekk(1, { ord: "KATT", k: "", nr: 1 }); // one word per turn
+  assert.deepEqual([sp().r.o, sp().r.k, sp().r.skriver], ["ZEBRA", null, 1]);
+  r.trekk(0, { hint: 0, nr: 1 }); // no category: the first hint is a letter
+  assert.ok("ZEBRA".includes(sp().r.hintB));
+  for (const [n, x] of ["Q", "W", "X", "Y", "K", "M"].entries()) {
+    assert.equal(sp().r.utfall, null);
+    r.trekk(n % 2 ? 0 : 2, { b: x, nr: 1 });
+  }
+  assert.equal(sp().r.utfall, "landet");
+  r.trekk(0, { b: "Z", nr: 1 });
+  assert.equal(sp().r.gjettet.length, 6);
+  assert.deepEqual(r.tlf.map((p) => p.def.nett.tur(p.S)), [2, 2, 2]);
+  r.trekk(2, { neste: 1 });
+  // Word 3, the last one, from seat 2: found without a balloon lost.
+  r.trekk(2, { ord: "KO", k: "dyr", nr: 2 });
+  r.trekk(0, { b: "K", nr: 2 });
+  r.trekk(1, { b: "O", nr: 2 });
+  assert.equal(sp().r.utfall, "reddet");
+  assert.match(ballHtml(a), /data-h="neste"[^>]*>[\s\S]*?Se resultatet/);
+  assert.match(ballHtml(b), /går videre til resultatet\./);
+  assert.ok(!a.def.nett.ferdig(a.S));
+  r.trekk(0, { neste: 2 });
+  assert.ok(r.tlf.every((p) => p.def.nett.ferdig(p.S) && p.def.nett.skjerm(p.S) === "slutt" && p.def.nett.tur(p.S) === null));
+  assert.deepEqual(somJson(sp().logg.map((l) => [l.o, l.skriver, l.utfall, l.igjen, l.egen])), [["RAR BIL", 0, "reddet", 5, true], ["ZEBRA", 1, "landet", 0, true], ["KO", 2, "reddet", 6, true]]);
+  alle();
+  likt(a, r.sen(1), ballFelt);
+  // «Kåringen» as on one phone – the baskets saved, no points – with «Ny kamp» instead of «Spill igjen».
+  const slutt = ballHtml(c);
+  assert.match(slutt, /2 av 3 kurver reddet/);
+  assert.match(slutt, /Rar bil[\s\S]*Zebra[\s\S]*Ko/);
+  assert.ok(/data-h="nett-ny"/.test(slutt) && !/data-h="igjen"/.test(slutt) && !/poengliste/.test(slutt));
+  // The match is over: nothing more is played.
+  const for_ = JSON.stringify(sp());
+  r.trekk(0, { ord: "KATT", k: "", nr: 2 });
+  r.trekk(1, { b: "A", nr: 2 });
+  r.trekk(0, { neste: 2 });
+  assert.equal(JSON.stringify(sp()), for_);
+  // Only the seed and the moves decide: the same list in another room gives the same match.
+  const r2 = rom("ballongen", 3, BALL);
+  for (const [s, t] of r.logg) r2.trekk(s, t);
+  likt(a, r2.tlf[2], ballFelt);
+});
+
+test("Ballongen: the secret word is on no guesser's page before it is found or the basket has landed – not in a tile, a label, a title or a mark on a key; the writer's own page has it", () => {
+  const r = rom("ballongen", 3, BALL);
+  const [a, b, c] = r.tlf;
+  const ORD = "RAR BIL";
+  r.trekk(0, { ord: ORD, k: "ting", nr: 0 });
+  // (Friends level: the word is a move in the room's list, so it is in every phone's state.)
+  assert.ok(r.tlf.every((p) => p.S.spill.r.o === ORD));
+  for (const p of [b, c]) ballSkjult(p, ORD, [], []);
+  // The writer's page: every letter, the ones not found yet muted; the keys cannot be tapped.
+  const egen = () => ballHtml(a);
+  assert.deepEqual(ballRuter(egen()), [["egen", "R"], ["egen", "A"], ["egen", "R"], ["egen", "B"], ["egen", "I"], ["egen", "L"]]);
+  assert.match(ballEtikett(egen()), /^Ordet har 6 bokstaver: R, ikke funnet, A, ikke funnet, /);
+  assert.match(egen(), /De andre gjetter ordet ditt/);
+  assert.match(egen(), /class="bl-tastatur les"/);
+  assert.equal((egen().match(/data-h="bokstav"/g) || []).length, (egen().match(/data-h="bokstav"[^>]*aria-disabled="true"/g) || []).length, "every key is off on the writer's phone");
+  assert.match(egen(), /data-h="hint" aria-disabled="true"/);
+  // A guesser's keys are live, and there is no «Angre» on the net.
+  assert.match(ballHtml(b), /class="bl-tastatur" /);
+  assert.match(ballHtml(b), /class="bl-tast " data-h="bokstav" data-v="R" data-stille>R</);
+  r.trekk(1, { b: "R", nr: 0 });
+  r.trekk(2, { b: "X", nr: 0 });
+  for (const p of [b, c]) ballSkjult(p, ORD, ["R"], ["R", "X"]);
+  assert.ok(!/data-h="angre"/.test(ballHtml(b)) && !/data-h="angre"/.test(ballHtml(c)));
+  assert.deepEqual(ballRuter(egen()).map((x) => x[0]), ["vist", "egen", "vist", "egen", "egen", "egen"]);
+  // A hint that shows a letter shows that letter and no other.
+  r.trekk(1, { hint: 0, nr: 0 });
+  r.trekk(1, { hint: 1, nr: 0 });
+  const h = a.S.spill.r.hintB;
+  for (const p of [b, c]) ballSkjult(p, ORD, ["R", h], ["R", "X", h]);
+  // Found: now the whole word is on every page.
+  for (const x of ["A", "B", "I", "L"].filter((x) => x !== h)) r.trekk(2, { b: x, nr: 0 });
+  assert.equal(a.S.spill.r.utfall, "reddet");
+  for (const p of r.tlf) assert.deepEqual(ballRuter(ballHtml(p)).map((x) => x[1]).join(""), "RARBIL");
+  r.trekk(1, { neste: 0 });
+  // Word 2: the same while it lands – and the letters nobody found are shown when it has.
+  r.trekk(1, { ord: "ZEBRA", k: "", nr: 1 });
+  for (const p of [a, c]) ballSkjult(p, "ZEBRA", [], []);
+  for (const x of ["Q", "W", "X", "Y", "K"]) r.trekk(0, { b: x, nr: 1 });
+  r.trekk(2, { b: "E", nr: 1 });
+  for (const p of [a, c]) ballSkjult(p, "ZEBRA", ["E"], ["Q", "W", "X", "Y", "K", "E"]);
+  r.trekk(2, { b: "M", nr: 1 });
+  assert.equal(a.S.spill.r.utfall, "landet");
+  for (const p of r.tlf) assert.deepEqual(ballRuter(ballHtml(p)), [["mistet", "Z"], ["vist", "E"], ["mistet", "B"], ["mistet", "R"], ["mistet", "A"]]);
+  // While the next word is made, nothing of it is anywhere but on the writer's phone (it is typed
+  // there and not sent before «Ferdig»).
+  r.trekk(2, { neste: 1 });
+  c.S.spill.utkast = "HEMMELIG";
+  assert.ok(!JSON.stringify([a.S.spill, b.S.spill]).includes("HEMMELIG"));
+  assert.ok(!ballHtml(a).includes("HEMMELIG") && !ballHtml(c).includes("HEMMELIG"), "the draft is dots on the writer's own page too");
+});
+
+test("Ballongen: a typed word is cleaned when it is played – too long, too short, odd characters, HTML and another edition's letters are no word, on every phone alike", () => {
+  const r = rom("ballongen", 3, BALL);
+  const [a, b, c] = r.tlf;
+  const sp = () => a.S.spill;
+  const tom = () => assert.ok(r.tlf.every((p) => p.S.spill.r === null && p.def.nett.skjerm(p.S) === (p.meg === 0 ? "skriv" : "gi")));
+  const UGYLDIGE = [
+    "", " ", "   ", "A", "A ", "ABCDEFGHIJKLMNO", "ABCDEFGHIJKLMN", "AB CD EF GH", "ABCDEFGH IJKLMNOP", "A".repeat(61), "KATT ".repeat(20), "A".repeat(2000),
+    "katt", "Katt", "KATT1", "KA-TT", "KATT!", "KA.TT", "K_ATT", "ÉCLAIR", "KÄTT", "STRAẞE", "КОТ", "KATT🎈", "🎈🎈", SKRIPT, BILDE, "<b>KATT</b>", "KATT<", "&amp;", "K&T",
+    42, null, undefined, true, ["KATT"], { o: "KATT" },
+  ];
+  for (const ord of UGYLDIGE) {
+    assert.doesNotThrow(() => r.trekk(0, { ord, k: "", nr: 0 }), String(ord));
+    tom();
+  }
+  assert.doesNotThrow(() => r.trekk(0, { ord: { toString: () => "KATT" }, nr: 0 }));
+  tom();
+  alleLike();
+  function alleLike() {
+    likt(a, b, ballFelt);
+    likt(a, c, ballFelt);
+  }
+  // What R.nett.tekst tidies is tidied the same way on every phone: blanks around and between the
+  // parts, signs one cannot see. Then it is a word.
+  r.trekk(0, { ord: "  RAR \t  BIL​‮ ", k: "ikke-en-kategori", nr: 0 });
+  assert.deepEqual(r.tlf.map((p) => [p.S.spill.r.o, p.S.spill.r.k]), [["RAR BIL", null], ["RAR BIL", null], ["RAR BIL", null]]);
+  alleLike();
+  // Æ, Ø and Å are letters in Norwegian (and Danish): a word and a guess.
+  const no = rom("ballongen", 2, BALL);
+  no.trekk(0, { ord: "BLÅBÆR ØL", k: "mat", nr: 0 });
+  assert.equal(no.tlf[1].S.spill.r.o, "BLÅBÆR ØL");
+  no.trekk(1, { b: "Å", nr: 0 });
+  assert.deepEqual(somJson(no.tlf[0].S.spill.r.gjettet), ["Å"]);
+  const da = rom("ballongen", 2, BALL, 20261115, 1, { sprak: "da" });
+  da.trekk(0, { ord: "RØDGRØD", k: "", nr: 0 });
+  assert.equal(da.tlf[1].S.spill.r.o, "RØDGRØD");
+  // The English keyboard is A–Z: there they are no letters – not in a word, not as a guess.
+  const en = rom("ballongen", 2, BALL, 20261115, 1, { sprak: "en" });
+  assert.equal(en.tlf[0].R.sprak, "en");
+  for (const ord of ["BLÅBÆR", "ØL", "BLUEBERRY Å"]) en.trekk(0, { ord, k: "", nr: 0 });
+  assert.ok(en.tlf.every((p) => p.S.spill.r === null));
+  en.trekk(0, { ord: "BLUEBERRY", k: "", nr: 0 });
+  assert.equal(en.tlf[1].S.spill.r.o, "BLUEBERRY");
+  for (const x of ["Å", "Æ", "Ø"]) en.trekk(1, { b: x, nr: 0 });
+  assert.deepEqual(somJson(en.tlf[0].S.spill.r.gjettet), []);
+  assert.ok(!/data-v="Å"/.test(ballHtml(en.tlf[1])));
+  likt(en.tlf[0], en.tlf[1], ballFelt);
+  likt(en.tlf[0], en.sen(1), ballFelt);
+});
+
+// A live page of Ballongen on one seat, with a line as the kit has it: one move on its way at a
+// time, asking for the next place in the room's list. A move from the room is played live on this
+// page and as a replay on the room's other phones. What the page did is kept in `hendt`.
+function ballSide(antall, meg, oppsett = BALL, fro = 20261115) {
+  const r = rom("ballongen", antall, oppsett, fro);
+  const c = r.tlf[meg];
+  const hendt = { tegnet: 0, lyd: [], sagt: [], konfetti: 0, statistikk: [], kveld: 0, gatt: [] };
+  for (const k of Object.keys(c.R.lyd)) if (typeof c.R.lyd[k] === "function") c.R.lyd[k] = () => void hendt.lyd.push(k);
+  const html = () => c.def.skjermer[c.S.skjerm].vis(c.S);
+  Object.assign(c.R, {
+    // (A draw reads the state, as in the browser.)
+    vis: () => {
+      hendt.tegnet += 1;
+      html();
+    },
+    gaTil: (navn) => {
+      c.S.skjerm = navn;
+      hendt.gatt.push(navn);
+      if (c.def.skjermer[navn].inn) c.def.skjermer[navn].inn(c.S);
+    },
+    si: (x) => void hendt.sagt.push(String(x)),
+    statistikk: (x) => void hendt.statistikk.push(x),
+    konfetti: () => void (hendt.konfetti += 1),
+    toast() {},
+    vibrer() {},
+    stoppKonfetti() {},
+    holdVaken() {},
+    slippVaken() {},
+    lagre() {},
+    rolig: () => false,
+    vakt: () => () => true,
+  });
+  c.R.kveld.registrer = () => void (hendt.kveld += 1);
+  c.S.skjerm = c.def.nett.skjerm(c.S);
+  const linje = { paVei: null, sendt: [], tilkoblet: true };
+  c.R.nett.venter = () => linje.paVei != null;
+  c.R.nett.tilkoblet = () => linje.tilkoblet;
+  c.R.nett.send = (t) => {
+    if (!linje.tilkoblet || linje.paVei != null) return false;
+    linje.paVei = r.logg.length;
+    linje.sendt.push([linje.paVei, somJson(t)]);
+    return true;
+  };
+  const okt = (p, n, gjenspill) => ({ n, gjenspill, meg: p.meg, kamp: 1, fro, oppsett, antall, ute: [...p.ute], rng: n == null ? null : p.R.nett.tilfeldig(fro, n) });
+  const etter = () => void c.def.nett.etter(c.S, okt(c, null, false));
+  const el = (v) => ({ dataset: { v: String(v) }, classList: { add() {}, remove() {} } });
+  return {
+    r,
+    c,
+    linje,
+    hendt,
+    html,
+    etter,
+    H: (h, v = "") => c.def.handlinger[h](el(v), null, c.S),
+    // A move from the room, as the kit plays it: a move of ours that asked for this place is not on
+    // its way any more; then the game's trekk (or borte) and etter.
+    fraRommet(sete, t) {
+      const n = r.logg.length;
+      r.logg.push([sete, t]);
+      if (linje.paVei != null && linje.paVei <= n) linje.paVei = null;
+      for (const p of r.tlf) {
+        if (t.$ === "borte") {
+          p.ute.add(sete);
+          p.def.nett.borte(p.S, sete, okt(p, n, p !== c));
+        } else p.def.nett.trekk(p.S, somJson(t), sete, okt(p, n, p !== c));
+      }
+      etter();
+    },
+    // The room's «utdatert» for a move that came too late: nothing is on its way, a draw, etter.
+    utdatert() {
+      linje.paVei = null;
+      c.R.vis();
+      etter();
+    },
+    // The room's «fort»: nothing is on its way, a draw – and nothing else.
+    fort() {
+      linje.paVei = null;
+      c.R.vis();
+    },
+  };
+}
+const ballTast = (html, b) => (new RegExp(`<button class="bl-tast ([a-z]*)" data-h="bokstav" data-v="${b}" data-stille( aria-disabled="true")?`).exec(html) || []).slice(1, 3).map((x) => x || "");
+
+test("Ballongen: two guesses sent at the same moment for the same place – the one the room drops is sent again by itself while the word still asks for it, the key shows it is on its way, and no letter is ever counted twice", () => {
+  // Seat 1 is the live phone; seat 0 has made the word (place 0 in the room's list).
+  const medOrd = (ord = "RAR BIL") => {
+    const s = ballSide(3, 1);
+    s.fraRommet(0, { ord, k: "", nr: 0 });
+    assert.equal(s.c.S.skjerm, "gjett");
+    return s;
+  };
+  const { r, c, linje, hendt, html, etter, H, fraRommet, utdatert } = medOrd();
+  const g = () => c.S.spill.r;
+  assert.deepEqual(ballTast(html(), "A"), ["", ""], "live");
+  H("bokstav", "A");
+  assert.deepEqual(linje.sendt, [[1, { b: "A", nr: 0 }]]);
+  // On its way: the key says so, no key can be tapped, and the letter is not played yet.
+  assert.deepEqual(ballTast(html(), "A"), ["sendt", ' aria-disabled="true"']);
+  assert.deepEqual(ballTast(html(), "E"), ["", ' aria-disabled="true"']);
+  assert.match(html(), /class="bl-tastatur venter"/);
+  assert.match(html(), /aria-label="A, sendes …"/);
+  assert.deepEqual(somJson(g().gjettet), []);
+  H("bokstav", "A");
+  H("bokstav", "E");
+  H("hint");
+  etter();
+  assert.equal(linje.sendt.length, 1, "nothing came in between: nothing goes again");
+  // Seat 2 tapped X at the same moment and got place 1: the room plays that and drops ours.
+  fraRommet(2, { b: "X", nr: 0 });
+  assert.deepEqual(somJson(g().gjettet), ["X"]);
+  assert.deepEqual(linje.sendt, [[1, { b: "A", nr: 0 }], [2, { b: "A", nr: 0 }]], "sent again by itself, for the next place");
+  assert.deepEqual(ballTast(html(), "A"), ["sendt", ' aria-disabled="true"'], "still on its way");
+  assert.deepEqual(ballTast(html(), "X"), ["feil", ' aria-disabled="true"']);
+  // The room's «utdatert» for the first one comes after: nothing more goes, and the key is not live.
+  utdatert();
+  assert.equal(linje.sendt.length, 2);
+  assert.deepEqual(ballTast(html(), "A"), ["sendt", ' aria-disabled="true"'], "not live a second time");
+  H("bokstav", "A");
+  H("bokstav", "E");
+  etter();
+  etter();
+  assert.equal(linje.sendt.length, 2, "once per move that came in between – never in a loop");
+  // Seat 2 gets in first once more – with a hint this time: again.
+  fraRommet(2, { hint: 0, nr: 0 });
+  assert.deepEqual(linje.sendt[2], [3, { b: "A", nr: 0 }]);
+  utdatert();
+  assert.equal(linje.sendt.length, 3);
+  // Now it arrives: played once, and never sent again.
+  fraRommet(1, { b: "A", nr: 0 });
+  assert.equal(linje.paVei, null);
+  assert.deepEqual(somJson([g().gjettet, g().hvem]), [["X", "A"], [2, 1]]);
+  assert.deepEqual(ballTast(html(), "A"), ["riktig", ' aria-disabled="true"']);
+  assert.deepEqual(ballTast(html(), "E"), ["", ""], "the keys are live again");
+  etter();
+  utdatert();
+  assert.equal(linje.sendt.length, 3, "a guess that arrived is never sent twice");
+  for (const p of r.tlf) likt(c, p, ballFelt);
+  assert.deepEqual(hendt.lyd.filter((x) => x === "riktig").length, 1);
+
+  // Both tap the SAME letter at the same moment: the room plays the other one's. Ours is dropped –
+  // not sent again – and the key shows why: the letter is tried. Were ours played too, it would
+  // count for nothing.
+  const lik = medOrd();
+  lik.H("bokstav", "X");
+  assert.deepEqual(ballTast(lik.html(), "X"), ["sendt", ' aria-disabled="true"']);
+  lik.fraRommet(2, { b: "X", nr: 0 });
+  assert.equal(lik.linje.sendt.length, 1, "not sent again: the letter is tried");
+  assert.deepEqual(ballTast(lik.html(), "X"), ["feil", ' aria-disabled="true"'], "the key shows the letter is used");
+  assert.deepEqual(ballTast(lik.html(), "E"), ["", ""], "and the others are live");
+  lik.utdatert();
+  lik.etter();
+  assert.equal(lik.linje.sendt.length, 1);
+  lik.fraRommet(1, { b: "X", nr: 0 });
+  lik.fraRommet(2, { b: "X", nr: 0 });
+  assert.deepEqual(somJson(lik.c.S.spill.r.gjettet), ["X"], "one balloon, not two or three");
+  assert.match(lik.html(), /5 ballonger igjen/);
+  for (const p of lik.r.tlf) likt(lik.c, p, ballFelt);
+
+  // The other one's letter finishes the word: ours is dropped, and the answer is on the screen.
+  const ferdig = medOrd("KO");
+  ferdig.fraRommet(2, { b: "K", nr: 0 });
+  ferdig.H("bokstav", "E");
+  ferdig.fraRommet(2, { b: "O", nr: 0 });
+  assert.equal(ferdig.c.S.spill.r.utfall, "reddet");
+  assert.equal(ferdig.linje.sendt.length, 1, "nothing is sent into a word that is done");
+  assert.match(ferdig.html(), /class="bl-svar"/);
+  ferdig.utdatert();
+  // … and the move that goes on is this phone's (the next in the ring): sent once, back once.
+  ferdig.H("neste");
+  ferdig.H("neste");
+  assert.deepEqual(ferdig.linje.sendt[1], [3, { neste: 0 }]);
+  assert.equal(ferdig.linje.sendt.length, 2);
+  assert.match(ferdig.html(), /data-h="neste"[^>]* disabled/);
+  ferdig.fraRommet(1, { neste: 0 });
+  assert.deepEqual([ferdig.c.S.spill.nr, ferdig.c.S.skjerm], [1, "skriv"]);
+
+  // Two hints asked for at the same moment are one hint; ours is dropped, and the hint is there.
+  const hint = medOrd();
+  hint.fraRommet(2, { b: "R", nr: 0 });
+  hint.H("hint");
+  assert.deepEqual(hint.linje.sendt, [[2, { hint: 0, nr: 0 }]]);
+  assert.match(hint.html(), /data-h="hint" aria-disabled="true"/);
+  hint.fraRommet(2, { hint: 0, nr: 0 });
+  assert.equal(hint.linje.sendt.length, 1);
+  assert.equal(hint.c.S.spill.r.hint, 1);
+  hint.fraRommet(1, { hint: 0, nr: 0 });
+  assert.equal(hint.c.S.spill.r.hint, 1, "counted once");
+
+  // Dropped for another reason («fort»): nobody took its place, so nothing goes by itself – not
+  // now, and not when the next move comes. The key is live again, and a new tap sends.
+  const fort = medOrd();
+  fort.H("bokstav", "A");
+  fort.fort();
+  assert.deepEqual(ballTast(fort.html(), "A"), ["", ""], "the key is back");
+  fort.fraRommet(2, { b: "X", nr: 0 });
+  assert.equal(fort.linje.sendt.length, 1, "a guess the phone was told did not go never goes later by itself");
+  fort.H("bokstav", "E");
+  assert.deepEqual(fort.linje.sendt[1], [2, { b: "E", nr: 0 }]);
+  // The line died with a guess on its way and came back with nothing new: the same.
+  const dod = medOrd();
+  dod.H("bokstav", "A");
+  dod.linje.tilkoblet = false;
+  dod.H("bokstav", "E");
+  dod.linje.tilkoblet = true;
+  dod.linje.paVei = null;
+  const tegnet = dod.hendt.tegnet;
+  dod.etter();
+  assert.equal(dod.linje.sendt.length, 1);
+  assert.ok(dod.hendt.tegnet > tegnet, "the keys are drawn again");
+  assert.deepEqual(ballTast(dod.html(), "A"), ["", ""]);
+  // A new match in the room: nothing from the one before is owed.
+  const ny = medOrd();
+  ny.H("bokstav", "A");
+  ny.linje.paVei = null;
+  ny.c.def.nett.start(ny.c.S, { n: null, gjenspill: true, meg: 1, kamp: 2, fro: 777, oppsett: BALL, antall: 3, ute: [], rng: null });
+  ny.etter();
+  assert.equal(ny.linje.sendt.length, 1, "the old guess is not sent into the new match");
+});
+
+test("Ballongen: the writer's phone – the word is typed on the game's own keys, cleaned before it is sent, sent once, and the screen waits for the room; the draft never leaves the phone before «Ferdig»", () => {
+  const s = ballSide(3, 0);
+  const { c, linje, html, H, fraRommet } = s;
+  assert.equal(c.S.skjerm, "skriv");
+  for (const v of ["R", "A", "R", "mellomrom", "mellomrom", "B", "I", "L", "1", "<", "é", "mellomrom"]) H("skriv", v);
+  assert.equal(c.S.spill.utkast, "RAR BIL ");
+  assert.ok(!html().includes("RAR") && !html().includes("BIL"), "dots, until the eye is held");
+  assert.deepEqual(linje.sendt, [], "typing sends nothing");
+  c.S.spill.ekat = "ting";
+  H("ferdig");
+  assert.deepEqual(linje.sendt, [[0, { ord: "RAR BIL", k: "ting", nr: 0 }]]);
+  // On its way: «Ferdig» and the keys are off, and another tap sends nothing.
+  assert.match(html(), /data-h="ferdig"[^>]* disabled/);
+  assert.ok(!/data-h="skriv" data-v="[A-Z]">/.test(html()), "every key is off");
+  H("ferdig");
+  H("skriv", "X");
+  H("skriv", "slett");
+  assert.equal(linje.sendt.length, 1);
+  assert.equal(c.S.spill.utkast, "RAR BIL ");
+  // A seat leaving took its place in the room's list: the word goes again by itself.
+  fraRommet(2, { $: "borte" });
+  assert.deepEqual(linje.sendt[1], [1, { ord: "RAR BIL", k: "ting", nr: 0 }]);
+  fraRommet(0, { ord: "RAR BIL", k: "ting", nr: 0 });
+  assert.deepEqual([c.S.skjerm, c.S.spill.r.o, c.S.spill.utkast, c.S.spill.ekat], ["gjett", "RAR BIL", "", ""]);
+  assert.equal(linje.sendt.length, 2);
+  assert.ok(s.hendt.sagt.includes("Ordet er klart. Nå gjetter de andre!"));
+  // The writer cannot guess: a tap, a key on a real keyboard, the hint – nothing is sent.
+  H("bokstav", "R");
+  H("hint");
+  H("angre");
+  assert.equal(linje.sendt.length, 2);
+  // A draft that is no word (it cannot come from the keys) is not sent.
+  const t = ballSide(2, 0);
+  for (const utkast of ["<b>KATT</b>", "katt", "KATT1", "ABCDEFGHIJKLMNOP", "A B C D", "K"]) {
+    t.c.S.spill.utkast = utkast;
+    t.H("ferdig");
+    assert.deepEqual(t.linje.sendt, [], utkast);
+  }
+  // Not the writer's phone: nothing to type on, and «Ferdig» sends nothing.
+  const andre = ballSide(2, 1);
+  assert.equal(andre.c.S.skjerm, "gi");
+  andre.c.S.spill.utkast = "KATT";
+  andre.c.S.skjerm = "skriv";
+  andre.H("ferdig");
+  assert.deepEqual(andre.linje.sendt, []);
+});
+
+test("Ballongen: moves that are invalid, late, doubled, from another seat or in the wrong phase are ignored on every phone alike, and never throw", () => {
+  const r = rom("ballongen", 3, BALL);
+  const [a, b, c] = r.tlf;
+  const stilling = () => JSON.stringify(r.tlf.map((p) => ballFelt(somJson(p.S.spill))));
+  const SKROT = [null, 0, 7, "x", "", true, [], [1, 2], {}, { x: 1 }, { $: "x" }, { b: "A" }, { b: "A", nr: "0" }, { b: "A", nr: 5 }, { b: "A", nr: -1 }, { b: "A", nr: 0.5 }, { b: "AA", nr: 0 }, { b: "", nr: 0 }, { b: " ", nr: 0 }, { b: "a", nr: 0 }, { b: "1", nr: 0 }, { b: "É", nr: 0 }, { b: 1, nr: 0 }, { b: null, nr: 0 }, { b: ["A"], nr: 0 }, { b: "<", nr: 0 }, { hint: "0", nr: 0 }, { hint: 0 }, { hint: -1, nr: 0 }, { hint: 5, nr: 0 }, { hint: 0.5, nr: 0 }, { neste: "0" }, { neste: 1 }, { neste: -1 }, { neste: null }, { ord: "KATT" }, { ord: "KATT", nr: 3 }, { ord: "KATT", k: 5, nr: "0" }];
+  // In every phase: while the word is made, while it is guessed, when it is done, when the match is over.
+  const faser = [
+    () => {},
+    () => r.trekk(0, { ord: "RAR BIL", k: "", nr: 0 }),
+    () => {
+      for (const x of ["R", "A", "B", "I", "L"]) r.trekk(1, { b: x, nr: 0 });
+    },
+    () => {
+      r.trekk(1, { neste: 0 });
+      r.trekk(1, { ord: "KO", k: "", nr: 1 });
+      for (const x of ["K", "O"]) r.trekk(2, { b: x, nr: 1 });
+      r.trekk(2, { neste: 1 });
+      r.trekk(2, { ord: "KU", k: "", nr: 2 });
+      for (const x of ["K", "U"]) r.trekk(0, { b: x, nr: 2 });
+      r.trekk(0, { neste: 2 });
+    },
+  ];
+  for (const [f, fase] of faser.entries()) {
+    fase();
+    const for_ = stilling();
+    for (const t of SKROT) {
+      for (const sete of [0, 1, 2, -1, 3, 99, 1.5, "1", null, undefined]) {
+        // (Seat 1 may guess a letter in the second phase: that move is tried further down.)
+        assert.doesNotThrow(() => r.trekk(sete, t), `phase ${f}: ${JSON.stringify(t)} from ${sete}`);
+        assert.equal(stilling(), for_, `phase ${f}: ${JSON.stringify(t)} from seat ${sete} changed something`);
+      }
+    }
+    // Real moves – from a seat that is not in the room, and each one out of its phase or turn.
+    const ekte = [{ ord: "KATT", k: "", nr: a.S.spill.nr }, { b: "E", nr: a.S.spill.nr }, { hint: a.S.spill.r ? a.S.spill.r.hint : 0, nr: a.S.spill.nr }, { neste: a.S.spill.nr }];
+    for (const t of ekte) for (const sete of [-1, 3, 7]) r.trekk(sete, t);
+    assert.equal(stilling(), for_, `phase ${f}: a seat outside the room`);
+    const lov = [
+      [[0, 0], [], [], []],
+      [[], [1, 2], [1, 2], []],
+      [[], [], [], [1]],
+      [[], [], [], []],
+    ][f];
+    ekte.forEach((t, hva) => {
+      for (const sete of [0, 1, 2]) {
+        if (lov[hva].includes(sete)) continue;
+        r.trekk(sete, t);
+        assert.equal(stilling(), for_, `phase ${f}: ${JSON.stringify(t)} from seat ${sete}`);
+      }
+    });
+    likt(a, b, ballFelt);
+    likt(a, c, ballFelt);
+  }
+  assert.ok(a.def.nett.ferdig(a.S));
+  // A guess that comes late: for the word before, into the next one.
+  const sen = rom("ballongen", 2, BALL);
+  sen.trekk(0, { ord: "KO", k: "", nr: 0 });
+  sen.trekk(1, { b: "K", nr: 0 });
+  sen.trekk(1, { b: "K", nr: 0 }); // doubled
+  sen.trekk(1, { b: "O", nr: 0 });
+  sen.trekk(1, { neste: 0 });
+  sen.trekk(1, { neste: 0 }); // doubled
+  assert.equal(sen.tlf[0].S.spill.nr, 1);
+  sen.trekk(1, { ord: "KATT", k: "", nr: 1 });
+  sen.trekk(0, { b: "X", nr: 0 }); // late: it was meant for «KO»
+  sen.trekk(0, { hint: 0, nr: 0 });
+  assert.deepEqual(somJson([sen.tlf[1].S.spill.r.gjettet, sen.tlf[1].S.spill.r.hint]), [[], 0]);
+  // A wrong letter tried twice pops one balloon.
+  sen.trekk(0, { b: "X", nr: 1 });
+  sen.trekk(0, { b: "X", nr: 1 });
+  assert.deepEqual(somJson(sen.tlf[1].S.spill.r.gjettet), ["X"]);
+  likt(sen.tlf[0], sen.tlf[1], ballFelt);
+});
+
+test("Ballongen: the writer leaves – before the word is given the next in the ring makes theirs; after, the word is guessed to the end; the words the seat had left to make are gone", () => {
+  // Two words each for four: 0 1 2 3 0 1 2 3.
+  const r = rom("ballongen", 4, { ballonger: 8, egne: 2 });
+  const [a, b, c, d] = r.tlf;
+  const sp = () => b.S.spill;
+  const alle = () => {
+    for (const p of [a, c, d]) likt(b, p, ballFelt);
+  };
+  assert.deepEqual(somJson(sp().plan), [0, 1, 2, 3, 0, 1, 2, 3]);
+  // Seat 0 leaves while everyone waits for its word: seat 1 makes the first word instead.
+  r.borte(0);
+  assert.deepEqual(somJson([sp().plan, sp().runder, sp().nr, sp().ute]), [[1, 2, 3, 1, 2, 3], 6, 0, [0]]);
+  assert.deepEqual([b, c, d].map((p) => p.def.nett.skjerm(p.S)), ["skriv", "gi", "gi"]);
+  assert.deepEqual([b, c, d].map((p) => p.def.nett.tur(p.S)), [1, 1, 1]);
+  assert.match(ballHtml(c), /lager et ord/);
+  r.trekk(0, { ord: "KATT", k: "", nr: 0 }); // it is gone
+  assert.equal(sp().r, null);
+  r.borte(0); // (said twice: once)
+  assert.equal(sp().ute.length, 1);
+  r.trekk(1, { ord: "KATT", k: "dyr", nr: 0 });
+  r.trekk(2, { b: "K", nr: 0 });
+  // Seat 1 leaves with its word half guessed: the others go on with it, and its second word is gone.
+  r.borte(1);
+  assert.deepEqual(somJson([sp().plan, sp().runder, sp().r.o, sp().r.skriver, sp().r.gjettet]), [[1, 2, 3, 2, 3], 5, "KATT", 1, ["K"]]);
+  assert.deepEqual([c, d].map((p) => p.def.nett.skjerm(p.S)), ["gjett", "gjett"]);
+  assert.deepEqual([c, d].map((p) => p.def.nett.tur(p.S)), [2, 3]);
+  r.trekk(1, { b: "A", nr: 0 }); // it is gone
+  r.trekk(3, { b: "A", nr: 0 });
+  r.trekk(2, { b: "T", nr: 0 });
+  assert.equal(sp().r.utfall, "reddet");
+  assert.match(ballHtml(d), /class="bl-svar-kat"[\s\S]*?fra /);
+  // The next one still in after the writer goes on, and makes the next word.
+  assert.deepEqual([c, d].map((p) => p.def.nett.tur(p.S)), [2, 2]);
+  r.trekk(1, { neste: 0 });
+  r.trekk(3, { neste: 0 });
+  assert.ok(sp().r);
+  r.trekk(2, { neste: 0 });
+  assert.deepEqual([sp().nr, c.def.nett.skjerm(c.S), d.def.nett.skjerm(d.S)], [1, "skriv", "gi"]);
+  alle();
+  likt(b, r.sen(3), ballFelt);
+  // Two left: they make their words for each other to the end.
+  const ord = ["SOL", "BIL", "HUS", "KO"];
+  for (let n = 1; n < 5; n++) {
+    const g = sp().plan[n];
+    const andre = g === 2 ? 3 : 2;
+    r.trekk(g, { ord: ord[n - 1], k: "", nr: n });
+    for (const x of new Set(ord[n - 1])) r.trekk(andre, { b: x, nr: n });
+    assert.equal(sp().r.utfall, "reddet");
+    assert.equal(c.def.nett.tur(c.S), andre);
+    r.trekk(andre, { neste: n });
+  }
+  assert.ok(c.def.nett.ferdig(c.S) && d.def.nett.ferdig(d.S));
+  assert.deepEqual(somJson(sp().logg.map((l) => [l.o, l.skriver])), [["KATT", 1], ["SOL", 2], ["BIL", 3], ["HUS", 2], ["KO", 3]]);
+  alle();
+  likt(b, r.sen(2), ballFelt);
+
+  // The last writer leaves before the word is given: there is no word left to make – «Kåringen».
+  const siste = rom("ballongen", 3, BALL);
+  siste.trekk(0, { ord: "KO", k: "", nr: 0 });
+  for (const x of ["K", "O"]) siste.trekk(1, { b: x, nr: 0 });
+  siste.trekk(1, { neste: 0 });
+  siste.trekk(1, { ord: "KU", k: "", nr: 1 });
+  for (const x of ["K", "U"]) siste.trekk(2, { b: x, nr: 1 });
+  siste.trekk(2, { neste: 1 });
+  assert.equal(siste.tlf[0].def.nett.tur(siste.tlf[0].S), 2);
+  siste.borte(2);
+  for (const p of siste.tlf.slice(0, 2)) assert.ok(p.def.nett.ferdig(p.S) && p.def.nett.skjerm(p.S) === "slutt" && p.S.spill.logg.length === 2);
+  assert.match(ballHtml(siste.tlf[0]), /2 av 2 kurver reddet/);
+  likt(siste.tlf[0], siste.tlf[1], ballFelt);
+  likt(siste.tlf[0], siste.sen(1), ballFelt);
+});
+
+test("Ballongen: a guesser leaves – nobody waits for it, the others go on guessing; when it was the one to go on, the next in the ring is; a live page follows without a dead end", () => {
+  const r = rom("ballongen", 4, BALL);
+  const [a, b, c, d] = r.tlf;
+  const sp = () => a.S.spill;
+  r.trekk(0, { ord: "RAR BIL", k: "", nr: 0 });
+  r.trekk(1, { b: "R", nr: 0 });
+  r.borte(1);
+  assert.deepEqual(somJson([sp().plan, sp().ute, sp().r.gjettet]), [[0, 2, 3], [1], ["R"]]);
+  assert.deepEqual([a, c, d].map((p) => p.def.nett.tur(p.S)), [null, 2, 3]);
+  r.trekk(1, { b: "A", nr: 0 }); // gone
+  assert.equal(sp().r.gjettet.length, 1);
+  for (const x of ["A", "B", "I", "L"]) r.trekk(3, { b: x, nr: 0 });
+  assert.equal(sp().r.utfall, "reddet");
+  // Seat 1 would have gone on; seat 2 does. It leaves as well, at that very moment: seat 3 does.
+  assert.deepEqual([a, c, d].map((p) => p.def.nett.tur(p.S)), [2, 2, 2]);
+  r.borte(2);
+  assert.deepEqual([a, d].map((p) => p.def.nett.tur(p.S)), [3, 3]);
+  assert.match(ballHtml(d), /data-h="neste"/);
+  r.trekk(2, { neste: 0 });
+  assert.ok(sp().r);
+  r.trekk(3, { neste: 0 });
+  assert.deepEqual(somJson([sp().plan, sp().nr, sp().r]), [[0, 3], 1, null]);
+  assert.deepEqual([a, d].map((p) => p.def.nett.skjerm(p.S)), ["gi", "skriv"]);
+  likt(a, d, ballFelt);
+  likt(a, r.sen(3), ballFelt);
+  // Under two left the room ends the match for both (it sends no «borte» then); were it sent, the
+  // match would be over on every phone, never a word nobody can guess.
+  r.trekk(3, { ord: "KO", k: "", nr: 1 });
+  r.borte(0);
+  assert.ok(d.def.nett.ferdig(d.S) && d.def.nett.skjerm(d.S) === "slutt");
+  assert.equal(d.S.spill.logg.length, 1);
+
+  // A live page: the screen follows when the writer leaves (the next one's phone gets the keys to
+  // write with), and a guesser's phone that becomes the one to go on gets the button.
+  const s = ballSide(3, 1);
+  assert.equal(s.c.S.skjerm, "gi");
+  s.fraRommet(0, { $: "borte" });
+  assert.equal(s.c.S.skjerm, "skriv", "this phone makes the word now");
+  assert.equal(s.c.def.nett.tur(s.c.S), 1);
+  const t = ballSide(4, 2);
+  t.fraRommet(0, { ord: "KO", k: "", nr: 0 });
+  for (const x of ["K", "O"]) t.fraRommet(3, { b: x, nr: 0 });
+  assert.ok(!/data-h="neste"/.test(t.html()));
+  t.fraRommet(1, { $: "borte" });
+  assert.match(t.html(), /data-h="neste"/);
+  t.H("neste");
+  assert.deepEqual(t.linje.sendt, [[4, { neste: 0 }]]);
+});
+
+test("Ballongen: a phone that reloads, or comes into the list late, gets the same match and the right screen for its seat – silently: no sound, no confetti, nothing counted again", () => {
+  const r = rom("ballongen", 3, { ballonger: 6, egne: 2 });
+  const [a] = r.tlf;
+  const steg = [
+    [0, { ord: "RAR BIL", k: "ting", nr: 0 }],
+    [1, { b: "R", nr: 0 }],
+    [2, { b: "X", nr: 0 }],
+    [2, { hint: 0, nr: 0 }],
+    [1, { hint: 1, nr: 0 }],
+    [1, { b: "A", nr: 0 }],
+    [1, { b: "B", nr: 0 }],
+    [2, { b: "I", nr: 0 }],
+    [2, { b: "L", nr: 0 }],
+    [1, { neste: 0 }],
+    [1, { ord: "ZEBRA", k: "", nr: 1 }],
+    ...["Q", "W", "X", "Y", "K", "M"].map((x) => [0, { b: x, nr: 1 }]),
+    [2, { neste: 1 }],
+    [2, { $: "borte" }],
+    [0, { ord: "KO", k: "", nr: 2 }],
+    [1, { b: "K", nr: 2 }],
+    [1, { b: "O", nr: 2 }],
+    [1, { neste: 2 }],
+    [1, { ord: "KU", k: "", nr: 3 }],
+    [0, { b: "K", nr: 3 }],
+    [0, { b: "U", nr: 3 }],
+    [0, { neste: 3 }],
+  ];
+  const skjermer = [];
+  for (const [s, t] of steg) {
+    r.trekk(s, t);
+    // After every move: a late phone on each seat is where the others are, on its seat's screen.
+    for (const meg of [0, 1, 2]) {
+      const sen = r.sen(meg);
+      likt(a, sen, ballFelt);
+      assert.equal(sen.def.nett.skjerm(sen.S), r.tlf[meg].def.nett.skjerm(r.tlf[meg].S));
+      assert.equal(ballHtml(sen), ballHtml(r.tlf[meg]), `the page of seat ${meg} after ${JSON.stringify(t)}`);
+    }
+    skjermer.push(r.tlf[1].def.nett.skjerm(r.tlf[1].S));
+  }
+  assert.ok(a.def.nett.ferdig(a.S));
+  assert.deepEqual([...new Set(skjermer)].sort(), ["gi", "gjett", "skriv", "slutt"]);
+  assert.deepEqual(somJson(a.S.spill.logg.map((l) => [l.o, l.utfall])), [["RAR BIL", "reddet"], ["ZEBRA", "landet"], ["KO", "reddet"], ["KU", "reddet"]]);
+
+  // The same list on a live page: the sounds of the game. Then a reload of that page: none.
+  const live = ballSide(3, 1, { ballonger: 6, egne: 2 });
+  for (const [s, t] of steg) live.fraRommet(s, t);
+  assert.equal(live.c.S.skjerm, "slutt");
+  assert.ok(live.hendt.lyd.includes("riktig") && live.hendt.lyd.includes("fanfare") && live.hendt.lyd.includes("pop"), live.hendt.lyd.join());
+  assert.ok(live.hendt.konfetti >= 3, "a basket saved, and the end");
+  assert.ok(live.hendt.sagt.length > 10);
+  // (The kit counts a match on the net – start and end – once; the game itself counts nothing there.)
+  assert.deepEqual([live.hendt.statistikk, live.hendt.kveld], [[], 0]);
+  const fanfarer = live.hendt.lyd.filter((x) => x === "fanfare").length;
+  live.c.def.skjermer.slutt.inn(live.c.S);
+  assert.equal(live.hendt.lyd.filter((x) => x === "fanfare").length, fanfarer, "«Kåringen» is not celebrated twice");
+  const om = ballSide(3, 1, { ballonger: 6, egne: 2 });
+  const okt = (n) => ({ n, gjenspill: true, meg: 1, kamp: 1, fro: 20261115, oppsett: { ballonger: 6, egne: 2 }, antall: 3, ute: [...om.c.ute], rng: n == null ? null : om.c.R.nett.tilfeldig(20261115, n) });
+  om.c.def.nett.start(om.c.S, okt(null));
+  steg.forEach(([s, t], n) => {
+    if (t.$ === "borte") {
+      om.c.ute.add(s);
+      om.c.def.nett.borte(om.c.S, s, okt(n));
+    } else om.c.def.nett.trekk(om.c.S, somJson(t), s, okt(n));
+  });
+  om.c.R.gaTil(om.c.def.nett.skjerm(om.c.S));
+  om.etter();
+  assert.equal(om.c.S.skjerm, "slutt");
+  assert.deepEqual([om.hendt.lyd, om.hendt.sagt, om.hendt.konfetti, om.hendt.statistikk, om.hendt.kveld, om.linje.sendt], [[], [], 0, [], 0, []]);
+  likt(om.c, live.c, ballFelt);
+  assert.equal(om.html(), live.html());
+});
+
+test("Ballongen: «Ny kamp» – the next seat makes the first word, the seats are the room's new ones, and the setup is the host's (balloons, words each); the tips say what happens when someone leaves and that the word goes through the room, in nb, en and da", () => {
+  // Match 2 of the same room: one seat on.
+  const r2 = rom("ballongen", 3, { ballonger: 10, egne: 2 }, 4711, 2);
+  const sp = r2.tlf[0].S.spill;
+  assert.deepEqual(somJson([sp.plan, sp.ballonger, sp.runder, sp.logg, sp.r, sp.ute]), [[1, 2, 0, 1, 2, 0], 10, 6, [], null, []]);
+  assert.deepEqual(r2.tlf.map((p) => p.def.nett.skjerm(p.S)), ["gi", "skriv", "gi"]);
+  const r3 = rom("ballongen", 2, { ballonger: 6, egne: 1 }, 4711, 3);
+  assert.deepEqual(somJson(r3.tlf[0].S.spill.plan), [0, 1]);
+  r3.trekk(0, { ord: "KO", k: "", nr: 0 });
+  assert.equal(r3.tlf[1].S.spill.r.o, "KO");
+  // A new match on a phone that has played one: a fresh state, nothing left of the old.
+  const s = ballSide(3, 1);
+  s.fraRommet(0, { ord: "KO", k: "", nr: 0 });
+  s.fraRommet(1, { b: "K", nr: 0 });
+  s.c.def.nett.start(s.c.S, { n: null, gjenspill: true, meg: 1, kamp: 2, fro: 99, oppsett: BALL, antall: 2, ute: [], rng: null });
+  assert.deepEqual(somJson([s.c.S.spill.plan, s.c.S.spill.r, s.c.S.spill.logg, s.c.S.spill.antall]), [[1, 0], null, [], 2]);
+  assert.equal(s.c.def.nett.skjerm(s.c.S), "skriv");
+  // The setup travels with the room: the host's own settings, and only what the rules know.
+  const vert = telefon("ballongen", 0, { antall: 2 });
+  vert.S.oppsett.ballonger = 10;
+  vert.S.oppsett.egne = 2;
+  vert.S.oppsett.modus = "tur";
+  assert.deepEqual(somJson(vert.def.nett.oppsett(vert.S)), { ballonger: 10, egne: 2 });
+  assert.equal(vert.def.nett.oppsettTekst({ ballonger: 10, egne: 2 }), "10 ballonger · 2 ord hver");
+  assert.equal(vert.def.nett.oppsettTekst({}), "8 ballonger · 1 ord hver");
+  for (const skrot of [undefined, null, {}, { ballonger: 7, egne: 9 }, { ballonger: "10", egne: "2" }]) {
+    const x = rom("ballongen", 2, skrot);
+    assert.deepEqual([x.tlf[0].S.spill.ballonger, x.tlf[0].S.spill.runder], [8, 2], JSON.stringify(skrot));
+  }
+  assert.deepEqual([vert.def.nett.min, vert.def.nett.maks], [2, 6]);
+  // The game on the phone is as before: its own state has no trace of the net.
+  assert.deepEqual(Object.keys(somJson(vert.def.tilstand())).sort(), ["antall", "oppsett", "spill"]);
+  // The tips in a match on the net.
+  const tips = Array.from(vert.def.regler.tips, String);
+  const finn = (re) => {
+    const t = tips.filter((x) => re.test(x));
+    assert.equal(t.length, 1, String(re));
+    return t[0];
+  };
+  const gar = finn(/^Går noen midt i kampen/);
+  assert.match(gar, /så lenge minst to er igjen\. Er dere bare to, er kampen over for begge\./);
+  const rommet = finn(/gjennom rommet til de andre mobilene/);
+  assert.match(rommet, /ordet du lager/);
+  assert.match(rommet, /slettes senest et døgn/);
+  finn(/alle kan trykke på bokstavene/);
+  assert.ok(!tips.some((x) => /«Angre» under tastaturet/.test(x)), "no «Angre» on the net, and the tips don't promise one");
+  for (const [sprak, vilkar, rom_] of [
+    ["en", /as long as at least two are left\. If there are only two of you, the match is over for both\./, /goes through the room to the other phones/],
+    ["da", /så længe mindst to er tilbage\. Er I kun to, er kampen slut for begge\./, /gennem rummet til de andre mobiler/],
+  ]) {
+    const tabell = JSON.parse(readFileSync(join(ROT, "rusj/spill/ballongen", `tekst.${sprak}.json`), "utf8"));
+    assert.match(tabell[gar] || "", vilkar, sprak);
+    assert.match(tabell[rommet] || "", rom_, sprak);
+  }
+  // On one phone the tips are the game's own – with one line about the net when the page has it.
+  vert.R.paNett = () => false;
+  const egne = Array.from(vert.def.regler.tips, String);
+  assert.ok(egne.some((x) => /«Angre» under tastaturet/.test(x)) && egne.some((x) => /De andre ser bort så lenge/.test(x)));
+  assert.ok(!egne.some((x) => /gjennom rommet/.test(x)));
+  assert.equal(egne.filter((x) => /^På nett /.test(x)).length, 1);
 });

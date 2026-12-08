@@ -1125,3 +1125,43 @@
     overflow: hidden;
   }
 }
+
+/* ---------- On the net: a phone each ---------- */
+
+/* The writer's own phone: the letters the others have not found yet, muted. */
+.bl-rute.egen {
+  color: var(--tekst-2);
+}
+
+/* The writer watches: the keys show what the others have tried, and none can be tapped. */
+.bl-tastatur.les .bl-tast:not(.riktig):not(.feil):not(.hint) {
+  opacity: 0.4;
+}
+
+/* My letter is on its way to the room: pressed in, with a ring, until it is back. */
+.bl-tast.sendt {
+  transform: translateY(3px);
+  background: var(--aksent);
+  box-shadow: 0 1px 0 var(--papir-2), 0 0 0 3px var(--papir);
+}
+
+/* … and the other keys wait for it. A quick answer is never seen; a slow one dims them. */
+.bl-tastatur.venter .bl-tast:not(.sendt):not(.riktig):not(.feil):not(.hint) {
+  animation: bl-vent 0.2s 0.4s both;
+}
+
+@keyframes bl-vent {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* Who goes on when the word is done (the others' phones). */
+.bl-vent-linje {
+  margin: 0;
+  text-align: center;
+}
+
+.skjerm-gi .gi-til .ingress {
+  margin: 0;
+}
