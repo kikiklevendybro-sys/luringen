@@ -210,12 +210,19 @@ function lagT(id) {
       return p;
     },
     // The host makes a room; returns the invite link.
-    // One tap on the game's home screen: the room is made and the invite comes up. Since 3f87849 the
-    // host sends no name it has not typed, so it shows as «Spiller 1» (the second argument is ignored).
-    async lagRom(a) {
+    // The button on the game's home screen opens the host's screen: a nickname field (empty even when
+    // the phone has names from the games – they never go to the room by themselves) and «Lag rom».
+    // valg.kallenavn: typed into the field; without it the host shows as «Spiller 1». (The second
+    // argument is from older scenarios and is ignored.)
+    async lagRom(a, _gammelt, valg = {}) {
       await a.bilde("hjem-med-knapp");
       await a.klikk('[data-h="nett-apne"]');
       await a.ventSkjerm("nett");
+      await a.vent(`document.querySelector('[data-h="nett-lag"]') && document.querySelector("#nett-navn")`, 8000);
+      t.sjekk((await a.js(`document.querySelector("#nett-navn").value`)) === "", "Vertens kallenavn er fylt inn fra navnene på mobilen");
+      if (valg.kallenavn != null) await a.js(`(() => { const f = document.querySelector("#nett-navn"); f.value = ${JSON.stringify(valg.kallenavn)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await a.bilde("lag-rom");
+      await a.klikk('[data-h="nett-lag"]');
       await a.vent("document.querySelector('.nett-invitasjon')", 15000);
       const lenke = await a.js(`location.origin + location.pathname + "#nett=" + document.querySelector(".nett-invitasjon .etikett").textContent.trim().split(" ").pop()`);
       t.sjekk(/#nett=[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(lenke), `Invitasjonslenken ser feil ut: ${lenke}`);

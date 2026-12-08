@@ -270,7 +270,11 @@ function nettTelefon({ lenke = "" } = {}) {
 
 test("R.nett: the phone that made the room counts the room, its start and its end – once each", async () => {
   const t = nettTelefon();
+  // The button opens the host's screen (the nickname field): no room is made, nothing is counted.
   await t.def.handlinger["nett-apne"]();
+  assert.deepEqual(t.hendelser, []);
+  assert.equal(t.sokler.length, 0);
+  await t.def.handlinger["nett-lag"]();
   assert.deepEqual(t.hendelser, ["nett.rom"]);
   const ws = t.sokler[0];
   ws.onopen();

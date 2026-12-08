@@ -103,10 +103,14 @@ export default async function (t) {
   await a.apne();
   await a.js(`localStorage.setItem(${JSON.stringify(t.nokkel("golfballen.v1"))}, JSON.stringify({ antall: 2, oppsett: { modus: "mobil", mobiler: 1, niva: 2, var: "fire", hull: 1, toer: true, snu: false }, spill: null, rekord: {} }))`);
   await a.lastSide(a.side, "document.querySelector('#skjerm h1')");
-  const lenke = await t.lagRom(a);
+  // The host types a nickname before the room is made, and the others see it.
+  const lenke = await t.lagRom(a, null, { kallenavn: "Kaptein Kaos" });
   await t.bliMed(b, lenke, "Testspiller B");
   await t.bliMed(c, lenke, "Testspiller C");
   await a.vent(`Rusj.nett.antall() === 3 && document.querySelector('[data-h="nett-start"]')`, 15000);
+  await c.vent(`document.querySelectorAll(".nett-seter li.med").length === 3`, 8000);
+  const seter = await c.js(`[...document.querySelectorAll(".nett-seter li b")].map((x) => x.textContent).join("|")`);
+  t.sjekk(seter.startsWith("Kaptein Kaos|Testspiller B|Testspiller C"), `Navnene i venterommet hos C: ${seter}`);
   if (t.norsk) t.sjekk(/4 kort · 1 hull · Toer minus to/.test(await c.tekst("#skjerm .seksjon .hjelp")), `Oppsettet i venterommet: «${await c.tekst("#skjerm .seksjon .hjelp")}»`);
   await c.bilde("venterom-tre");
   await a.klikk('[data-h="nett-start"]');

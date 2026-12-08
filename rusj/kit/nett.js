@@ -548,7 +548,7 @@
     }
   }
 
-  // Straight from the button on the game's home screen: no screen of settings first.
+  // From «Lag rom» on the host's screen (fase «lag»: the nickname field and nothing else).
   async function lagRom() {
     N.fase = "kobler";
     N.vert = true;
@@ -735,6 +735,14 @@
 
   function visNett() {
     const f = N.fase;
+    if (f === "lag") {
+      return `
+        <h1 id="skjerm-tittel">${esc(R.t("Spill med en venn på nett"))}</h1>
+        <p class="ingress">${esc(R.t("Lag et rom, og send lenken til dem du vil spille med."))}</p>
+        <section class="seksjon nett-navn">${navnFelt()}</section>
+        ${personvernLinje()}
+        ${R.ui.dokk(R.ui.knapp(R.t("Lag rom"), "nett-lag", { ikon: "🌐" }), avbryt())}`;
+    }
     if (f === "bli") {
       return `
         <h1 id="skjerm-tittel">${esc(R.t("Bli med på nett"))}</h1>
@@ -863,7 +871,7 @@
       vis: visNett,
       inn() {
         oppdaterStatus();
-        if (N.fase === "bli") {
+        if (N.fase === "bli" || N.fase === "lag") {
           const f = $("#nett-navn");
           if (f && !N.navn && !matchMedia("(pointer: coarse)").matches) f.focus();
         }
@@ -904,7 +912,15 @@
         N.token = null;
         N.rom = null;
         N.du = -1;
-        N.navn = ""; // the host sends no name it has not typed: it shows as «Spiller 1» (privacy)
+        // The host types a nickname here, like the friend who joins. Never the names typed for the
+        // games on this phone (privacy): an empty field shows as «Spiller 1».
+        N.navn = "";
+        N.vert = true;
+        N.fase = "lag";
+        return tilSkjerm("nett");
+      },
+      "nett-lag": () => {
+        if (N.fase !== "lag") return;
         return lagRom();
       },
       "nett-bli": () => {
