@@ -767,6 +767,13 @@
     const s = med[S.spill.historikk.length % med.length];
     return `<p class="panna-tips"><span aria-hidden="true">💡</span> <b>${esc(s.navn)}:</b> ${esc(s.tips)}</p>`;
   }
+  // The ready screen has just said why tilting is off. On a short phone that message can land
+  // behind «Start runden», and then the button seems dead: bring it into view (the page knows how
+  // much the dock covers, see the kit).
+  function visStatus() {
+    const el = document.querySelector("#skjerm .panna-status");
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  }
   function vippStatus(S) {
     if (!S.oppsett.vipp) return { modus: "trykk", html: `<p class="panna-status">👆 ${esc(R.t("Trykkmodus – vipping er skrudd av i oppsettet"))}</p>` };
     switch (Vipp.status) {
@@ -1334,7 +1341,12 @@
       tillat(el, e, S) {
         const fortsatt = R.vakt();
         const p = beOmVipp(true);
-        if (p) p.then(() => fortsatt() && R.vis());
+        if (p)
+          p.then(() => {
+            if (!fortsatt()) return;
+            R.vis();
+            if (Vipp.status === "nektet") visStatus();
+          });
       },
       kjor(el, e, S) {
         if (!S.spill) return;
@@ -1349,6 +1361,7 @@
             forlatFullskjerm();
             if (Vipp.status === "nektet") R.vis();
             else settStatus("nektet");
+            visStatus();
             R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
           }
           return;
@@ -1382,6 +1395,7 @@
             S.spill.runde = null;
             forlatFullskjerm();
             R.vis();
+            visStatus();
             R.si(R.t("Vipping ble ikke tillatt – en av de andre trykker i stedet."));
             return;
           }

@@ -463,9 +463,25 @@ export default async function (t) {
   S = await t.tilstand();
   t.sjekk(S.skjerm === "klar" && !S.spill.runde && !(await t.finnes("#panna-scene")), `Runden startet selv om mobilen sa nei til vipping (${S.skjerm})`);
   t.sjekk((await t.antall(".panna-steg li")) === 2 && (await t.finnes(".panna-demo.trykk")) && (await t.finnes('[data-h="tillat"]')) && (!t.norsk || /ikke tillatt/.test(await t.tekst(".panna-status"))), "Etter et nei forklarer ikke klar-skjermen hvem som trykker");
-  t.sjekk(await t.friForDokk(".panna-status"), "Beskjeden om at vipping ikke ble tillatt, ligger bak knappene");
+  // The message is where the eye is: above «Start runden», as the page stands. On a short phone
+  // (or with longer words, as in English) it would land behind the button – the page scrolls it clear.
+  const statusFri = () => t.js(`(() => { const a = document.querySelector(".panna-status").getBoundingClientRect(); const d = document.querySelector("#skjerm .dokk").getBoundingClientRect(); return a.top >= 0 && a.bottom <= d.top + 1; })()`);
+  t.sjekk(await statusFri(), "Beskjeden om at vipping ikke ble tillatt, ligger bak knappene");
   await t.bilde("klar-nei");
-  await smal("klar-nei", ".panna-status");
+  await smal("klar-nei");
+  // … also on the shortest phones, when «Prøv igjen» gets the same no.
+  for (const [b, h] of [
+    [320, 568],
+    [375, 560],
+  ]) {
+    await t.send("Emulation.setDeviceMetricsOverride", staaende(b, h));
+    await t.sov(450);
+    await t.klikk('[data-h="tillat"]', 400);
+    t.sjekk((await t.finnes('[data-h="tillat"]')) && (await statusFri()), `Beskjeden om at vipping ikke ble tillatt, ligger bak knappene ved ${b}×${h}`);
+    if (b === 320) await t.skjermbilde(join(mappe, `S${++nr}-klar-nei-igjen-320.png`));
+  }
+  await t.send("Emulation.setDeviceMetricsOverride", STAAENDE);
+  await t.sov(400);
   // A phone that never answers at all: a later tap gives up on tilting instead of waiting for ever.
   // (The page is loaded again as such a phone: the ready screen comes back and promises tilting.)
   const { identifier: stum } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "DeviceOrientationEvent.requestPermission = () => new Promise(() => {});" });
