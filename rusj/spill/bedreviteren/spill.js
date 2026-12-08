@@ -1120,7 +1120,7 @@
         R.t("Trykket feil? «Angre» øverst på neste spørsmål tar poengene tilbake."),
         R.t("«Blandet» starter lett og blir vanskeligere mot slutten."),
         R.t("Dagens fem: fem nye spørsmål hver dag, de samme for alle. Når du deler resultatet, røper du ikke svarene."),
-        R.t("På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå»."),
+        R.t("På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når den som går videre til neste spørsmål, velger «Vis svaret nå»."),
       ],
     },
 

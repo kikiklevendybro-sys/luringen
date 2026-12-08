@@ -731,7 +731,8 @@
   // A phone that came late to the match (it slept in the lobby) starts its minutes late, and one
   // whose tab was shut without leaving never delivers. So a phone that has delivered gets «Vis
   // kåringen uten å vente» a little after its own time is out – one such phone is enough, or the
-  // last player could be stuck for good. The button names the ones still hunting and asks once
+  // last player could be stuck for good. The button names the ones that have not delivered (all
+  // the phone knows: they may still be hunting, or their words may be on the way) and asks once
   // more before the move goes, since they lose their words.
   // Friends level: the grid's answers are on every phone, and the clock is each phone's own.
   const MAKS_ORD = 240; // places in one move (a grid has at most some 180 answers: well under 1 KB)
@@ -872,6 +873,14 @@
         sp.inn[sete] = [...new Set(t.ord.slice(0, MAKS_ORD).filter((k) => Number.isInteger(k) && k >= 0 && k < antall))].sort((a, b) => a - b);
         if (levert(sp) === inneNett(sp).length) sp.ferdig = true;
       } else if (t.lukk === 1) {
+        // The only rule: the seat has delivered, and someone has not. There is no time rule here,
+        // on purpose. The wait (the phone's own minutes and a little more, VENT_LUKK) is the
+        // button's, on the phone: the rules have no clock to hold a seat to, and a rule that
+        // needed more than one delivered phone would leave the last player stuck when the others
+        // have shut their tabs. The price: a modified phone could deliver nothing and close at
+        // once. That buys a cheat nothing it did not have – the grid's answers are on every phone
+        // (friends level) – it only spoils the match, as leaving does, and «Kåringen» names who
+        // closed and who was left out.
         if (sp.inn[sete] == null || !kanLukke(sp)) return;
         sp.lukket = { av: sete, uten: leter(sp) };
         for (const i of sp.lukket.uten) sp.inn[i] = [];
@@ -1379,7 +1388,7 @@
         const fortsatt = R.vakt();
         const ja = await R.bekreft(
           R.t("Vise kåringen uten å vente?"),
-          R.t("{navn} leter fortsatt og får ingen poeng hvis du ikke venter.|{navn} leter fortsatt og får ingen poeng hvis du ikke venter.", { navn: R.ramsOpp(hvem.map((i) => R.navn(i))), n: hvem.length }),
+          R.t("{navn} har ikke levert ennå og får ingen poeng hvis du ikke venter.|{navn} har ikke levert ennå og får ingen poeng hvis du ikke venter.", { navn: R.ramsOpp(hvem.map((i) => R.navn(i))), n: hvem.length }),
           R.t("Vis kåringen"),
           R.t("Vent"),
         );

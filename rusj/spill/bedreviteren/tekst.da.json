@@ -151,7 +151,7 @@
   "Trykk på svaret ditt.": "Tryk på dit svar.",
   "Fasiten kommer når alle har svart, eller når du viser den.": "Facit kommer, når alle har svaret, eller når du viser det.",
   "Fasiten kommer når alle har svart, eller når {navn} viser den.": "Facit kommer, når alle har svaret, eller når {navn} viser det.",
-  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå».": "Online har alle det samme spørgsmål på hver sin mobil og svarer i hemmelighed. Facit kommer, når alle har svaret, eller når værten vælger »Vis svaret nu«.",
   "Svaret ditt kom for sent": "Dit svar kom for sent",
-  "{navn} viste fasiten før det kom fram.": "{navn} viste facit, før det nåede frem."
+  "{navn} viste fasiten før det kom fram.": "{navn} viste facit, før det nåede frem.",
+  "På nett har alle samme spørsmål på hver sin mobil og svarer i hemmelighet. Fasiten kommer når alle har svart, eller når den som går videre til neste spørsmål, velger «Vis svaret nå».": "Online har alle det samme spørgsmål på hver sin mobil og svarer i hemmelighed. Facit kommer, når alle har svaret, eller når den, der går videre til næste spørgsmål, vælger »Vis svaret nu«."
 }

@@ -1419,7 +1419,7 @@
         R.t("Hvor langt kommer du? Brettet vokser med én ting hver gang du finner alt. Bommer du, tar skjæra en fjær – og du har bare tre."),
         R.t("Rop det ut: Alle ser på det samme brettet. Den som først roper alt som mangler, får poenget."),
         R.t("Etter tur: Alle får hvert sitt brett, og hver ting du finner, gir ett poeng. Står det likt til slutt, blir det omkamp."),
-        R.t("På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet, eller når verten velger «Vis svaret nå»."),
+        R.t("På nett: Alle ser det samme brettet på hver sin mobil og gjetter i hemmelighet. Svaret kommer når alle har gjettet, eller når den som går videre til neste brett, velger «Vis svaret nå»."),
       ],
     },
 

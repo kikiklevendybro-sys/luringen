@@ -6954,6 +6954,18 @@ function lastPaNytt(r, sete, lager) {
   r.tlf[sete] = p;
   return [p, linje];
 }
+// The rule tip about «Vis svaret nå» never says «the host»: the link is the leader's (the first
+// seat still in), who is someone else when the host has left. In all three languages.
+function utenVert(id, tips, start) {
+  const tip = tips.find((x) => x.includes(start));
+  assert.ok(tip, "the tip is there");
+  assert.doesNotMatch(tip, /verten/i);
+  for (const [sprak, ord] of [["en", /\bhost\b/i], ["da", /værten/i]]) {
+    const tekst = JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${sprak}.json`), "utf8"))[tip];
+    assert.ok(tekst, `the tip is translated (${sprak})`);
+    assert.doesNotMatch(tekst, ord, sprak);
+  }
+}
 // The kit's question in a sheet: the test answers it, and keeps what was asked.
 function medSporsmal(p, svar) {
   const spurt = [];
@@ -6964,7 +6976,7 @@ function medSporsmal(p, svar) {
   return spurt;
 }
 
-test("Edderkoppen: «Vis kåringen uten å vente» says who is still hunting and asks once more, the results say who closed, and one phone that has delivered can always get there", async () => {
+test("Edderkoppen: «Vis kåringen uten å vente» says who has not delivered and asks once more, the results say who closed, and one phone that has delivered can always get there", async () => {
   const r = rom("edderkoppen", 3, {});
   const a = r.tlf[0];
   const la = medLinje(a);
@@ -6975,12 +6987,14 @@ test("Edderkoppen: «Vis kåringen uten å vente» says who is still hunting and
   const venter = () => a.def.skjermer["n-venter"].vis(a.S);
   // B and C closed their tabs without leaving: A is the only one in the room's list – and is not stuck.
   assert.match(venter(), /data-h="n-lukk"/, "the last player can always get to the results");
-  // The button asks once more, and says who is still hunting.
+  // The button asks once more, and says who has not delivered – all the phone knows: they may be
+  // done, with their words on the way.
   let ja = false;
   const spurt = medSporsmal(a, () => ja);
   await a.def.handlinger["n-lukk"](null, null, a.S);
   assert.equal(spurt.length, 1);
-  assert.match(`${spurt[0].tittel} ${spurt[0].tekst}`, /Spiller 2 og Spiller 3 leter fortsatt/);
+  assert.equal(spurt[0].tekst, "Spiller 2 og Spiller 3 har ikke levert ennå og får ingen poeng hvis du ikke venter.");
+  assert.doesNotMatch(`${spurt[0].tittel} ${spurt[0].tekst}`, /leter fortsatt/);
   assert.deepEqual(la.sendt, [], "«Vent»: nothing is sent");
   ja = true;
   await a.def.handlinger["n-lukk"](null, null, a.S);
@@ -7138,7 +7152,10 @@ test("Bedreviteren: «Vis svaret nå» while an answer is on its way – the tex
   // The hint on the first question, and the rules.
   assert.match(bwSkjermHtml(c), /Fasiten kommer når alle har svart, eller når Spiller 1 viser den\./);
   assert.match(bwSkjermHtml(a), /Fasiten kommer når alle har svart, eller når du viser den\./);
-  assert.match(a.def.regler.tips.join(" "), /Fasiten kommer når alle har svart, eller når verten velger «Vis svaret nå»\./);
+  // (The leader is the first seat still in – not always the host: the rules name the role by
+  // what it does, as the line under the answer does.)
+  assert.match(a.def.regler.tips.join(" "), /Fasiten kommer når alle har svart, eller når den som går videre til neste spørsmål, velger «Vis svaret nå»\./);
+  utenVert("bedreviteren", a.def.regler.tips, "Fasiten kommer når alle har svart");
   // A and B have answered; C taps its answer while its line is down; D sleeps. A shows the answer.
   r.trekk(0, { svar: 0, q: 0 });
   r.trekk(1, { svar: 1, q: 0 });
@@ -7173,12 +7190,13 @@ test("Bedreviteren: «Vis svaret nå» while an answer is on its way – the tex
   assert.doesNotMatch(bwSkjermHtml(c), /kom for sent/);
 });
 
-test("Skjæra: «Vis svaret nå» while guesses are on their way – the rules say that the host can show the answer, and the phone whose guesses came too late is told so", () => {
+test("Skjæra: «Vis svaret nå» while guesses are on their way – the rules say that the leader can show the answer, and the phone whose guesses came too late is told so", () => {
   const r = rom("skjaera", 4, { niva: "lett", runder: 3, jul: false });
   const [a, b] = r.tlf;
   const sp = () => a.S.spill;
   const brett = (p) => p.def.skjermer.brett.vis(p.S);
-  assert.match(a.def.regler.tips.join(" "), /Svaret kommer når alle har gjettet, eller når verten velger «Vis svaret nå»\./);
+  assert.match(a.def.regler.tips.join(" "), /Svaret kommer når alle har gjettet, eller når den som går videre til neste brett, velger «Vis svaret nå»\./);
+  utenVert("skjaera", a.def.regler.tips, "Svaret kommer når alle har gjettet");
   const tatt = somJson(skjTatt(a));
   const bom = somJson(skjBom(a)).slice(0, tatt.length);
   // A and B have guessed. C has used its last guess while its line was down (what the phone keeps
@@ -8635,4 +8653,270 @@ test("the tips that say typed text goes through the room (Ballongen, Brevduen, F
     const fil = join(ROT, "rusj/spill", id, "spill.js");
     if (existsSync(fil)) assert.doesNotMatch(readFileSync(fil, "utf8"), /døgn etter siste trekk|etter at noen sist var i det/, id);
   }
+});
+
+// ---------- The same four games: what the second review found ----------
+
+test("Edderkoppen: the close in the rules – a seat that has not delivered cannot close, a delivery after the close is ignored on every phone, and the results name who closed and who did not make it, also after a replay", () => {
+  const r = rom("edderkoppen", 4, {});
+  const a = r.tlf[0];
+  const sp = () => a.S.spill;
+  // Nobody has delivered: there is nothing to show, and nobody can close.
+  r.trekk(0, { lukk: 1 });
+  assert.deepEqual([sp().ferdig, sp().lukket], [false, null]);
+  r.trekk(0, { ord: [0, 1] });
+  r.trekk(2, { ord: [1, 2] });
+  // B and D have not delivered: their close is ignored – only a seat that has delivered can close.
+  r.trekk(1, { lukk: 1 });
+  r.trekk(3, { lukk: 1 });
+  // … and so is anything that is not the move, and a close from a seat that has left.
+  r.trekk(0, { lukk: 2 });
+  r.trekk(0, { lukk: true });
+  r.trekk(0, { lukk: "1" });
+  r.borte(3);
+  r.trekk(3, { lukk: 1 });
+  assert.deepEqual([sp().ferdig, sp().lukket], [false, null]);
+  assert.deepEqual(somJson(sp().inn), [[0, 1], null, [1, 2], null]);
+  // C closes: B is the one that did not make it (D left, and is not waited for or named).
+  r.trekk(2, { lukk: 1 });
+  assert.ok(sp().ferdig);
+  assert.deepEqual(somJson(sp().lukket), { av: 2, uten: [1] });
+  assert.deepEqual(somJson(sp().inn), [[0, 1], [], [1, 2], null]);
+  // B's words were on their way: they get to a match that is over, and are ignored the same on
+  // every phone – so is a second close.
+  const lukket = JSON.stringify(sp());
+  r.trekk(1, { ord: [3, 4, 5] });
+  r.trekk(0, { lukk: 1 });
+  assert.equal(JSON.stringify(sp()), lukket, "nothing is played after the close");
+  for (const p of r.tlf.slice(0, 3)) likt(a, p);
+  // The results say who closed and who did not make it – on the live phones, and on phones that
+  // replay the room's list (a reload, a phone that was away): B itself too.
+  const sene = [r.sen(0), r.sen(1), r.sen(2)];
+  for (const p of sene) likt(a, p);
+  for (const p of [a, r.tlf[1], r.tlf[2], ...sene]) {
+    const html = p.def.skjermer.kaaring.vis(p.S);
+    assert.match(html, /Spiller 3 viste kåringen før Spiller 2 hadde levert\./);
+    assert.doesNotMatch(html, /Spiller 4 hadde levert/);
+  }
+});
+
+test("Bingoballen: the match is won by whoever took the highest goal – a late «Bingo!» for a closed goal that lands last in the list does not take the headline, on a live phone or on one that replays the list", () => {
+  const r = rom("bingoballen", 5, {});
+  const a = r.tlf[0];
+  const sp = () => a.S.spill;
+  // X and Y both have a line. X shouts and takes it; Y taps «BINGO!» on the same ball, but its
+  // line is down: the shout is owed.
+  const [x, y] = bbToMedRekke(r);
+  const m = sp().trukket;
+  const py = r.tlf[y];
+  const ly = medLinje(py);
+  bbMerkAlt(py);
+  ly.oppe = false;
+  py.def.handlinger.bingo(null, null, py.S);
+  assert.deepEqual(ly.sendt, []);
+  r.trekk(x, { bingo: 0, maal: "rekke", ved: m });
+  // The caller plays on, and Z takes two lines.
+  r.trekk(bbLeder(sp()), { videre: 0 });
+  const harTo = () => bbHar(a, "to").find((i) => i !== x && i !== y);
+  while (harTo() == null) r.trekk(bbLeder(sp()), { ball: sp().trukket });
+  const z = harTo();
+  r.trekk(z, { bingo: sp().ropt[z], maal: "to", ved: sp().trukket });
+  assert.deepEqual([sp().fase, sp().maal], ["bingo", "to"]);
+  // Y is back: the shout it owes goes, and counts for the line – last in the room's list.
+  ly.oppe = true;
+  etterPa(py, 5);
+  assert.deepEqual(ly.sendt, [{ bingo: 0, maal: "rekke", ved: m }]);
+  r.trekk(y, ly.sendt[0]);
+  ly.paVei = false;
+  etterPa(py, 5);
+  assert.deepEqual(
+    somJson(sp().vinnere).map((v) => `${v.sete}:${v.maal}`),
+    [`${x}:rekke`, `${z}:to`, `${y}:rekke`],
+  );
+  // It is still Z's bingo that the game waits on, and Y is told that its shout counted.
+  assert.deepEqual([sp().fase, sp().maal], ["bingo", "to"]);
+  assert.match(bbSkjerm(a), new RegExp(`Spiller ${z + 1} har to rekker!`));
+  assert.match(bbSkjerm(py), /Ropet ditt telte: Du hadde også én rekke!/);
+  // «Se kåringen»: Z won the match – not the two with a line, whatever order the list is in.
+  r.trekk(bbLeder(sp()), { slutt: 1 });
+  assert.ok(sp().ferdig);
+  const sene = [r.sen(x), r.sen(z), r.sen((z + 1) % 5)];
+  for (const p of [...r.tlf, ...sene]) {
+    likt(a, p);
+    const html = p.def.skjermer.slutt.vis(p.S);
+    assert.match(html, new RegExp(`<h1[^>]*>Spiller ${z + 1} vinner!</h1>`), "the headline names the winner of the highest goal");
+    const rad = (navn) => html.match(new RegExp(`<li><span class="bb-premie">${navn}</span><span class="bb-vinner">([^<]*)</span>`));
+    assert.equal(rad("Én rekke")[1], `Spiller ${x + 1} og Spiller ${y + 1}`);
+    assert.equal(rad("To rekker")[1], `Spiller ${z + 1}`);
+  }
+  // The winner of the highest goal leaves before the end: then the ones with the goal below won.
+  const r2 = rom("bingoballen", 5, {});
+  const a2 = r2.tlf[0];
+  const s2 = () => a2.S.spill;
+  const [x2, y2] = bbToMedRekke(r2);
+  const m2 = s2().trukket;
+  r2.trekk(x2, { bingo: 0, maal: "rekke", ved: m2 });
+  r2.trekk(bbLeder(s2()), { videre: 0 });
+  const z2 = (() => {
+    for (;;) {
+      const i = bbHar(a2, "to").find((k) => k !== x2 && k !== y2);
+      if (i != null) return i;
+      r2.trekk(bbLeder(s2()), { ball: s2().trukket });
+    }
+  })();
+  r2.trekk(z2, { bingo: s2().ropt[z2], maal: "to", ved: s2().trukket });
+  r2.trekk(y2, { bingo: 0, maal: "rekke", ved: m2 });
+  r2.borte(z2);
+  r2.trekk(bbLeder(s2()), { slutt: 1 });
+  assert.ok(s2().ferdig);
+  const p2 = r2.tlf[x2];
+  assert.match(p2.def.skjermer.slutt.vis(p2.S), new RegExp(`<h1[^>]*>Spiller ${x2 + 1} og Spiller ${y2 + 1} vinner!</h1>`));
+  likt(p2, r2.sen(y2));
+});
+
+test("Bingoballen: however many shouts a phone sends, one is judged per seat per ball for the goal played for, and one per seat for a closed goal – a burst with rising ball counts is one wrong shout, not sixty; a real shout that crossed several balls still counts", () => {
+  const r = rom("bingoballen", 5, {});
+  const a = r.tlf[0];
+  const sp = () => a.S.spill;
+  // Before the first ball: a shout for no balls is a wrong shout like any other – one of them.
+  r.trekk(1, { bingo: 0, maal: "rekke", ved: 0 });
+  assert.deepEqual([sp().rop.sete, sp().rop.ok, sp().rop.mangler, sp().ropt[1]], [1, false, 4, 1]);
+  r.trekk(1, { bingo: 1, maal: "rekke", ved: 0 });
+  assert.equal(sp().ropt[1], 1);
+  for (let i = 0; i < 10; i++) r.trekk(0, { ball: i });
+  const uten = [2, 3, 4].filter((i) => !bbHar(a, "rekke").includes(i));
+  assert.ok(uten.length >= 2, "two cards without a line after ten balls");
+  const [s, s2] = uten;
+  // A modified phone sends ved = 0, 1, 2 … one after another: the first is judged (against the
+  // balls it names: none), the rest were not made after that one was judged.
+  for (let ved = 0; ved <= 10; ved++) r.trekk(s, { bingo: sp().ropt[s], maal: "rekke", ved });
+  assert.equal(sp().ropt[s], 1, "a burst with rising ball counts is one judged shout");
+  assert.deepEqual([sp().rop.sete, sp().rop.ok], [s, false]);
+  // … also when it begins one ball back, as a shout that the last ball crossed would.
+  r.trekk(s2, { bingo: 0, maal: "rekke", ved: 9 });
+  r.trekk(s2, { bingo: 1, maal: "rekke", ved: 10 });
+  assert.equal(sp().ropt[s2], 1);
+  // The next ball: one more each – made after the last one was judged, not before.
+  r.trekk(0, { ball: 10 });
+  r.trekk(s, { bingo: 1, maal: "rekke", ved: 10 });
+  assert.equal(sp().ropt[s], 1);
+  r.trekk(s, { bingo: 1, maal: "rekke", ved: 11 });
+  r.trekk(s, { bingo: 2, maal: "rekke", ved: 11 });
+  assert.equal(sp().ropt[s], 2);
+  assert.equal(sp().vinnere.length, 0);
+  for (const p of r.tlf) likt(a, p);
+  likt(a, r.sen(s));
+  // The phone's own button follows the same rule: its shout for this ball is used.
+  const ps = r.tlf[s];
+  bbMerkAlt(ps);
+  ps.S.gjest.merket = Array.from({ length: 25 }, (_, i) => i); // (the marks are the player's own: a full card)
+  assert.match(bbSkjerm(ps), /<button[^>]*id="bb-bingo"[^>]* disabled|<button[^>]* disabled[^>]*id="bb-bingo"/);
+  r.trekk(0, { ball: 11 });
+  assert.doesNotMatch(bbSkjerm(ps), /<button[^>]*id="bb-bingo"[^>]* disabled|<button[^>]* disabled[^>]*id="bb-bingo"/);
+
+  // ved = 0 in the middle of the game: judged against no balls – wrong, whatever the card has
+  // now – and it is that seat's shout for this ball. After the next ball its real one counts.
+  const r2 = rom("bingoballen", 5, {});
+  const a2 = r2.tlf[0];
+  const t2 = () => a2.S.spill;
+  const x = bbToMedRekke(r2)[0];
+  const m = t2().trukket;
+  // (A shout the rules do not take does not use up the seat's shout for the ball: a ball count
+  // that is negative, not a whole number, a string, or more balls than are drawn – or a goal that
+  // is not reached.)
+  for (const ved of [-1, 1.5, String(m), null, m + 1, 1e9]) r2.trekk(x, { bingo: 0, maal: "rekke", ved });
+  r2.trekk(x, { bingo: 0, maal: "to", ved: m });
+  r2.trekk(x, { bingo: 0, maal: "full", ved: m });
+  assert.deepEqual([t2().ropt[x], t2().sistRop[x], t2().rop], [0, -1, null]);
+  r2.trekk(x, { bingo: 0, maal: "rekke", ved: 0 });
+  assert.deepEqual([t2().rop.ok, t2().rop.mangler, t2().vinnere.length, t2().fase], [false, 4, 0, "trekk"]);
+  r2.trekk(x, { bingo: 1, maal: "rekke", ved: m });
+  assert.deepEqual([t2().ropt[x], t2().vinnere.length], [1, 0]);
+  r2.trekk(0, { ball: m });
+  r2.trekk(x, { bingo: 1, maal: "rekke", ved: m });
+  assert.equal(t2().ropt[x], 1, "not with a ball count from before its last shout was judged");
+  r2.trekk(x, { bingo: 1, maal: "rekke", ved: m + 1 });
+  assert.deepEqual(somJson(t2().vinnere), [{ sete: x, maal: "rekke", ball: m + 1 }]);
+
+  // A closed goal: one judged shout per seat, whatever ball counts it tries.
+  const r3 = rom("bingoballen", 5, {});
+  const a3 = r3.tlf[0];
+  const t3 = () => a3.S.spill;
+  const [x3, y3] = bbToMedRekke(r3);
+  const m3 = t3().trukket;
+  r3.trekk(x3, { bingo: 0, maal: "rekke", ved: m3 });
+  r3.trekk(0, { videre: 0 });
+  const u3 = [0, 1, 2, 3, 4].find((i) => i !== x3 && i !== y3);
+  for (let ved = 0; ved <= m3; ved++) r3.trekk(u3, { bingo: t3().ropt[u3], maal: "rekke", ved });
+  assert.equal(t3().ropt[u3], 1, "a burst for the closed goal is one judged shout");
+  // Y has the line, but spends its one shout for the closed goal on a ball count without it.
+  r3.trekk(y3, { bingo: 0, maal: "rekke", ved: 0 });
+  r3.trekk(y3, { bingo: 1, maal: "rekke", ved: m3 });
+  assert.deepEqual([t3().ropt[y3], t3().vinnere.length], [1, 1]);
+  // Both can still shout for the goal that is played for – with balls from after it opened.
+  r3.trekk(u3, { bingo: 1, maal: "to", ved: m3 - 1 });
+  assert.equal(t3().ropt[u3], 1, "«two lines» was not the goal at that ball count");
+  r3.trekk(u3, { bingo: 1, maal: "to", ved: m3 });
+  assert.deepEqual([t3().ropt[u3], t3().rop.sete, t3().rop.maal], [2, u3, "to"]);
+  for (const p of r3.tlf) likt(a3, p);
+  likt(a3, r3.sen(u3));
+
+  // A real shout from a phone that was off the line over several balls is not caught by the
+  // limit: it is the one that phone owes, and it counts with the balls it names.
+  const r4 = rom("bingoballen", 5, {});
+  const a4 = r4.tlf[0];
+  const t4 = () => a4.S.spill;
+  const y4 = bbToMedRekke(r4)[1];
+  const m4 = t4().trukket;
+  const p4 = r4.tlf[y4];
+  const l4 = medLinje(p4);
+  bbMerkAlt(p4);
+  l4.oppe = false;
+  p4.def.handlinger.bingo(null, null, p4.S);
+  for (let i = 0; i < 4; i++) r4.trekk(0, { ball: m4 + i });
+  l4.oppe = true;
+  etterPa(p4, 5);
+  assert.deepEqual(l4.sendt, [{ bingo: 0, maal: "rekke", ved: m4 }]);
+  r4.trekk(y4, l4.sendt[0]);
+  assert.deepEqual(somJson(t4().vinnere), [{ sete: y4, maal: "rekke", ball: m4 }]);
+  assert.deepEqual([t4().fase, t4().trukket], ["bingo", m4 + 4]);
+});
+
+test("Bingoballen: a shout that is owed does not follow the phone into a new match", () => {
+  const r = rom("bingoballen", 5, {});
+  const y = bbToMedRekke(r)[1];
+  const m = r.tlf[0].S.spill.trukket;
+  const p = r.tlf[y];
+  const l = medLinje(p);
+  bbMerkAlt(p);
+  l.oppe = false;
+  p.def.handlinger.bingo(null, null, p.S);
+  assert.deepEqual(l.lager.r, { bingo: 0, maal: "rekke", ved: m }, "owed, and kept on the phone");
+  // «Ny kamp» while the phone is away: the kit starts the next match on it (the room's new seed).
+  // The old match's store is still on the phone here – the kit would not even hand it out.
+  const okt2 = { n: null, gjenspill: false, meg: y, kamp: 2, fro: 20261116, oppsett: {}, antall: 5, ute: [], rng: null };
+  p.def.nett.start(p.S, okt2);
+  l.oppe = true;
+  p.def.nett.etter(p.S, okt2);
+  assert.deepEqual(l.sendt, [], "nothing of the old match is sent into the new one");
+  assert.doesNotMatch(bbSkjerm(p), /Sender ropet ditt|Ropet ditt går/);
+  // … and the same on a page that is loaded anew in the new match, with the old store.
+  const q = telefon("bingoballen", y, { antall: 5 });
+  const lq = medLinje(q);
+  lq.lager = { n: `brett:20261115`, m: [12], f: 0, r: { bingo: 0, maal: "rekke", ved: m } };
+  q.R.vis = () => {};
+  q.def.nett.start(q.S, okt2);
+  q.def.nett.etter(q.S, okt2);
+  assert.doesNotMatch(bbSkjerm(q), /Sender ropet ditt|Ropet ditt går/);
+  q.def.nett.etter(q.S, okt2);
+  assert.deepEqual(lq.sendt, []);
+  // A stored shout that the rules would not take (a goal that is not reached) is not owed either.
+  const q2 = telefon("bingoballen", y, { antall: 5 });
+  const lq2 = medLinje(q2);
+  lq2.lager = { n: `brett:20261116`, m: [12], f: 0, r: { bingo: 0, maal: "to", ved: 0 } };
+  q2.R.vis = () => {};
+  q2.def.nett.start(q2.S, okt2);
+  q2.def.nett.etter(q2.S, okt2);
+  assert.doesNotMatch(bbSkjerm(q2), /Sender ropet ditt|Ropet ditt går/);
+  assert.deepEqual(lq2.sendt, []);
 });
