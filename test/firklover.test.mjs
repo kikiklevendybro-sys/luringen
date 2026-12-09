@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kontekst = { window: {}, console };
@@ -122,6 +123,22 @@ test("den faste rekkefølgen: de første kløverne endres ikke", () => {
   assert.equal(KLOVERE[1][1].t, "Kortfarger");
   assert.equal(KLOVERE[11][0].t, "Måneder");
   assert.equal(KLOVERE[12][0].t, "Lyskilder");
+});
+
+// The days already played (1 November – 16 December 2026) are locked in every edition: the day's
+// clover is dagens[indeksFor(day, length)], so new clovers may only be appended (or a later one fixed
+// in place). A change that moves or edits a played day fails here.
+test("de spilte dagene (1.11.–16.12.2026) er låst i alle utgaver", () => {
+  const nrFor = (dato) => Math.floor(Date.parse(`${dato}T00:00:00Z`) / 86400000);
+  const LAAST = { nb: "bf78bf568f4dc484", en: "701258a5e3e2e90e", da: "85644a54b253199d" };
+  for (const [sprak, mappe] of [["nb", "data"], ["en", "data.en"], ["da", "data.da"]]) {
+    const k = JSON.parse(readFileSync(join(ROT, `rusj/spill/firklover/${mappe}/klovere.json`), "utf8")).dagens;
+    const dager = [];
+    for (let nr = nrFor("2026-11-01"); nr <= nrFor("2026-12-16"); nr++) dager.push(k[M.indeksFor(nr, k.length)]);
+    assert.equal(dager.length, 46);
+    const fingeravtrykk = createHash("sha256").update(JSON.stringify(dager)).digest("hex").slice(0, 16);
+    assert.equal(fingeravtrykk, LAAST[sprak], `${sprak}: en kløver som alt er spilt, er endret eller flyttet`);
+  }
 });
 
 // The English and Danish editions have their own clovers (data.en/, data.da/): the same rules.
