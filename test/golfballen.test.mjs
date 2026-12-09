@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -80,6 +81,32 @@ test("dealing: six or four cards each, all face down, one card on the discards",
   }
   const r = Golf.nyRunde({ n: 2, var: "fire", regler: { snu: true } }, rng(1));
   assert.equal(r.regler.snu, false, "turning after a throw is a six-card rule");
+});
+
+// Locked before two decks came in: two to four players deal exactly as before from the same seed
+// (one deck, the same shuffle), and whole holes between phone players end exactly as before.
+const fingeravtrykk = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
+test("two to four players: the same deals and the same holes from the same seed as with one deck before", () => {
+  const STOKKET = { "2seks": "da22dbf7888aa109", "2fire": "6516d916b9d86ef6", "3seks": "f6bcf62403ca2ddb", "3fire": "265b7babb454def0", "4seks": "65cf493606247afe", "4fire": "04c8bcf7773efeb7" };
+  const SPILT = { "2seks": "68884bb057d02e29", "2fire": "01b98f0d0c483664", "3seks": "7270a5eb9f2f0ba5", "3fire": "d478c7076665243f", "4seks": "756c6dea4399385d", "4fire": "dac36ef927610f4c" };
+  for (const n of [2, 3, 4])
+    for (const v of ["seks", "fire"]) {
+      const delt = [1, 7, 42, 2026, 99991].map((fro) => {
+        const r = Golf.nyRunde({ n, var: v, regler: {}, giver: fro % n }, rng(fro));
+        return [r.rutenett, r.stokk, r.kast, r.tur];
+      });
+      assert.equal(fingeravtrykk(delt), STOKKET[n + v], `${n} players, ${v}: the deal changed`);
+      const spilt = [3, 11, 500].map((fro) => {
+        const R = rng(fro);
+        const r = Golf.nyRunde({ n, var: v, regler: { snu: fro % 2 === 1 }, giver: fro % n }, R);
+        for (let s = 0; s < 6000 && r.fase === "spill"; s++) {
+          const p = r.tur;
+          Mobil.utfor(r, p, Mobil.velg(r, p, 1 + ((fro + p) % 3), R), R);
+        }
+        return [r.resultat, r.rutenett, r.kast, r.stokk, r.turer];
+      });
+      assert.equal(fingeravtrykk(spilt), SPILT[n + v], `${n} players, ${v}: a hole between phone players changed`);
+    }
 });
 
 test("six cards: turn two first; draw, swap face up, the old card on the discards", () => {

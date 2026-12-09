@@ -2352,6 +2352,43 @@ function golfTrekk(Mobil, sp, rnd) {
   return { [v.type]: 1 };
 }
 
+// Locked before two decks came in: a room of two to four phones deals exactly as before from the
+// room's seed, and the same list of moves plays the same match (a phone with the old code and one
+// with the new agree).
+test("Golfballen: two to four phones deal and play exactly as with one deck before", async () => {
+  const { createHash } = await import("node:crypto");
+  const avtrykk = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
+  const { Mobil } = regler("golfballen", "Golfballen");
+  const LAST = {};
+  for (const n of [2, 3, 4])
+    for (const v of ["seks", "fire"]) {
+      const r = rom("golfballen", n, { var: v, hull: 5, toer: true, snu: v === "seks" });
+      const a = r.tlf[0];
+      const sp = () => a.S.spill;
+      const delt = [somJson(sp().r)];
+      let rnd = 5 + n;
+      const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+      for (let steg = 0; steg < 6000 && !a.def.nett.ferdig(a.S); steg++) {
+        const tur = a.def.nett.tur(a.S);
+        if (tur == null) {
+          r.trekk(0, { hull: sp().hullNr + 1 });
+          delt.push(somJson(sp().r.rutenett));
+          continue;
+        }
+        r.trekk(tur, golfTrekk(Mobil, sp(), tilf));
+      }
+      LAST[n + v] = [avtrykk(delt), avtrykk([sp().poeng, r.logg.length])];
+    }
+  assert.deepEqual(LAST, {
+    "2seks": ["3381e2c7c068e4ed", "15f78764a326fc1e"],
+    "2fire": ["926a3a3d7b49f0c8", "f45458156d217899"],
+    "3seks": ["1036e22ccedb973c", "207990ceaa71f361"],
+    "3fire": ["2811d6d7465d9cf8", "c616d497e1e61b26"],
+    "4seks": ["7c2cb1108a79e2b1", "4dccd9b3b135c521"],
+    "4fire": ["647489ca4706c6c6", "8eec92bc489afdaf"],
+  });
+});
+
 test("Golfballen: five holes of six-card golf on two phones – the same deal, out-of-turn and impossible moves ignored", () => {
   const { Mobil } = regler("golfballen", "Golfballen");
   const r = rom("golfballen", 2, { var: "seks", hull: 5, toer: false, snu: true });
