@@ -13,9 +13,9 @@ ungdomTester({
   felt: "dilemmaer",
   gamle: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "fest", "jul", "sport", "sommer", "jobb", "par", "blikjent"],
   avtrykk: {
-    nb: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 981, kart: "1e947ab060ef6251", trekk: "91e1ffc4712e16e1" },
-    en: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 936, kart: "b941e8b18408afb5", trekk: "7b9855d2a3d59146" },
-    da: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 940, kart: "b9cf6dad5664353f", trekk: "9a9987052de84ded" },
+    nb: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 981, kart: "0584fe359d4bd236", trekk: "a54b1485a3f14310" },
+    en: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 936, kart: "67adad5610baba91", trekk: "c5c123ecb88fe00c" },
+    da: { standard: ["barn", "familie", "mat", "fantasi", "ekkelt", "venner", "sport", "sommer", "jobb", "blikjent"], antall: 940, kart: "5d43b0583e44038d", trekk: "26752412323f6fc0" },
   },
   maks: 62,
   // The hidden heading of the card screen says both options as they are written.
