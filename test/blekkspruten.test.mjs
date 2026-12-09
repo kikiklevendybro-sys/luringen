@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -118,12 +119,29 @@ test("the line logic finds what every placement agrees on", () => {
 });
 
 test("every hand-made picture has exactly one solution, found by logic alone", () => {
-  assert.ok(M.BILDE_IDER.length >= 25);
+  assert.equal(M.BILDE_IDER.length, 80);
   for (const id of M.BILDE_IDER) {
     const b = M.bilde(id);
-    assert.ok([5, 10, 12].includes(b.R) && b.R === b.C, `${id}: størrelse`);
+    assert.ok(M.STORRELSER.includes(b.R) && b.R === b.C, `${id}: størrelse`);
     sjekk(b.R, b.C, b.celler, id);
   }
+});
+
+test("no two hand-made pictures are the same, mirrored or nearly the same", () => {
+  const sett = M.BILDE_IDER.map((id) => [id, M.bilde(id)]);
+  for (let i = 0; i < sett.length; i++)
+    for (let j = i + 1; j < sett.length; j++) {
+      const [a, A] = sett[i];
+      const [b, B] = sett[j];
+      if (A.R !== B.R) continue;
+      const speil = (x) => x.celler.map((_, k) => x.celler[Math.floor(k / x.C) * x.C + (x.C - 1 - (k % x.C))]);
+      const snudd = (x) => x.celler.map((_, k) => x.celler[(x.R - 1 - Math.floor(k / x.C)) * x.C + (k % x.C)]);
+      const begge = (x) => snudd({ ...x, celler: speil(x) });
+      for (const [hva, celler] of [["", B.celler], [" (speilet)", speil(B)], [" (opp ned)", snudd(B)], [" (snudd rundt)", begge(B)]]) {
+        const ulik = A.celler.filter((x, k) => x !== celler[k]).length;
+        assert.ok(ulik > A.R * A.C * 0.12, `${a} og ${b}${hva}: bare ${ulik} ruter skiller`);
+      }
+    }
 });
 
 test("random puzzles: every size, many seeds, exactly one solution", () => {
@@ -160,6 +178,14 @@ test("a date always gives the same puzzle (pinned)", () => {
   const b = M.lagDaglig("2026-11-13", 20770);
   assert.deepEqual(a, b);
   assert.equal(a.celler.join(""), "1100000011110000001101000000101000110001111011011111111111111110110111001000010001111111101111111111");
+});
+
+test("the daily puzzles already played (13 November to 16 December 2026) never change", () => {
+  const dager = [];
+  for (let nr = 20770; dato(nr) <= "2026-12-16"; nr++) dager.push([dato(nr), nr, M.lagDaglig(dato(nr), nr).celler.join("")]);
+  assert.equal(dager.length, 34);
+  const sum = createHash("sha256").update(JSON.stringify(dager)).digest("hex").slice(0, 16);
+  assert.equal(sum, "2131fffcb54ef47e");
 });
 
 test("solved means the inked cells are the picture's; crosses don't count", () => {
