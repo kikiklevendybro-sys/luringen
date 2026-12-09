@@ -11885,6 +11885,14 @@ test("Kunstneren: a drawer who draws without a pause, against the room's rate li
   for (const p of f.tlf) likt(p, f.tlf[0]);
 });
 
+test("Kunstneren: the categories have the same ids in nb, en and da – a phone checks a drawer's start move against its own list, so a room with mixed editions must agree", () => {
+  const ider = (mappe) => JSON.parse(readFileSync(join(ROT, "rusj/spill/kunstneren", mappe, "ord.json"), "utf8")).kategorier.map((k) => k.id);
+  const nb = ider("data");
+  assert.ok(nb.length >= 5);
+  assert.deepEqual(ider("data.en"), nb);
+  assert.deepEqual(ider("data.da"), nb);
+});
+
 test("Kunstneren: nobody waits for ever – a drawer who never starts can be skipped after 45 s, a Hviskeleken drawing goes by itself when its time is up, and those who have delivered can go on without one who never does; that phone's late part is ignored and it joins the next step", async () => {
   const { r, klokke, tlf } = kunstRom(3);
   const [a, b] = tlf;

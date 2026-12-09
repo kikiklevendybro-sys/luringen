@@ -1459,7 +1459,7 @@
     }
     const st = sp.steg[k];
     const navn = hNavn(st.i);
-    const hvem = `<p class="kunst-hvem-liten">${hAvatar(st.i)}<span>${esc(hTegner(k) ? R.t("{navn} tegnet", { navn: "{navn}" }) : R.t("{navn} gjettet", { navn: "{navn}" })).replace("{navn}", `<b>${esc(navn)}</b>`)}</span></p>`;
+    const hvem = `<p class="kunst-hvem-liten">${hAvatar(st.i)}<span>${esc(hTegner(k) ? R.t("{navn} tegnet", { navn: "{navn}" }) : R.t("{navn} gjettet", { navn: "{navn}" })).replace("{navn}", () => `<b>${esc(navn)}</b>`)}</span></p>`;
     if (hTegner(k)) {
       return `<li class="kunst-ledd tegning${klasse}">${hvem}<button type="button" class="kunst-spillknapp" data-h="spill-av" data-v="h${k}" aria-label="${esc(R.t("Spill av tegningen til {navn}", { navn }))}">${visArk("h" + k, R.t("Tegningen til {navn}", { navn }))}<span class="kunst-spill-ikon">${IKON.spill}</span></button></li>`;
     }
@@ -3333,7 +3333,7 @@
     const st = kj.ledd[x];
     const navn = R.navn(st.i);
     const tegning = Array.isArray(st.s);
-    const hvem = `<p class="kunst-hvem-liten">${R.avatar(st.i)}<span>${esc(tegning ? R.t("{navn} tegnet", { navn: "{navn}" }) : R.t("{navn} gjettet", { navn: "{navn}" })).replace("{navn}", `<b>${esc(navn)}</b>`)}</span></p>`;
+    const hvem = `<p class="kunst-hvem-liten">${R.avatar(st.i)}<span>${esc(tegning ? R.t("{navn} tegnet", { navn: "{navn}" }) : R.t("{navn} gjettet", { navn: "{navn}" })).replace("{navn}", () => `<b>${esc(navn)}</b>`)}</span></p>`;
     if (tegning) {
       return `<li class="kunst-ledd tegning${klasse}">${hvem}<button type="button" class="kunst-spillknapp" data-h="spill-av" data-v="k${c}-${x}" aria-label="${esc(R.t("Spill av tegningen til {navn}", { navn }))}">${visArk(`k${c}-${x}`, R.t("Tegningen til {navn}", { navn }))}<span class="kunst-spill-ikon">${IKON.spill}</span></button></li>`;
     }
