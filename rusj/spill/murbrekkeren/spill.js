@@ -727,7 +727,9 @@
     R.vibrer([20, 30, 40]);
     if (h.brett >= 5) R.merke("arkade-murbrekkeren");
     const nesteNr = h.brett + 1;
-    if (nesteNr <= ANTALL && nesteNr > (S.naadd || 1)) S.naadd = nesteNr;
+    // Only a level this player has reached opens the next one. A game saved before December 2026 can
+    // be on a second lap of the old 12 (brett 13 and up, old walls): it must not open new levels.
+    if (nesteNr <= ANTALL && nesteNr > (S.naadd || 1) && h.brett <= (S.naadd || 1)) S.naadd = nesteNr;
     S.lengst = Math.max(S.lengst || 1, h.brett + 1);
     oppdaterHud(S);
     R.lagre();
@@ -988,6 +990,9 @@
       S.rekord = Number.isFinite(S.rekord) && S.rekord > 0 ? Math.floor(S.rekord) : 0;
       S.lengst = Number.isInteger(S.lengst) && S.lengst > 0 && S.lengst < 1000 ? S.lengst : 1;
       S.naadd = Number.isInteger(S.naadd) ? Math.max(1, Math.min(ANTALL, S.naadd)) : 1;
+      // Before December 2026 there were 12 levels, and clearing the last left naadd at 12. Such a
+      // player has cleared it (lengst 13 or more), so level 13 is open. Today naadd is 13 by then.
+      if (S.naadd === 12 && S.lengst >= 13 && ANTALL > 12) S.naadd = 13;
       S.valgt = Number.isInteger(S.valgt) ? Math.max(1, Math.min(S.naadd, S.valgt)) : 1;
       S.spilt = Number.isInteger(S.spilt) && S.spilt >= 0 ? S.spilt : 0;
       if (S.sist && !(Number.isFinite(S.sist.poeng) && Number.isInteger(S.sist.brett))) S.sist = null;

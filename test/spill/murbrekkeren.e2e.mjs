@@ -5,7 +5,7 @@
 // next waits on the paddle; a cleared level shows a card and «Neste brett» goes on; level 5 gives
 // the sticker; the last ball ends the game and the result shows the score and the levels; «Velg
 // brett» starts on a reached level; small phones and a phone on its side fit; home remembers the
-// record; a tampered save is dropped. Runs in every edition: texts in Norwegian only (t.norsk).
+// record; a tampered save is dropped; a save from the 12-level version opens level 13. Runs in every edition: texts in Norwegian only (t.norsk).
 export default async function (t) {
   const st = () => t.js("JSON.parse(JSON.stringify(Rusj.S.spill.st))");
   const status = () => t.js("Rusj.S.spill.status");
@@ -179,4 +179,9 @@ export default async function (t) {
   await t.js(`Rusj.S.spill.st.steiner = [{ x: 1, y: 2, hp: 1, type: "__proto__" }]; Rusj.lagre()`);
   await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
   t.sjekk(!(await t.finnes('[data-h="fortsett"]')) && (await t.tilstand()).spill === null, "En ødelagt lagring ble ikke forkastet");
+
+  // A save from the 12-level version: all 12 cleared (naadd 12, lengst 13) opens level 13
+  await t.js(`Rusj.S.naadd = 12; Rusj.S.lengst = 13; Rusj.S.spill = null; Rusj.lagre()`);
+  await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
+  t.sjekk((await t.tilstand()).naadd === 13, "Brett 13 ble ikke åpnet for en som klarte alle de gamle 12");
 }
