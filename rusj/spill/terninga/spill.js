@@ -323,7 +323,37 @@
     return { hold };
   }
 
-  const Regler = { OVER, KAT, VARIANTER, KAST_PER_TUR, NIVAER, tell, poeng, summer, fullt, kastIgjen, sparesVed, velgFelt, robotValg, besteHold };
+  // ---------- «Dagens Yatzy»: the day's dice (pure) ----------
+  // One player, ordinary Yatzy, and every throw of the day comes from the date alone: throw r
+  // (1–3) of turn t (0–14: the boxes filled so far) lands the same five numbers on every phone, and
+  // a die thrown in place i shows the i-th of them, whatever was held. So the dice are the same for
+  // everyone, and what to hold and where to score is still the player's own game.
+  // FROZEN: a change here changes days already played (test/terninga-dagens.test.mjs locks them).
+  const DAG_VARIANT = "vanlig";
+  function fnv(tekst) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < tekst.length; i++) {
+      h ^= tekst.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
+  }
+  function mulberry(fro) {
+    let a = fro >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // dato "2026-12-10", tur 0–14, kast 1–3 → the five numbers of that throw, place by place.
+  function dagKast(dato, tur, kast) {
+    const tilf = mulberry(fnv(`terninga:dag:${dato}:${tur}:${kast}`));
+    return Array.from({ length: VARIANTER[DAG_VARIANT].terninger }, () => 1 + Math.floor(tilf() * 6));
+  }
+
+  const Regler = { OVER, KAT, VARIANTER, KAST_PER_TUR, NIVAER, tell, poeng, summer, fullt, kastIgjen, sparesVed, velgFelt, robotValg, besteHold, DAG_VARIANT, dagKast };
   window.RusjTerninga = Regler;
 
   const R = window.Rusj;
@@ -362,6 +392,7 @@
   let laas = false; // a box was just filled; wait for the next turn to be drawn
 
   function nyttSpill(S) {
+    byttSpor(S, false); // today's Yatzy, if any, waits in its own slot
     const variant = VARIANTER[S.oppsett.variant] ? S.oppsett.variant : "vanlig";
     const n = VARIANTER[variant].terninger;
     const folk = R.klamp(Number(S.antall) || 1, 1, 6);
@@ -386,6 +417,139 @@
     ruller = false;
     laas = false;
     R.statistikk("start", { variant, spillere: folk, roboter });
+  }
+
+  // ---------- «Dagens Yatzy» and the ordinary game side by side ----------
+  // S.spill is the game on screen; S.parkert the other one (as in Slangen and Bobla). Today's Yatzy
+  // has `dagens` (the date) and `dagNr`; it is one player, ordinary Yatzy, and its dice come from
+  // dagKast(sp.dagens, …) – the day it was started, never the clock, so a game started before
+  // midnight keeps its own day's dice and is logged on that day. One counted game a day: once it is
+  // done, the home screen shows the result and «Del» instead of a new try.
+
+  const erDag = (sp) => !!(sp && sp.dagens);
+  function deler(S) {
+    let fri = null;
+    let dag = null;
+    for (const sp of [S.spill, S.parkert])
+      if (sp) {
+        if (erDag(sp)) dag = dag || sp;
+        else fri = fri || sp;
+      }
+    return { fri, dag };
+  }
+  // Puts the ordinary game (dag false) or today's Yatzy (dag true) on screen; the other one waits.
+  function byttSpor(S, dag) {
+    const d = deler(S);
+    S.spill = dag ? d.dag : d.fri;
+    S.parkert = dag ? d.fri : d.dag;
+  }
+  const dagensSpill = (S) => {
+    const sp = deler(S).dag;
+    return sp && sp.dagens === R.dag().tekst ? sp : null;
+  };
+  const friPagar = (S) => {
+    const sp = deler(S).fri;
+    return !!(sp && !sp.ferdig);
+  };
+  const fylteFelt = (sp) => Object.keys(sp.kort[0]).length;
+  const dagStartet = (sp) => !!(sp && !sp.ferdig && (sp.kast > 0 || fylteFelt(sp) > 0));
+  const tomLogg = () => ({ dager: {}, rekke: 0, beste: 0, sistNr: 0, rekord: 0 });
+  // Days in a row with today's Yatzy played to a full pad; a day skipped (or ended early) starts it over.
+  const dagRekke = (S) => (S.daglig.sistNr >= R.dag().nr - 1 ? S.daglig.rekke || 0 : 0);
+  let nyttDagsresultat = false; // the day's result was just made: celebrate when it shows
+
+  // Today's Yatzy, new: always one player and ordinary Yatzy, whatever the setup says.
+  function nyDag(S) {
+    const d = R.dag();
+    byttSpor(S, true);
+    const n = VARIANTER[DAG_VARIANT].terninger;
+    S.spill = {
+      variant: DAG_VARIANT,
+      antall: 1,
+      mennesker: 1,
+      nivaa: "middels",
+      kort: [{}],
+      spart: [0],
+      tur: 0,
+      terninger: Array.from({ length: n }, nyTerning), // only looks until the first throw
+      vri: Array.from({ length: n }, nyVri),
+      holdt: Array.from({ length: n }, () => false),
+      kast: 0,
+      angre: null,
+      ferdig: false,
+      yatzyer: 0,
+      dagens: d.tekst,
+      dagNr: d.nr,
+    };
+    ruller = false;
+    laas = false;
+    R.statistikk("start", { variant: DAG_VARIANT, spillere: 1, roboter: 0, dagens: true });
+  }
+
+  // Today's Yatzy: the game under way (or a new one) – or the day's result once it is done.
+  function apneDagens(S) {
+    const d = R.dag();
+    if (S.daglig.dager[d.tekst]) return "dagens";
+    const sp = dagensSpill(S);
+    byttSpor(S, true);
+    if (!sp || sp.ferdig) nyDag(S);
+    return "spill";
+  }
+
+  // The day's game is over (a full pad, or «Avslutt» with the points so far): the log, the streak,
+  // the daily best and the front page. The ordinary records are never touched.
+  function ferdigDag(S, sp) {
+    if (!sp || !erDag(sp) || sp.ferdig) return;
+    const d = S.daglig;
+    const sum = summer(sp.variant, sp.kort[0]);
+    const full = fullt(sp.variant, sp.kort[0]);
+    sp.ferdig = true;
+    sp.angre = null;
+    const res = { poeng: sum.total, teller: false };
+    if (!d.dager[sp.dagens]) {
+      // «0 after a loss»: a pad not filled ends the streak; a full one adds to it.
+      d.rekke = full ? (d.sistNr === sp.dagNr - 1 ? d.rekke : 0) + 1 : 0;
+      d.sistNr = Math.max(d.sistNr || 0, sp.dagNr);
+      d.beste = Math.max(d.beste || 0, d.rekke);
+      const gml = d.rekord || 0;
+      d.dager[sp.dagens] = { poeng: sum.total, bonus: !!sum.bonus, yatzy: (sp.kort[0].yatzy || 0) > 0, full };
+      if (full) d.rekord = Math.max(gml, sum.total);
+      const dager = Object.keys(d.dager).sort();
+      for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete d.dager[k];
+      Object.assign(res, { teller: true, gml, nyRekord: full && gml > 0 && sum.total > gml });
+      nyttDagsresultat = true;
+      if (sp.dagens === R.dag().tekst) R.dagligFerdig({ vunnet: full, rekke: d.rekke, res: resTekst(d.dager[sp.dagens]) });
+    }
+    sp.resultat = res;
+    R.statistikk("ferdig", { variant: sp.variant, spillere: 1, roboter: 0, poeng: sum.total, yatzy: sp.yatzyer || 0, komplett: full, dagens: true });
+  }
+
+  // The front page shows how far today's game has come until it is done (rusj/DAGLIG.md).
+  function meldIGang(S) {
+    const sp = dagensSpill(S);
+    if (!sp || sp.ferdig || !fylteFelt(sp) || S.daglig.dager[sp.dagens]) return;
+    const poeng = totalFor(sp, 0);
+    R.dagligIGang({ tekst: R.flertall(poeng, "poeng", "poeng") });
+  }
+
+  // Throws every die that is not held (the first throw of a turn throws all) and returns their
+  // places. Today's Yatzy takes the day's numbers; every other game real random ones.
+  function rull(sp) {
+    if (sp.kast === 0) sp.holdt = sp.holdt.map(() => false);
+    const dag = erDag(sp) ? dagKast(sp.dagens, fylteFelt(sp), sp.kast + 1) : null;
+    const indekser = [];
+    sp.terninger.forEach((v, i) => {
+      if (sp.holdt[i]) return;
+      indekser.push(i);
+      sp.terninger[i] = dag ? dag[i] : nyTerning();
+      sp.vri[i] = nyVri();
+    });
+    if (!indekser.length) return indekser;
+    // A saved roll is used once the three rolls of the turn are gone (six-dice variant).
+    if (sp.kast >= KAST_PER_TUR) sp.spart[sp.tur] = Math.max(0, (sp.spart[sp.tur] || 0) - 1);
+    sp.kast += 1;
+    sp.angre = null; // undo is possible until the next roll
+    return indekser;
   }
 
   const totalFor = (sp, i) => summer(sp.variant, sp.kort[i]).total;
@@ -526,6 +690,7 @@
     const spart = VAR(sp).spar ? sp.spart[sp.tur] || 0 : 0;
     if (sp.kast === 0) {
       if (spart) return R.t("Du har tre kast – og {kast} i tillegg.", { kast: R.flertall(spart, "spart kast", "sparte kast") });
+      if (erDag(sp) && !fylteFelt(sp)) return R.t("Alle får de samme terningene i dag. Tre kast per runde.");
       return sp.antall > 1 ? R.t("Tre kast. Lykke til!") : R.t("Du har tre kast denne runden.");
     }
     if (erRobot(sp, sp.tur) || andresTur(sp)) return rest > 0 ? R.t("{navn} velger hvilke terninger som skal holdes …", { navn: navnFor(sp, sp.tur) }) : R.t("{navn} velger et felt …", { navn: navnFor(sp, sp.tur) });
@@ -534,7 +699,7 @@
   }
 
   function kastKnapp(sp) {
-    if (alleFulle(sp)) return R.ui.knapp(R.t("Se kåringen"), "kaaring", { variant: "stor", ikon: "🏆" });
+    if (alleFulle(sp)) return erDag(sp) ? R.ui.knapp(R.t("Se resultatet"), "kaaring", { variant: "stor", ikon: "📅" }) : R.ui.knapp(R.t("Se kåringen"), "kaaring", { variant: "stor", ikon: "🏆" });
     if (andresTur(sp)) return R.ui.knapp(R.t("{navn} spiller …", { navn: navnFor(sp, sp.tur) }), "kast", { variant: "stor", av: true, ikon: "🎲" });
     const rest = igjen(sp);
     const spart = VAR(sp).spar ? sp.spart[sp.tur] || 0 : 0;
@@ -637,6 +802,7 @@
       R.t("To par må være to ulike tall. Hus er tre like og to like av et annet tall."),
       R.t("Trykket på feil felt? «Angre» tar det tilbake, helt til neste kast."),
       R.t("Med seks terninger er det 20 felt – og kast du ikke bruker, sparer du til senere."),
+      R.t("Dagens Yatzy: én blokk om dagen for deg alene, med de samme terningene for alle. Du får ett forsøk – del resultatet og se hvem som får flest poeng."),
     ],
     ekstraHtml: regelListe(VARIANTER.vanlig),
   };
@@ -872,12 +1038,110 @@
     ferdig: (S) => !!S.spill && (S.spill.ferdig || alleFulle(S.spill)),
   };
 
+  // ---------- «Dagens Yatzy»: dates, the countdown, sharing ----------
+
+  const NAVN = () => (window.RUSJ_SPILL && window.RUSJ_SPILL.navn) || "Terninga";
+  const ADRESSE = (document.querySelector('link[rel="canonical"]') || { href: "https://rusj.no/terninga/" }).href;
+  // On the front page (at most 14 characters): «243 poeng».
+  const resTekst = (e) => R.flertall(e.poeng, "poeng", "poeng");
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «onsdag 9. desember»
+  const ukedag = (tekst) => {
+    const d = ukedagNavn(tekst);
+    return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
+  };
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  // The day as a little calendar page (the button on home, the head of today's game).
+  const kalender = (tekst) => `<span class="tg-kal" aria-hidden="true"><small>${esc(maned(tekst).slice(0, 3))}</small><b>${Number(tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next day's dice (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const tid = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((p) => (tid[p.type] = Number(p.value)));
+    let igjen = 86400 - ((tid.hour % 24) * 3600 + tid.minute * 60 + tid.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="tg-nedtelling">${esc(R.t("Nye terninger om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".tg-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.vis(); // a new day: home offers the new dice, the result screen says they are ready
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // The share: the date, the points, the bonus and a Yatzy (if any) – never a die, never a name.
+  function dagDeling(S, dato) {
+    const e = S.daglig.dager[dato];
+    if (!e) return null;
+    const rekke = dato === R.dag().tekst ? dagRekke(S) : 0;
+    const biter = [R.flertall(e.poeng, "poeng", "poeng")];
+    if (e.bonus) biter.push(R.t("+{n} i bonus", { n: VARIANTER[DAG_VARIANT].bonus }));
+    if (e.yatzy) biter.push(R.t("Yatzy!"));
+    if (!e.full) biter.push(R.t("avsluttet tidlig"));
+    const dager = rekke > 1 ? R.t("{n} dager på rad", { n: rekke }) : "";
+    const hode = `🎲 ${NAVN()} · ${R.t("Dagens Yatzy")} ${kortDato(dato)} · ${biter.join(" · ")}${dager ? ` · 🔥 ${dager}` : ""}`;
+    const tekst = `${hode}${/[.!?]$/.test(hode) ? "" : "."} ${R.t("Klarer du flere poeng med de samme terningene?")}`;
+    const linjer = biter.slice();
+    if (dager) linjer.push(`🔥 ${dager}`);
+    return { tittel: R.t("{navn} – dagens Yatzy", { navn: NAVN() }), tekst, url: ADRESSE + "#utfordring", kort: { tittel: R.t("Dagens Yatzy {dato}", { dato: kortDato(dato) }), linjer } };
+  }
+
   // ---------- Start ----------
+
+  // A saved game (ordinary or today's): true if it can be shown; small things are put right.
+  function gyldigSpill(sp) {
+    if (!sp || typeof sp !== "object") return false;
+    const V = VARIANTER[sp.variant];
+    const ok =
+      V &&
+      Number.isInteger(sp.antall) && sp.antall >= 1 && sp.antall <= 6 &&
+      Array.isArray(sp.kort) && sp.kort.length === sp.antall && sp.kort.every((k) => k && typeof k === "object") &&
+      Array.isArray(sp.terninger) && sp.terninger.length === V.terninger && sp.terninger.every((v) => Number.isInteger(v) && v >= 1 && v <= 6) &&
+      Array.isArray(sp.holdt) && sp.holdt.length === V.terninger &&
+      Number.isInteger(sp.tur) && sp.tur >= 0 && sp.tur < sp.antall &&
+      Number.isInteger(sp.kast) && sp.kast >= 0;
+    if (!ok) return false;
+    if (sp.dagens != null) {
+      // Today's Yatzy: one player, ordinary Yatzy, a date and its day number.
+      if (typeof sp.dagens !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sp.dagens) || !Number.isInteger(sp.dagNr) || sp.variant !== DAG_VARIANT || sp.antall !== 1 || sp.nett) return false;
+      sp.mennesker = 1;
+      if (sp.kast > KAST_PER_TUR) sp.kast = KAST_PER_TUR;
+    }
+    if (!Array.isArray(sp.vri) || sp.vri.length !== V.terninger) sp.vri = sp.terninger.map(() => 0);
+    if (!Array.isArray(sp.spart) || sp.spart.length !== sp.antall) sp.spart = sp.kort.map(() => 0);
+    for (const k of sp.kort) for (const kat of Object.keys(k)) if (!V.alle.includes(kat) || typeof k[kat] !== "number") delete k[kat];
+    if (sp.angre && !(V.alle.includes(sp.angre.kat) && sp.angre.tur < sp.antall)) sp.angre = null;
+    if (!(Number.isInteger(sp.mennesker) && sp.mennesker >= 1 && sp.mennesker <= sp.antall)) sp.mennesker = sp.antall;
+    if (!NIVAER.includes(sp.nivaa)) sp.nivaa = "middels";
+    return true;
+  }
 
   R.start({
     id: "terninga",
     versjon: 1,
-    pagar,
+    // In progress: the ordinary game, or today's Yatzy once it has a throw.
+    pagar: (S) => friPagar(S) || dagStartet(dagensSpill(S)),
     nett: NETT,
 
     tilstand: () => ({
@@ -885,6 +1149,8 @@
       oppsett: { variant: "vanlig", roboter: 0, nivaa: "middels" },
       rekord: {},
       spill: null,
+      parkert: null, // the other game while one is on screen (ordinary or today's Yatzy)
+      daglig: tomLogg(), // today's Yatzy: { dager: { "2026-12-10": { poeng, bonus, yatzy, full } }, rekke, beste, sistNr, rekord }
     }),
 
     lastet(S) {
@@ -894,29 +1160,54 @@
       if (!NIVAER.includes(S.oppsett.nivaa)) S.oppsett.nivaa = "middels";
       if (!S.rekord || typeof S.rekord !== "object") S.rekord = {};
       S.antall = R.klamp(Number(S.antall) || 2, 1, 6);
-      const sp = S.spill;
-      if (sp) {
-        const V = VARIANTER[sp.variant];
-        const ok =
-          V &&
-          Number.isInteger(sp.antall) && sp.antall >= 1 && sp.antall <= 6 &&
-          Array.isArray(sp.kort) && sp.kort.length === sp.antall &&
-          Array.isArray(sp.terninger) && sp.terninger.length === V.terninger && sp.terninger.every((v) => Number.isInteger(v) && v >= 1 && v <= 6) &&
-          Array.isArray(sp.holdt) && sp.holdt.length === V.terninger &&
-          Number.isInteger(sp.tur) && sp.tur >= 0 && sp.tur < sp.antall &&
-          Number.isInteger(sp.kast) && sp.kast >= 0;
-        if (!ok) S.spill = null;
-        else {
-          if (!Array.isArray(sp.vri) || sp.vri.length !== V.terninger) sp.vri = sp.terninger.map(() => 0);
-          if (!Array.isArray(sp.spart) || sp.spart.length !== sp.antall) sp.spart = sp.kort.map(() => 0);
-          for (const k of sp.kort) for (const kat of Object.keys(k)) if (!V.alle.includes(kat) || typeof k[kat] !== "number") delete k[kat];
-          if (sp.angre && !(V.alle.includes(sp.angre.kat) && sp.angre.tur < sp.antall)) sp.angre = null;
-          if (!(Number.isInteger(sp.mennesker) && sp.mennesker >= 1 && sp.mennesker <= sp.antall)) sp.mennesker = sp.antall;
-          if (!NIVAER.includes(sp.nivaa)) sp.nivaa = "middels";
+      // The log of today's Yatzy (a save from before it has none).
+      const d = S.daglig;
+      if (!d || typeof d !== "object" || !d.dager || typeof d.dager !== "object" || Array.isArray(d.dager)) S.daglig = tomLogg();
+      else {
+        const tall = (v) => Math.max(0, Math.floor(Number(v) || 0));
+        let best = 0;
+        for (const k of Object.keys(d.dager)) {
+          const e = d.dager[k];
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !e || typeof e !== "object" || !(Number.isInteger(e.poeng) && e.poeng >= 0)) delete d.dager[k];
+          else {
+            e.bonus = !!e.bonus;
+            e.yatzy = !!e.yatzy;
+            e.full = e.full !== false;
+            if (e.full) best = Math.max(best, e.poeng);
+          }
         }
+        d.rekke = tall(d.rekke);
+        d.beste = Math.max(d.rekke, tall(d.beste));
+        d.sistNr = tall(d.sistNr);
+        d.rekord = Math.max(best, tall(d.rekord));
       }
-      if (S.skjerm === "spill" && !S.spill) S.skjerm = "hjem";
-      if (S.skjerm === "slutt" && !(S.spill && S.spill.ferdig)) S.skjerm = S.spill ? "spill" : "hjem";
+      const idag = R.dag().tekst;
+      const paSkjerm = S.spill;
+      for (const k of ["spill", "parkert"]) {
+        if (S[k] && !gyldigSpill(S[k])) S[k] = null;
+        // Only today's Yatzy is kept (an earlier day's result is in the log already).
+        if (S[k] && erDag(S[k]) && S[k].dagens !== idag) S[k] = null;
+      }
+      // At most one game of each kind; the one on screen first.
+      if (S.spill && S.parkert && erDag(S.spill) === erDag(S.parkert)) S.parkert = null;
+      if (!S.spill) {
+        const { fri, dag } = deler(S);
+        byttSpor(S, !fri && !!dag);
+      }
+      const sp = S.spill;
+      if (["spill", "slutt"].includes(S.skjerm) && (!sp || sp !== paSkjerm)) S.skjerm = "hjem"; // the game on screen is gone
+      if (S.skjerm === "spill" && erDag(sp) && sp.ferdig) S.skjerm = S.daglig.dager[idag] ? "dagens" : "hjem";
+      if (S.skjerm === "slutt" && !(sp && sp.ferdig && !erDag(sp))) S.skjerm = sp && !sp.ferdig ? "spill" : "hjem";
+      if (S.skjerm === "dagens" && !S.daglig.dager[idag]) S.skjerm = "hjem";
+      // The front page reads the daily from the kit's own key: say it again on every load.
+      const lost = S.daglig.dager[idag];
+      if (lost) R.dagligFerdig({ vunnet: lost.full, rekke: S.daglig.rekke, res: resTekst(lost) });
+    },
+
+    // rusj.no/terninga/#dagens (the front page's «Dagens») opens today's Yatzy – or its result.
+    vedHash(S, hash) {
+      if (hash !== "dagens") return null;
+      return apneDagens(S);
     },
 
     regler: REGLER,
@@ -925,17 +1216,43 @@
       hjem: {
         tilbake: "portal",
         vis(S) {
-          const sp = S.spill;
-          visRegelvariant(pagar(S) ? sp.variant : S.oppsett.variant);
+          const sp = deler(S).fri;
+          const pa = friPagar(S);
+          visRegelvariant(pa ? sp.variant : S.oppsett.variant);
           const rek = ["vanlig", "maxi"].filter((v) => S.rekord[v]);
+          const fortsettTekst = pa ? (alleFulle(sp) ? R.t("Fortsett · se kåringen") : R.t("Fortsett · runde {n} av {alle}", { n: runde(sp), alle: VAR(sp).alle.length })) : "";
+          const ekstra = (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const d = R.dag();
+          const lost = S.daglig.dager[d.tekst];
+          const r = dagRekke(S);
+          let knapper;
+          if (!lost) {
+            // Today's Yatzy is the big button until it is played (a running game keeps «Fortsett» on top).
+            const dag = dagensSpill(S);
+            const startet = dagStartet(dag);
+            const poeng = startet ? totalFor(dag, 0) : 0;
+            const under = startet
+              ? R.t("Runde {n} av {alle} · {poeng}", { n: runde(dag), alle: VAR(dag).alle.length, poeng: R.flertall(poeng, "poeng", "poeng") })
+              : `${ukedag(d.tekst)} · ${r > 0 ? `🔥 ${R.t("{dager} på rad", { dager: R.flertall(r, "dag", "dager") })}` : R.t("ett forsøk")}`;
+            const dagKnapp = (pa ? R.ui.knapp2 : R.ui.knapp)("", "dagens", {
+              variant: pa ? "" : "stor",
+              tekstHtml: `${kalender(d.tekst)}<span class="tg-dagknapp"><b>${esc(startet ? R.t("Fortsett dagens Yatzy") : R.t("Dagens Yatzy"))}</b><small>${esc(under)}</small></span>`,
+            });
+            knapper = pa ? R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: dagKnapp + ekstra }) : dagKnapp + R.ui.knapp2(R.t("Nytt spill"), "nytt") + ekstra;
+          } else {
+            // Done today: the result, «Del» and the time to the next dice – no new try.
+            const res = [R.flertall(lost.poeng, "poeng", "poeng"), lost.bonus ? R.t("bonus") : "", lost.yatzy ? R.t("Yatzy!") : ""].filter(Boolean).join(" · ");
+            knapper =
+              R.ui.startKnapper({ pagar: pa, fortsettTekst, ekstraHtml: ekstra }) +
+              `<div class="tg-dagferdig"><p class="tg-daglinje">✓ ${esc(R.t("Dagens Yatzy: {res}", { res }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
+              R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), R.ui.lenke(R.t("Del"), "del-dag")) +
+              nedtellingHtml() +
+              `</div>`;
+          }
           return (
             R.ui.spillhjem({
               slagordHtml: `${esc(R.t("Fem terninger. Tre kast."))}<br><em>${esc(R.t("Jakten på Yatzy!"))}</em>`,
-              knapperHtml: R.ui.startKnapper({
-                pagar: pagar(S),
-                fortsettTekst: pagar(S) ? (alleFulle(sp) ? R.t("Fortsett · se kåringen") : R.t("Fortsett · runde {n} av {alle}", { n: runde(sp), alle: VAR(sp).alle.length })) : "",
-                ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
-              }),
+              knapperHtml: knapper,
               merker: [],
             }) +
             (rek.length
@@ -949,6 +1266,9 @@
               ["0", R.t("reklame")],
             ])
           );
+        },
+        inn(S) {
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
         },
       },
 
@@ -987,12 +1307,14 @@
           visRegelvariant(sp.variant);
           const total = totalFor(sp, sp.tur);
           const ferdig = alleFulle(sp);
+          // Today's Yatzy: the day's calendar page and its name instead of a player.
+          const dag = erDag(sp);
           return `
-            <div class="tg-hode">
-              ${avatarFor(sp, sp.tur, "mid")}
+            <div class="tg-hode${dag ? " dag" : ""}">
+              ${dag ? kalender(sp.dagens) : avatarFor(sp, sp.tur, "mid")}
               <div class="tg-hvem">
-                <p class="etikett">${esc(ferdig ? R.t("Spillet er ferdig") : erRobot(sp, sp.tur) ? R.t("Mobilen · {niva}", { niva: NIVANAVN[sp.nivaa] }) : andresTur(sp) ? R.t("Spiller nå") : sp.antall > 1 ? R.t("Din tur") : R.t("Ditt kast"))}</p>
-                <h1 id="skjerm-tittel">${esc(navnFor(sp, sp.tur))}</h1>
+                <p class="etikett">${esc(ferdig ? R.t("Spillet er ferdig") : dag ? R.t("Samme terninger for alle") : erRobot(sp, sp.tur) ? R.t("Mobilen · {niva}", { niva: NIVANAVN[sp.nivaa] }) : andresTur(sp) ? R.t("Spiller nå") : sp.antall > 1 ? R.t("Din tur") : R.t("Ditt kast"))}</p>
+                <h1 id="skjerm-tittel">${esc(dag ? R.t("Dagens Yatzy") : navnFor(sp, sp.tur))}</h1>
               </div>
               <p class="tg-total"><b>${total}</b><small>${esc(R.t("poeng"))}</small></p>
             </div>
@@ -1011,6 +1333,7 @@
         etter: () => R.terninger.koble(BRETT, { vedSveip: sveipet }),
         inn(S) {
           if (!S.spill) return R.gaTil("hjem");
+          if (erDag(S.spill) && S.spill.ferdig) return R.gaTil(S.daglig.dager[S.spill.dagens] && S.spill.dagens === R.dag().tekst ? "dagens" : "hjem");
           ruller = false;
           laas = false;
           R.holdVaken();
@@ -1081,10 +1404,69 @@
           }
         },
       },
+
+      // The day's result, from the log: the same after a reload or #dagens. The pad is shown while
+      // the day's game is still on this phone.
+      dagens: {
+        tittel: R.t("Dagens Yatzy"),
+        tilbake: "hjem",
+        vis(S) {
+          const d = R.dag();
+          const e = S.daglig.dager[d.tekst];
+          const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+          if (!e)
+            return `
+            <h1 id="skjerm-tittel">${esc(R.t("Dagens Yatzy"))}</h1>
+            <p class="ingress">${esc(R.t("Nye terninger er klare!"))}</p>
+            ${R.ui.dokk(R.ui.knapp(R.t("Dagens Yatzy"), "dagens"), R.ui.lenkerad(R.ui.lenke(R.t("Til Terninga"), "tilbake"), alle))}`;
+          const sp = dagensSpill(S);
+          const res = sp && sp.ferdig && sp.resultat && sp.resultat.teller ? sp.resultat : null;
+          const rekke = dagRekke(S);
+          const tittel = !e.full ? R.t("Godt forsøk!") : res && res.nyRekord ? R.t("Ny rekord på dagens Yatzy!") : e.poeng >= 250 ? R.t("Råsterkt!") : e.poeng >= 200 ? R.t("Godt jobba!") : R.t("Godt kjempa!");
+          const linjer = [R.t("Alle i hele landet får de samme terningene i dag.")];
+          if (res && res.nyRekord) linjer.push(R.t("Forrige rekord på dagens Yatzy: {n}.", { n: res.gml }));
+          else if (e.full && S.daglig.rekord > e.poeng) linjer.push(R.t("Din rekord på dagens Yatzy: {n}.", { n: S.daglig.rekord }));
+          if (!e.full) linjer.push(R.t("Blokka ble ikke full i dag."));
+          const merke = (pa, tekst) => `<li class="${pa ? "pa" : ""}"><span aria-hidden="true">${pa ? "✓" : "–"}</span> ${esc(tekst)}</li>`;
+          const blokk = sp && sp.ferdig ? `<section class="seksjon"><h2>${esc(R.t("Blokka"))}</h2>${tabellHtml(sp, { slutt: true })}</section>` : "";
+          return `
+            ${R.ui.banner({ etikett: `${R.t("Dagens Yatzy")} · ${langDato(d.tekst)}`, tittel, tekst: linjer.join(" "), klasse: "aksent", stemning: e.full && e.poeng >= 200 ? "jubel" : "" })}
+            <p class="tg-sluttpoeng"><b>${e.poeng}</b> ${esc(R.t("poeng"))}</p>
+            <ul class="tg-dagmerker" aria-label="${esc(R.t("Dagens Yatzy"))}">
+              ${merke(e.bonus, R.t("Bonus"))}
+              ${merke(e.yatzy, R.t("Yatzy"))}
+            </ul>
+            <div class="tg-dagboks">
+              ${rekke ? `<p class="tg-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+              ${nedtellingHtml()}
+            </div>
+            ${blokk}
+            ${R.ui.flereSpill({ antall: 1 })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Del resultatet"), "del-dag"), R.ui.lenkerad(R.ui.lenke(R.t("Til Terninga"), "tilbake"), alle))}`;
+        },
+        inn(S) {
+          startNedtelling();
+          if (!nyttDagsresultat) return;
+          nyttDagsresultat = false;
+          const e = S.daglig.dager[R.dag().tekst];
+          // Celebrate in proportion: fanfare for a good full pad, a gentle note otherwise.
+          if (e && e.full && e.poeng >= 200) {
+            R.lyd.fanfare();
+            R.vibrer([40, 60, 120]);
+            R.konfetti();
+          } else {
+            R.lyd.riktig();
+            setTimeout(() => R.lyd.pling(), 260);
+          }
+          const fortsatt = R.vakt();
+          setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
+        },
+      },
     },
 
     handlinger: (H = {
       async nytt(el, e, S) {
+        byttSpor(S, false); // a new game replaces only the ordinary one (today's Yatzy waits beside it)
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S))) || !fortsatt()) return;
         S.spill = null;
@@ -1092,7 +1474,14 @@
       },
       endre: () => R.gaTil("oppsett"),
       fortsett(el, e, S) {
+        byttSpor(S, false);
         if (pagar(S)) R.gaTil("spill");
+      },
+      // Today's Yatzy: the game under way, a new one, or the day's result.
+      dagens: (el, e, S) => R.gaTil(apneDagens(S)),
+      "del-dag"(el, e, S) {
+        const d = dagDeling(S, R.dag().tekst);
+        if (d) R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
       },
       variant(el, e, S) {
         S.oppsett.variant = VARIANTER[el.dataset.v] ? el.dataset.v : "vanlig";
@@ -1167,22 +1556,11 @@
         const vei = sveipKast; // a fling on the tray says where and how hard
         sveipKast = null;
         if (igjen(sp) <= 0) return;
-        if (sp.kast === 0) sp.holdt = sp.holdt.map(() => false);
-        const indekser = [];
-        sp.terninger.forEach((v, i) => {
-          if (sp.holdt[i]) return;
-          indekser.push(i);
-          sp.terninger[i] = nyTerning();
-          sp.vri[i] = nyVri();
-        });
+        const indekser = rull(sp);
         if (!indekser.length) {
           R.toast(R.t("Alle terningene er holdt – slipp én, eller velg et felt"));
           return;
         }
-        // A saved roll is used once the three rolls of the turn are gone (six-dice variant).
-        if (sp.kast >= KAST_PER_TUR) sp.spart[sp.tur] = Math.max(0, (sp.spart[sp.tur] || 0) - 1);
-        sp.kast += 1;
-        sp.angre = null; // undo is possible until the next roll
         R.lagre(); // the result is saved before the dice land: a reload shows where they ended up
         ruller = true;
         const brett = R.$("#tg-brett");
@@ -1268,6 +1646,7 @@
           sp.holdt = sp.holdt.map(() => false);
         }
         R.lagre();
+        if (erDag(sp)) meldIGang(S);
         laas = true;
         const fortsatt = R.vakt();
         await R.vent(R.rolig() || hoppAnim ? 250 : 750);
@@ -1277,7 +1656,7 @@
         R.vis();
         R.toast(melding); // after the redraw, so it sits above the new action area
         if (alleFulle(sp)) {
-          R.si(R.t("Blokka er full. Trykk på «Se kåringen»."));
+          R.si(erDag(sp) ? R.t("Blokka er full. Trykk på «Se resultatet».") : R.t("Blokka er full. Trykk på «Se kåringen»."));
           R.lyd.pling();
         } else if (sp.antall > 1) {
           const hode = R.$(".tg-hode");
@@ -1321,6 +1700,10 @@
       kaaring(el, e, S) {
         const sp = S.spill;
         if (!pagar(S) || !alleFulle(sp) || laas) return;
+        if (erDag(sp)) {
+          ferdigDag(S, sp);
+          return R.gaTil("dagens");
+        }
         if (!paNett(sp)) lagreRekord(S);
         sp.ferdig = true;
         sp.angre = null;
@@ -1332,6 +1715,17 @@
         if (!pagar(S) || ruller || laas) return;
         const fortsatt = R.vakt();
         const tom = sp.kort.every((k) => !Object.keys(k).length);
+        if (erDag(sp)) {
+          // Today's Yatzy: nothing scored yet → it simply waits (the same dice come back); with
+          // points, «Avslutt» makes them the day's one result.
+          if (tom) {
+            byttSpor(S, false);
+            return R.gaTil("hjem");
+          }
+          if (!(await R.bekreft(R.t("Avslutte dagens Yatzy?"), R.t("Poengene så langt blir dagens resultat – du får bare ett forsøk."), R.t("Avslutt"), R.t("Spill videre"))) || !fortsatt() || !pagar(S)) return;
+          ferdigDag(S, sp);
+          return R.gaTil("dagens");
+        }
         if (tom) {
           if (!(await R.bekreft(R.t("Avslutte spillet?"), sp.antall > 1 ? R.t("Ingen har fått poeng ennå. Dere kan alltid starte et nytt.") : R.t("Du har ikke fått poeng ennå. Du kan alltid starte et nytt."), R.t("Avslutt"), R.t("Spill videre"))) || !fortsatt()) return;
           S.spill = null;
@@ -1346,4 +1740,7 @@
       },
     }),
   });
+
+  // For the tests (node:vm): the slots, today's Yatzy and its share.
+  Regler.spill = { deler, byttSpor, nyDag, apneDagens, rull, ferdigDag, dagDeling };
 })();
