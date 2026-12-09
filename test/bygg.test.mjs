@@ -159,18 +159,18 @@ test("the privacy page names the new kinds of anonymous counting in every editio
   }
 });
 
-test("the privacy page's «Spill på nett» says what a move can carry in the games where the players write: short answers (several in one move in Flinkisen), a hint or a secret word (Ballongen)", () => {
+test("the privacy page's «Spill på nett» says what a move can carry in the games where the players write: short answers (several in one move in Flinkisen), claims (Løgnhalsen), a hint or a secret word (Ballongen) – and that the drawings in Kunstneren go through the room and are deleted with it", () => {
   const nb = readFileSync(join(WEB, "personvern/index.html"), "utf8");
   if (!/id="pv-spill-nett"/.test(nb)) return; // (only when the rooms are switched on)
   const sider = {
-    "personvern/index.html": ["I spillene der dere skriver selv, kan et trekk også være korte svar, et hint eller et hemmelig ord som de andre skal gjette (høyst 60 tegn hver) – det havner på mobilene til de andre i rommet, så skriv ikke noe privat.", "ingen konto, ingen chat og ingen fritekst utenom kallenavnet og de korte svarene, hintene og de hemmelige ordene i spillene der dere skriver selv, og vi logger ikke IP-adressen din."],
-    "en/privacy/index.html": ["a move can also be short answers, a clue or a secret word for the others to guess (at most 60 characters each) – it ends up on the phones of the others in the room, so don't write anything private.", "no free text apart from the nickname and the short answers, clues and secret words in the games where you write your own, and we don't log your IP address."],
-    "da/privatliv/index.html": ["kan et træk også være korte svar, et hint eller et hemmeligt ord, som de andre skal gætte (højst 60 tegn hver) – det ender på mobilerne hos de andre i rummet, så skriv ikke noget privat.", "ingen fritekst ud over kaldenavnet og de korte svar, hint og hemmelige ord i de spil, hvor I selv skriver, og vi logger ikke din IP-adresse."],
+    "personvern/index.html": ["I spillene der dere skriver selv, kan et trekk også være korte svar, påstander, et hint eller et hemmelig ord som de andre skal gjette (høyst 60 tegn hver) – det havner på mobilene til de andre i rommet, så skriv ikke noe privat. I Kunstneren og Hviskeleken går tegningene dere lager, gjennom rommet til de andre mobilene, og de slettes sammen med rommet, senest et døgn etter siste aktivitet.", "ingen konto, ingen chat og ingen fritekst utenom kallenavnet og de korte svarene, påstandene, hintene og de hemmelige ordene i spillene der dere skriver selv, og vi logger ikke IP-adressen din."],
+    "en/privacy/index.html": ["a move can also be short answers, statements, a clue or a secret word for the others to guess (at most 60 characters each) – it ends up on the phones of the others in the room, so don't write anything private. In Doodler and Pass the Picture, the drawings you make go through the room to the other phones, and they are deleted with the room, no later than a day after the last activity.", "no free text apart from the nickname and the short answers, statements, clues and secret words in the games where you write your own, and we don't log your IP address."],
+    "da/privatliv/index.html": ["kan et træk også være korte svar, påstande, et hint eller et hemmeligt ord, som de andre skal gætte (højst 60 tegn hver) – det ender på mobilerne hos de andre i rummet, så skriv ikke noget privat. I Kunstneren og Hviskelegen går de tegninger, I laver, gennem rummet til de andre mobiler, og de slettes sammen med rummet, senest et døgn efter sidste aktivitet.", "ingen fritekst ud over kaldenavnet og de korte svar, påstande, hint og hemmelige ord i de spil, hvor I selv skriver, og vi logger ikke din IP-adresse."],
   };
   for (const [fil, tekster] of Object.entries(sider)) {
     const html = tekst(readFileSync(join(WEB, fil), "utf8"));
     for (const t of tekster) assert.ok(html.includes(t), `${fil}: ${t}`);
-    assert.doesNotMatch(html, /korte svar eller et hint|de korte svarene og hintene|short answers or a clue|short answers and clues|de korte svar og hint|være et kort svar,|be a short answer,/, `${fil}: the old sentence is gone`);
+    assert.doesNotMatch(html, /korte svar eller et hint|de korte svarene og hintene|short answers or a clue|short answers and clues|de korte svar og hint|være et kort svar,|be a short answer,|korte svar, et hint|short answers, a clue/, `${fil}: the old sentence is gone`);
   }
 });
 
@@ -947,7 +947,7 @@ test("the games that can be played online are flagged in the game list, and thei
   const liste = readFileSync(join(WEB, "felles/spilliste.js"), "utf8");
   const spill = JSON.parse(liste.slice(liste.indexOf("=") + 1, liste.indexOf(";\nwindow.RUSJ_TAGGSOK")));
   const paNett = spill.filter((g) => g.nett).map((g) => g.id).sort();
-  assert.deepEqual(paNett, ["admiralen", "ballongen", "bedreviteren", "bingoballen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "edderkoppen", "elefanten", "fireren", "fiskeren", "flinkisen", "golfballen", "gradigper", "hjerteknuseren", "hopperen", "hviskeren", "kodeknekkeren", "lasesmeden", "lurendreieren", "lykkegrisen", "makkeren", "meyer", "molla", "narren", "nissen", "pekefingeren", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skjaera", "skronemakeren", "sladrehanken", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vinglepetter", "vriatter"]);
+  assert.deepEqual(paNett, ["admiralen", "ballongen", "bedreviteren", "bingoballen", "bonden", "brevduen", "brikka", "dam", "detektiven", "dobbelsekseren", "dommeren", "edderkoppen", "elefanten", "fireren", "fiskeren", "flinkisen", "golfballen", "gradigper", "hjerteknuseren", "hopperen", "hviskeren", "kodeknekkeren", "kunstneren", "lasesmeden", "lognhalsen", "lurendreieren", "lykkegrisen", "makkeren", "meyer", "molla", "narren", "nissen", "pekefingeren", "pusen", "reversi", "samannen", "samleren", "sauen", "sjakkhesten", "skjaera", "skronemakeren", "sladrehanken", "snekkeren", "spionen", "stigespillet", "tankeleseren", "tavla", "terninga", "tidsmaskinen", "tieren", "varulven", "vinglepetter", "vriatter"]);
   assert.ok(spill.filter((g) => !g.nett).every((g) => !("nett" in g)), "the flag is left out, not false");
   for (const id of spillIder) {
     const html = readFileSync(join(WEB, id, "index.html"), "utf8");

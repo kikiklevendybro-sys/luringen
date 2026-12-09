@@ -195,6 +195,41 @@ html.sl-fast .skjerm {
   font-size: 1.35rem;
 }
 
+/* Today's level: only the first go counts, so the whole level shows before it starts. «Ready?»
+   is a strip over the bottom row only (no stones there; the first fruit sits in the top rows). */
+.sl-status.klar.stripe {
+  padding: 5px;
+}
+
+.sl-status.stripe .sl-statuskort {
+  width: 100%;
+  height: var(--celle, 18px);
+  align-content: center;
+  padding: 0 8px;
+  border-radius: 0 0 13px 13px;
+  box-shadow: inset 0 2px 0 var(--strek);
+  animation: sl-inn-stripe 0.35s ease-out both;
+}
+
+.sl-status.stripe p {
+  overflow: hidden;
+  font-size: min(0.86rem, calc(var(--celle, 18px) * 0.66));
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sl-status.stripe b {
+  color: var(--aksent);
+  font-weight: 900;
+}
+
+@keyframes sl-inn-stripe {
+  from {
+    opacity: 0;
+  }
+}
+
 .sl-statuskort p.sl-fri {
   color: var(--aksent);
   font-size: 0.88rem;
@@ -461,6 +496,100 @@ html.sl-fast .skjerm {
     opacity: 0;
     transform: rotate(8deg) scale(2.4);
   }
+}
+
+/* ---------- Today's level («Dagens bane») ---------- */
+
+/* The big button on home: a little calendar page, the name and one line under it */
+.hjem-knapper .knapp:has(.sl-dagknapp) {
+  gap: 14px;
+  padding-block: 10px;
+}
+
+.sl-dagknapp {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.sl-dagknapp b {
+  font: 900 1.3rem/1.1 var(--font-display);
+}
+
+.sl-dagknapp small {
+  color: var(--blekk-2);
+  font: 800 0.86rem/1.2 var(--font-display);
+}
+
+.sl-kal {
+  display: grid;
+  flex: none;
+  grid-template-rows: auto 1fr;
+  width: 40px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--papir);
+  box-shadow: 0 3px 0 var(--papir-2);
+  color: var(--blekk);
+  text-align: center;
+}
+
+.sl-kal small {
+  padding: 2px 0 1px;
+  background: var(--rosa-dyp, #d61f69);
+  color: #fff;
+  font: 900 0.6rem/1.1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sl-kal b {
+  display: grid;
+  place-items: center;
+  font: 900 1.2rem/1 var(--font-display);
+}
+
+/* «✓ Dagens bane: 12 poeng · 🔥 3 dager på rad» once the day's run is done */
+.sl-daglinje {
+  align-self: center;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--aksent) 60%, var(--strek));
+  color: var(--tekst);
+  font: 800 0.9rem/1.3 var(--font-display);
+  text-align: center;
+}
+
+/* «Ny bane om 05:12:33» – ticks every second */
+.sl-nedtelling {
+  color: var(--tekst-2);
+  font-weight: 700;
+  text-align: center;
+}
+
+.sl-nedtelling b {
+  color: var(--tekst);
+  font: 900 1.3rem/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-dagboks {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.sl-dagrekke {
+  font: 900 1.4rem/1.1 var(--font-display);
+}
+
+.sl-del {
+  display: flex;
+  justify-content: center;
 }
 
 /* ---------- Short and narrow phones ---------- */

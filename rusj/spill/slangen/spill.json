@@ -2,23 +2,23 @@
   "id": "slangen",
   "navn": "Slangen",
   "undertittel": "Snake",
-  "beskrivelse": "Gratis Snake på norsk. Styr slangen med sveip, piler eller tastatur, spis frukt og voks – tre hastigheter, med eller uten vegger, og din egen rekord.",
+  "beskrivelse": "Gratis Snake på norsk. Styr slangen med sveip, piler eller tastatur, spis frukt og voks – tre hastigheter, din egen rekord og en ny bane hver dag.",
   "kort": "Spis, voks og sving – bare ikke bit deg selv i halen!",
   "spillere": [1, 1],
   "alder": 5,
   "minutter": [2, 15],
   "mobiler": "en",
-  "tagger": ["klassiker", "alene", "arkade"],
+  "tagger": ["klassiker", "alene", "daglig", "arkade"],
   "rekkefolge": 31,
   "farge": "#6fe07a",
-  "sok": ["snake", "slangespill", "ormespill", "slange"],
+  "sok": ["snake", "slangespill", "ormespill", "slange", "dagens bane"],
   "alias": ["snake"],
   "i18n": {
     "en": {
       "navn": "Hissy",
       "undertittel": "Snake",
       "kort": "Eat, grow and turn – just don't bite your own tail!",
-      "beskrivelse": "Free Snake in your browser. Steer the snake with swipes, arrows or the keyboard, eat fruit and grow – three speeds, with or without walls, and your own high score.",
+      "beskrivelse": "Free Snake in your browser. Steer with swipes, arrows or the keyboard, eat fruit and grow – three speeds, your own high score and a new level every day.",
       "slug": "hissy",
       "sok": ["snake", "snake game", "classic snake", "nokia snake", "worm game", "hissy"]
     },
@@ -26,7 +26,7 @@
       "navn": "Slangen",
       "undertittel": "Snake",
       "kort": "Spis, voks og drej – bare du ikke bider dig selv i halen!",
-      "beskrivelse": "Gratis Snake direkte i browseren. Styr slangen med swipe, pile eller tastatur, spis frugt og voks – tre hastigheder, med eller uden vægge, og din egen rekord.",
+      "beskrivelse": "Gratis Snake direkte i browseren. Styr slangen med swipe, pile eller tastatur, spis frugt og voks – tre hastigheder, din egen rekord og en ny bane hver dag.",
       "slug": "slangen",
       "sok": ["snake", "slangespil", "snake spil", "nokia snake", "ormespil", "slange"]
     }

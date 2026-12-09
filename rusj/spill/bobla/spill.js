@@ -212,7 +212,12 @@
       const k = nivaFarger(n);
       const rader = nivaRader(n);
       const pal = stokk([1, 2, 3, 4, 5, 6], tilf).slice(0, k);
-      const form = (n - 1) % 6;
+      return fyllBrett(pal, (n - 1) % 6, rader, tilf);
+    }
+
+    // A board of `rader` rows in one of the six shapes, from the kinds in pal.
+    function fyllBrett(pal, form, rader, tilf) {
+      const k = pal.length;
       const b = tomt();
       for (let r = 0; r < rader; r++)
         for (let c = 0; c < bredde(b, r); c++) {
@@ -228,6 +233,36 @@
         }
       for (const [r, c] of flytende(b)) b.rader[r][c] = 0;
       return b;
+    }
+
+    // «Dagens brett»: the board and the order of the bubbles come from the date alone, the same on
+    // every phone. Five kinds and six rows (about level 7), in a shape picked by the date.
+    const DAG_FARGER = 5;
+    const DAG_RADER = 6;
+    function dagOppsett(dato) {
+      const tilf = rng(fnv(`bobla:dag:${dato}`));
+      const pal = stokk([1, 2, 3, 4, 5, 6], tilf).slice(0, DAG_FARGER);
+      const form = heltall(tilf, 6);
+      return { tilf, pal, form };
+    }
+    function dagBrett(dato) {
+      const { tilf, pal, form } = dagOppsett(dato);
+      return fyllBrett(pal, form, DAG_RADER, tilf);
+    }
+    // Bubble number i of the day: a kind from the day's order – or, when that kind is gone from the
+    // board, one of those left (picked the same way on every phone).
+    function dagKule(dato, i, finnes) {
+      const tilf = rng(fnv(`bobla:dag:${dato}:kule:${i}`));
+      const pal = dagOppsett(dato).pal;
+      const f = pal[heltall(tilf, pal.length)];
+      return finnes && finnes.length && !finnes.includes(f) ? finnes[heltall(tilf, finnes.length)] : f;
+    }
+    function dagSpill(dato) {
+      const b = dagBrett(dato);
+      const sp = { modus: "dag", dagens: dato, niva: 0, brett: b, kule: 0, neste: 0, kuleNr: 0, fro: 0, poeng: 0, bom: 0, skudd: 0, sprukket: 0, falt: 0, besteFall: 0, slutt: null, vinkel: 0 };
+      sp.kule = dagKule(dato, sp.kuleNr++, farger(b));
+      sp.neste = dagKule(dato, sp.kuleNr++, farger(b));
+      return sp;
     }
 
     // Endless: a fresh board with four kinds.
@@ -252,7 +287,7 @@
     }
 
     // How many misses before the ceiling comes down (levels) or a new row comes in (endless).
-    const bomGrense = (sp) => (sp.modus === "brett" ? 7 : sp.poeng < 2000 ? 6 : sp.poeng < 6000 ? 5 : sp.poeng < 12000 ? 4 : 3);
+    const bomGrense = (sp) => (sp.modus !== "uendelig" ? 7 : sp.poeng < 2000 ? 6 : sp.poeng < 6000 ? 5 : sp.poeng < 12000 ? 4 : 3);
 
     // The next bubble: a kind that is still on the board (any kind when it is empty).
     function nyKule(b, tilf, k) {
@@ -305,7 +340,7 @@
       const tilf = rng(sp.fro);
       if (tom(b)) {
         h.rent = true;
-        if (sp.modus === "brett") {
+        if (sp.modus !== "uendelig") {
           h.slutt = "vunnet";
           h.bonus = 100 * stjerner(b.tak);
         } else {
@@ -318,7 +353,7 @@
       sp.poeng += h.poeng + h.bonus;
       if (!h.slutt && sp.bom >= bomGrense(sp)) {
         sp.bom = 0;
-        if (sp.modus === "brett") {
+        if (sp.modus !== "uendelig") {
           b.tak += 1;
           h.senket = true;
         } else {
@@ -327,8 +362,17 @@
         }
       }
       if (!h.slutt && overLinja(b)) h.slutt = "tapt";
-      const k = sp.modus === "brett" ? nivaFarger(sp.niva) : uendeligFarger(sp.poeng);
       sp.kule = sp.neste;
+      if (sp.modus === "dag") {
+        // Today's board: the next bubbles in the day's order (never Math.random, never the shots).
+        const finnes = farger(b);
+        sp.neste = dagKule(sp.dagens, sp.kuleNr++, finnes);
+        if (finnes.length && !finnes.includes(sp.kule)) sp.kule = dagKule(sp.dagens, sp.kuleNr++, finnes);
+        sp.vinkel = klampVinkel(v);
+        if (h.slutt) sp.slutt = h.slutt;
+        return h;
+      }
+      const k = sp.modus === "brett" ? nivaFarger(sp.niva) : uendeligFarger(sp.poeng);
       sp.neste = nyKule(b, tilf, k);
       // A kind that is gone from the board is never handed out.
       if (!tom(b)) {
@@ -358,7 +402,7 @@
       return flytende(b).length === 0;
     }
 
-    return { K, LINJE, RH, LINJE_Y, SKYT_Y, HOYDE, TREFF, MAKS, tomt, kopi, skjev, bredde, px, py, naboer, alle, antall, tom, farger, nederst, overLinja, klynge, flytende, fest, bane, fnv, rng, stokk, nivaFarger, nivaRader, nivaBrett, startBrett, uendeligFarger, nyRad, bomGrense, nyKule, nyttSpill, stjerner, skyt, bytt, klampVinkel, gyldigBrett };
+    return { K, LINJE, RH, LINJE_Y, SKYT_Y, HOYDE, TREFF, MAKS, tomt, kopi, skjev, bredde, px, py, naboer, alle, antall, tom, farger, nederst, overLinja, klynge, flytende, fest, bane, fnv, rng, stokk, nivaFarger, nivaRader, nivaBrett, startBrett, uendeligFarger, nyRad, bomGrense, nyKule, nyttSpill, stjerner, skyt, bytt, klampVinkel, gyldigBrett, DAG_FARGER, DAG_RADER, dagBrett, dagKule, dagSpill };
   })();
 
   const R = window.Rusj;
@@ -394,9 +438,48 @@
   // ---------- The game state ----------
 
   const iGang = (sp) => !!(sp && !sp.ferdig && !sp.slutt);
-  const modusTekst = (sp) => (sp.modus === "brett" ? R.t("Brett {n}", { n: sp.niva }) : R.t("Uendelig"));
+  const modusTekst = (sp) => (sp.modus === "dag" ? (sp.ovelse ? R.t("Øving · dagens brett") : R.t("Dagens brett")) : sp.modus === "brett" ? R.t("Brett {n}", { n: sp.niva }) : R.t("Uendelig"));
+
+  // ---------- Today's board and the ordinary game side by side ----------
+
+  const erDag = (sp) => !!(sp && sp.modus === "dag");
+  // The two slots: { fri: the ordinary game (a level or endless), dag: today's board (a try or practice) }.
+  function deler(S) {
+    let fri = null;
+    let dag = null;
+    for (const sp of [S.spill, S.parkert])
+      if (sp) {
+        if (erDag(sp)) dag = dag || sp;
+        else fri = fri || sp;
+      }
+    return { fri, dag };
+  }
+  // Puts the ordinary game (dag false) or today's board (dag true) on screen; the other one waits.
+  function byttSpor(S, dag) {
+    const d = deler(S);
+    S.spill = dag ? d.dag : d.fri;
+    S.parkert = dag ? d.fri : d.dag;
+  }
+  const dagensSpill = (S) => {
+    const sp = deler(S).dag;
+    return sp && sp.dagens === R.dag().tekst ? sp : null;
+  };
+  const tomLogg = () => ({ dager: {}, rekke: 0, beste: 0, sistNr: 0, rekord: 0 });
+  // Days in a row with today's board cleared; a day not cleared (or skipped) starts it over.
+  const dagRekke = (S) => (S.daglig.sistNr >= R.dag().nr - 1 ? S.daglig.rekke || 0 : 0);
+  // The run that counts as today's result (not practice).
+  const tellerIDag = (sp) => !!(sp && sp.modus === "dag" && sp.resultat && sp.resultat.teller);
+  let nyttDagsresultat = false; // the day's result was just made: celebrate when it shows
+  // The number in the top bar's second box: the endless record, the best on a daily board, or (in
+  // practice) today's result.
+  function beste(S, sp) {
+    if (sp.modus !== "dag") return Math.max(S.rekord || 0, sp.poeng);
+    if (sp.ovelse) return (S.daglig.dager[sp.dagens] || {}).poeng || 0;
+    return Math.max(S.daglig.rekord || 0, sp.poeng);
+  }
 
   function nyttSpill(S, modus, niva) {
+    byttSpor(S, false);
     S.spill = Boble.nyttSpill(modus, niva, R.nyttFro());
     S.spill.startRekord = S.rekord || 0;
     anim = null;
@@ -406,12 +489,27 @@
     R.statistikk("start", { modus, niva: S.spill.niva });
   }
 
+  // Today's board: the day's run when today has no result yet, else a practice run.
+  function nyDag(S) {
+    const d = R.dag();
+    byttSpor(S, true);
+    const sp = Boble.dagSpill(d.tekst);
+    sp.dagNr = d.nr;
+    sp.ovelse = !!S.daglig.dager[d.tekst];
+    S.spill = sp;
+    anim = null;
+    sikter = false;
+    pauset = false;
+    las = false;
+    R.statistikk("start", { modus: "dag", ovelse: sp.ovelse });
+  }
+
   // The result, the record and the level progress; saved at once, so a reload or «tilbake»
   // during the last pop never leaves a locked board.
-  function ferdigstill(S) {
-    const sp = S.spill;
+  function ferdigstill(S, sp = S.spill) {
     if (!sp || sp.ferdig || !sp.slutt) return;
     sp.ferdig = true;
+    if (sp.modus === "dag") return ferdigDag(S, sp);
     const res = { slutt: sp.slutt, poeng: sp.poeng };
     if (sp.modus === "brett") {
       if (sp.slutt === "vunnet") {
@@ -433,6 +531,35 @@
     }
     sp.resultat = res;
     R.statistikk("ferdig", { modus: sp.modus, niva: sp.niva, vunnet: sp.slutt === "vunnet", poeng: sp.poeng, skudd: sp.skudd });
+  }
+
+  // Today's board: the first run of the day is the result (the log, the streak, the daily best and
+  // the front page); a run after it is practice and changes nothing but today's practice best. The
+  // level progress, the stars of the levels and the endless record are never touched.
+  function ferdigDag(S, sp) {
+    const d = S.daglig;
+    const vunnet = sp.slutt === "vunnet";
+    const res = { slutt: sp.slutt, poeng: sp.poeng, stjerner: vunnet ? Boble.stjerner(sp.brett.tak) : 0, skudd: sp.skudd, igjen: Boble.antall(sp.brett) };
+    const lost = d.dager[sp.dagens];
+    if (!lost && !sp.ovelse) {
+      // «0 after a loss»: a board not cleared ends the streak; a cleared one adds to it.
+      d.rekke = vunnet ? (d.sistNr === sp.dagNr - 1 ? d.rekke : 0) + 1 : 0;
+      d.sistNr = Math.max(d.sistNr || 0, sp.dagNr);
+      d.beste = Math.max(d.beste || 0, d.rekke);
+      const gml = d.rekord || 0;
+      d.dager[sp.dagens] = { vunnet, stjerner: res.stjerner, poeng: sp.poeng, skudd: sp.skudd, falt: sp.falt, igjen: res.igjen };
+      d.rekord = Math.max(gml, sp.poeng);
+      const dager = Object.keys(d.dager).sort();
+      for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete d.dager[k];
+      Object.assign(res, { teller: true, rekke: d.rekke, gml, nyRekord: sp.poeng > gml && gml > 0 });
+      if (sp.dagens === R.dag().tekst) R.dagligFerdig({ vunnet, rekke: d.rekke, res: resTekst(d.dager[sp.dagens]) });
+    } else {
+      sp.ovelse = true;
+      if (lost) lost.ovelse = Math.max(lost.ovelse || 0, sp.poeng);
+      res.teller = false;
+    }
+    sp.resultat = res;
+    R.statistikk("ferdig", { modus: "dag", vunnet, poeng: sp.poeng, skudd: sp.skudd, ovelse: !res.teller });
   }
 
   // ---------- Drawing ----------
@@ -960,6 +1087,7 @@
     if (sp.slutt) {
       ferdigstill(S);
       las = true;
+      if (tellerIDag(sp)) nyttDagsresultat = true;
     }
     R.lagre();
     tegner.vekk();
@@ -999,7 +1127,7 @@
     if (a.nyeRader) deler.push(R.t("En ny rad kom inn ovenfra."));
     if (!a.slutt && sp && !sp.ferdig) {
       const igjen = Boble.bomGrense(sp) - sp.bom;
-      if (!n && !a.senket && !a.nyeRader) deler.push(sp.modus === "brett" ? R.t("Taket senkes om {n} bom.", { n: igjen }) : R.t("Ny rad om {n} bom.", { n: igjen }));
+      if (!n && !a.senket && !a.nyeRader) deler.push(sp.modus !== "uendelig" ? R.t("Taket senkes om {n} bom.", { n: igjen }) : R.t("Ny rad om {n} bom.", { n: igjen }));
       deler.push(R.t("Neste: {kule}.", { kule: SORT[sp.kule].navn }));
     }
     R.si(deler.join(" "));
@@ -1018,7 +1146,7 @@
         R.lyd.tone(392, 0, 0.18, "triangle", 0.08);
         R.lyd.tone(330, 0.16, 0.24, "triangle", 0.07);
       }
-      setTimeout(() => fortsatt() && R.gaTil("slutt"), R.rolig() ? 500 : 900);
+      setTimeout(() => fortsatt() && R.gaTil(tellerIDag(sp) ? "dagens" : "slutt"), R.rolig() ? 500 : 900);
     }
   }
 
@@ -1040,7 +1168,7 @@
     const p = R.$("#bo-poeng");
     if (p) p.textContent = R.tall(sp.poeng);
     const b = R.$("#bo-beste");
-    if (b) b.textContent = R.tall(Math.max(S.rekord || 0, sp.poeng));
+    if (b) b.textContent = R.tall(beste(S, sp));
     const knapp = R.$(".bo-bytt");
     if (knapp && SORT[sp.neste]) knapp.setAttribute("aria-label", R.t("Bytt boble. Nå: {kule}. Neste: {neste}.", { kule: SORT[sp.kule].navn, neste: SORT[sp.neste].navn }));
     const tekst = R.$("#bo-tekst");
@@ -1054,7 +1182,7 @@
     for (const [r, c] of Boble.alle(b)) tell[b.rader[r][c]] = (tell[b.rader[r][c]] || 0) + 1;
     const liste = Object.keys(tell).map((f) => `${tell[f]} ${SORT[f].navn}`);
     const igjen = Boble.bomGrense(sp) - sp.bom;
-    return `${R.t("{n} boble på brettet:|{n} bobler på brettet:", { n: Boble.antall(b) })} ${liste.join(", ")}. ${R.t("Den nederste er {n} rad over streken.|Den nederste er {n} rader over streken.", { n: Math.max(0, LINJE - Boble.nederst(b)) })} ${sp.modus === "brett" ? R.t("Taket senkes om {n} bom.", { n: igjen }) : R.t("Ny rad om {n} bom.", { n: igjen })}`;
+    return `${R.t("{n} boble på brettet:|{n} bobler på brettet:", { n: Boble.antall(b) })} ${liste.join(", ")}. ${R.t("Den nederste er {n} rad over streken.|Den nederste er {n} rader over streken.", { n: Math.max(0, LINJE - Boble.nederst(b)) })} ${sp.modus !== "uendelig" ? R.t("Taket senkes om {n} bom.", { n: igjen }) : R.t("Ny rad om {n} bom.", { n: igjen })}`;
   }
 
   // ---------- Pause ----------
@@ -1254,12 +1382,99 @@
 
   const stjerneHtml = (n) => `<p class="bo-stjerner" role="img" aria-label="${esc(R.t("{n} av 3 stjerner", { n }))}">${[0, 1, 2].map((i) => `<i class="${i < n ? "pa" : ""}" aria-hidden="true">${STJERNE}</i>`).join("")}</p>`;
 
+  // ---------- Today's board: dates, the countdown, sharing ----------
+
+  const stjerneRad = (n) => STJERNE.repeat(n) + "☆".repeat(3 - n); // sprak-ok
+  // On the front page (at most 14 characters): «★★☆ 1 230» for a cleared board, else the points.
+  const resTekst = (e) => (e.vunnet ? `${stjerneRad(e.stjerner)} ${R.tall(e.poeng)}` : R.flertall(e.poeng, "poeng", "poeng"));
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «onsdag 9. desember»
+  const ukedag = (tekst) => {
+    const d = ukedagNavn(tekst);
+    return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
+  };
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  // Today's date as a little calendar page (the main button on home).
+  const kalender = (d) => `<span class="bo-kal" aria-hidden="true"><small>${esc(maned(d.tekst).slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next board (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const deler = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((p) => (deler[p.type] = Number(p.value)));
+    let igjen = 86400 - ((deler.hour % 24) * 3600 + deler.minute * 60 + deler.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="bo-nedtelling">${esc(R.t("Nytt brett om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".bo-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.vis();
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // The front page shows how far today's run has come until it is done (rusj/DAGLIG.md).
+  function meldIGang(S) {
+    const sp = dagensSpill(S);
+    if (!sp || sp.ovelse || sp.ferdig || sp.slutt || !sp.skudd || S.daglig.dager[sp.dagens]) return;
+    R.dagligIGang({ tekst: R.flertall(sp.poeng, "poeng", "poeng") });
+  }
+
+  // The share: the date, the stars, the points and the shots (or the bubbles left) – nothing else.
+  function dagDeling(S, dato) {
+    const e = S.daglig.dager[dato];
+    if (!e) return null;
+    const rekke = dato === R.dag().tekst ? dagRekke(S) : 0;
+    const poeng = R.flertall(e.poeng, "poeng", "poeng");
+    const dager = rekke > 1 ? R.t("{n} dager på rad", { n: rekke }) : "";
+    const deler = e.vunnet ? [stjerneRad(e.stjerner), poeng, R.flertall(e.skudd, "skudd", "skudd")] : [poeng, R.t("{n} boble igjen|{n} bobler igjen", { n: e.igjen })];
+    const tekst = `🫧 ${R.t("Bobla")} · ${R.t("Dagens brett")} ${kortDato(dato)} · ${deler.join(" · ")}${dager ? ` · 🔥 ${dager}` : ""}. ${R.t("Klarer du det bedre?")}`;
+    const linjer = deler.slice();
+    if (dager) linjer.push(`🔥 ${dager}`);
+    return { tittel: R.t("Bobla – dagens brett"), tekst, url: ADRESSE + "#utfordring", kort: { tittel: R.t("Dagens brett {dato}", { dato: kortDato(dato) }), linjer } };
+  }
+
+  // Today's board: the run under way (or a new one) – or the day's result once it is done.
+  function apneDagens(S) {
+    const d = R.dag();
+    if (S.daglig.dager[d.tekst]) return "dagens";
+    const sp = dagensSpill(S);
+    byttSpor(S, true);
+    if (!sp || sp.ferdig) nyDag(S);
+    return "spill";
+  }
+
   // ---------- Start ----------
 
   function gyldigSpill(sp) {
     if (!sp || typeof sp !== "object") return false;
-    if (sp.modus !== "brett" && sp.modus !== "uendelig") return false;
+    if (sp.modus !== "brett" && sp.modus !== "uendelig" && sp.modus !== "dag") return false;
     if (sp.modus === "brett" && !(Number.isInteger(sp.niva) && sp.niva >= 1 && sp.niva <= 9999)) return false;
+    if (sp.modus === "dag") {
+      if (typeof sp.dagens !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sp.dagens) || !Number.isInteger(sp.dagNr)) return false;
+      sp.kuleNr = Math.max(0, Math.floor(Number(sp.kuleNr) || 0));
+      sp.ovelse = !!sp.ovelse;
+    }
     if (!Boble.gyldigBrett(sp.brett)) return false;
     if (!SORT[sp.kule] || !SORT[sp.neste]) return false;
     for (const k of ["poeng", "bom", "skudd", "sprukket", "falt", "besteFall", "startRekord"]) sp[k] = Math.max(0, Math.floor(Number(sp[k]) || 0));
@@ -1273,9 +1488,21 @@
   R.start({
     id: "bobla",
     versjon: 1,
-    pagar: (S) => iGang(S.spill) && S.spill.skudd > 0,
+    pagar(S) {
+      const fri = deler(S).fri;
+      const dag = dagensSpill(S);
+      return (iGang(fri) && fri.skudd > 0) || (iGang(dag) && dag.skudd > 0);
+    },
 
-    tilstand: () => ({ niva: 1, stjerner: {}, rekord: 0, sist: null, spill: null }),
+    tilstand: () => ({
+      niva: 1,
+      stjerner: {},
+      rekord: 0,
+      sist: null,
+      spill: null,
+      parkert: null, // the other game while one is on screen (ordinary or today's board)
+      daglig: tomLogg(), // today's board: { dager: { "2026-12-09": { vunnet, stjerner, poeng, skudd, falt, igjen, ovelse } }, rekke, beste, sistNr, rekord }
+    }),
 
     lastet(S) {
       S.niva = Math.min(9999, Math.max(1, Math.floor(Number(S.niva) || 1)));
@@ -1289,15 +1516,61 @@
         S.sist.stjerner = Math.min(3, Math.max(0, Math.floor(Number(S.sist.stjerner) || 0)));
         S.sist.poeng = Math.max(0, Math.floor(Number(S.sist.poeng) || 0));
       }
-      if (S.spill && !gyldigSpill(S.spill)) S.spill = null;
-      // A run that ended during the last pop goes to its result.
-      if (S.spill && S.spill.slutt && !S.spill.ferdig) ferdigstill(S);
+      // The log of today's boards (a save from before it has none).
+      const d = S.daglig;
+      if (!d || typeof d !== "object" || !d.dager || typeof d.dager !== "object" || Array.isArray(d.dager)) S.daglig = tomLogg();
+      else {
+        const tall = (v) => Math.max(0, Math.floor(Number(v) || 0));
+        let best = 0;
+        for (const k of Object.keys(d.dager)) {
+          const e = d.dager[k];
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !e || typeof e !== "object" || !(Number.isInteger(e.poeng) && e.poeng >= 0)) delete d.dager[k];
+          else {
+            e.vunnet = !!e.vunnet;
+            e.stjerner = e.vunnet ? Math.min(3, Math.max(1, tall(e.stjerner))) : 0;
+            e.skudd = tall(e.skudd);
+            e.falt = tall(e.falt);
+            e.igjen = tall(e.igjen);
+            if (e.ovelse != null) e.ovelse = tall(e.ovelse);
+            best = Math.max(best, e.poeng);
+          }
+        }
+        d.rekke = tall(d.rekke);
+        d.beste = Math.max(d.rekke, tall(d.beste));
+        d.sistNr = tall(d.sistNr);
+        d.rekord = Math.max(best, tall(d.rekord));
+      }
+      const idag = R.dag().tekst;
+      for (const k of ["spill", "parkert"]) {
+        if (S[k] && !gyldigSpill(S[k])) S[k] = null;
+        // A run that ended during the last pop goes to its result.
+        if (S[k] && S[k].slutt && !S[k].ferdig) ferdigstill(S, S[k]);
+        // Only today's board is kept (an earlier day's result is in the log already).
+        if (S[k] && S[k].modus === "dag" && S[k].dagens !== idag) S[k] = null;
+      }
+      // At most one game of each kind; the one on screen first.
+      if (S.spill && S.parkert && erDag(S.spill) === erDag(S.parkert)) S.parkert = null;
+      if (!S.spill) {
+        const { fri, dag } = deler(S);
+        byttSpor(S, !fri && !!dag);
+      }
       const sp = S.spill;
-      if (S.skjerm === "slutt" && (!sp || !sp.ferdig)) S.skjerm = "hjem";
-      if (S.skjerm === "spill" && (!sp || sp.ferdig)) S.skjerm = sp ? "slutt" : "hjem";
+      const teller = tellerIDag(sp);
+      if (S.skjerm === "slutt" && (!sp || !sp.ferdig || teller)) S.skjerm = teller ? "dagens" : "hjem";
+      if (S.skjerm === "spill" && (!sp || sp.ferdig)) S.skjerm = !sp ? "hjem" : teller ? "dagens" : "slutt";
+      if (S.skjerm === "dagens" && !S.daglig.dager[idag]) S.skjerm = "hjem";
+      // The front page reads the daily from the kit's own key: say it again on every load.
+      const lost = S.daglig.dager[idag];
+      if (lost) R.dagligFerdig({ vunnet: lost.vunnet, rekke: S.daglig.rekke, res: resTekst(lost) });
       anim = null;
       las = false;
       pauset = false;
+    },
+
+    // rusj.no/bobla/#dagens (the front page's «Dagens») opens today's board – or its result.
+    vedHash(S, hash) {
+      if (hash !== "dagens") return null;
+      return apneDagens(S);
     },
 
     regler: {
@@ -1315,6 +1588,7 @@
         R.t("Ombestemt deg? Dra fingeren ned under utskyteren før du slipper, så blir det ikke noe skudd."),
         R.t("Med tastatur: Piltastene sikter (hold Shift for å sikte fint), mellomrom eller Enter skyter, X bytter boble og P gir pause."),
         R.t("Ingen liv og ingenting å kjøpe: Du kan prøve et brett så mange ganger du vil."),
+        R.t("Dagens brett er det samme for alle i hele landet, med boblene i samme rekkefølge. Første forsøk er dagens resultat – etterpå kan du øve så mye du vil."),
       ],
     },
 
@@ -1322,14 +1596,31 @@
       hjem: {
         tilbake: "portal",
         vis(S) {
-          const sp = S.spill;
+          const sp = deler(S).fri;
           const aktiv = iGang(sp) && sp.skudd > 0;
           const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
           const brettene = S.niva > 1 ? R.ui.lenke(R.t("Alle brett"), "brettene") : "";
+          const d = R.dag();
+          const lost = S.daglig.dager[d.tekst];
+          const r = dagRekke(S);
+          const fortsettTekst = aktiv ? R.t("Fortsett · {hva}", { hva: `${modusTekst(sp)}, ${R.flertall(sp.poeng, "poeng", "poeng")}` }) : "";
           let knapper;
-          if (aktiv) {
+          if (!lost) {
+            // Today's board is the big button until the day's run is done; the ordinary game is one tap away.
+            const dag = dagensSpill(S);
+            const pa = iGang(dag) && dag.skudd > 0;
+            const under = pa ? R.t("{poeng} så langt · ett forsøk", { poeng: R.flertall(dag.poeng, "poeng", "poeng") }) : `${ukedag(d.tekst)} · ${r > 0 ? `🔥 ${R.t("{dager} på rad", { dager: R.flertall(r, "dag", "dager") })}` : R.t("ett forsøk")}`;
             knapper =
-              R.ui.knapp(R.t("Fortsett · {hva}", { hva: `${modusTekst(sp)}, ${R.flertall(sp.poeng, "poeng", "poeng")}` }), "fortsett") +
+              R.ui.knapp("", "dagens", {
+                variant: "stor",
+                tekstHtml: `${kalender(d)}<span class="bo-knapp"><b>${esc(pa ? R.t("Fortsett dagens brett") : R.t("Dagens brett"))}</b><small>${esc(under)}</small></span>`,
+              }) +
+              (aktiv
+                ? R.ui.knapp2(fortsettTekst, "fortsett") + R.ui.lenkerad(sp.modus === "brett" ? R.ui.lenke(R.t("Uendelig"), "uendelig") : R.ui.lenke(R.t("Brett {n}", { n: S.niva }), "brett"), brettene, regler)
+                : R.ui.knapp2(R.t("Brett {n}", { n: S.niva }), "brett") + R.ui.lenkerad(R.ui.lenke(R.t("Uendelig"), "uendelig"), brettene, regler));
+          } else if (aktiv) {
+            knapper =
+              R.ui.knapp(fortsettTekst, "fortsett") +
               R.ui.knapp2(sp.modus === "brett" ? R.t("Uendelig") : R.t("Brett {n}", { n: S.niva }), sp.modus === "brett" ? "uendelig" : "brett") +
               R.ui.lenkerad(brettene, regler);
           } else {
@@ -1338,6 +1629,12 @@
               R.ui.knapp2(R.t("Uendelig"), "uendelig") +
               R.ui.lenkerad(brettene, regler);
           }
+          // Once today's board is done: one line with the result, the way to it and the countdown.
+          const dagdel = lost
+            ? `<p class="bo-daglinje">✓ ${esc(R.t("Dagens brett: {res}", { res: lost.vunnet ? `${stjerneRad(lost.stjerner)} · ${R.flertall(lost.poeng, "poeng", "poeng")}` : R.flertall(lost.poeng, "poeng", "poeng") }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
+              R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens")) +
+              nedtellingHtml()
+            : "";
           const s = S.sist;
           const sist = s
             ? s.modus === "brett"
@@ -1351,13 +1648,17 @@
           const linjer = [sist, rekord].filter(Boolean);
           return R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Sikt, skyt og la dem sprette."))}<br><em>${esc(R.t("Tre like – og alt under faller!"))}</em>`,
-            knapperHtml: knapper + (linjer.length ? `<div class="bo-sistlinje">${linjer.map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : ""),
+            knapperHtml: knapper + (linjer.length ? `<div class="bo-sistlinje">${linjer.map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : "") + dagdel,
             merker: [
               ["∞", R.t("brett")],
+              ["1", R.t("nytt hver dag")],
               ["6", R.t("former")],
               ["0", R.t("reklame")],
             ],
           });
+        },
+        inn(S) {
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
         },
       },
 
@@ -1385,15 +1686,17 @@
         vis(S) {
           const sp = S.spill;
           const brett = sp.modus === "brett";
+          // Today's board says what counts: the first try, or practice that counts for nothing.
+          const dagtekst = sp.modus === "dag" ? (sp.ovelse ? R.t("Øving – den teller ikke.") : R.t("Dagens brett: Bare første forsøk teller.")) : "";
           return `
             <h1 class="vh" id="skjerm-tittel">${esc(R.t("Bobla, {hva}", { hva: modusTekst(sp) }))}</h1>
-            <div class="bo-spill">
+            <div class="bo-spill${sp.modus === "dag" ? " dag" : ""}">
               <div class="bo-hud">
                 <span class="bo-stat bo-poengboks"><small>${esc(R.t("Poeng"))}</small><b id="bo-poeng">${R.tall(sp.poeng)}</b></span>
                 ${
                   brett
                     ? `<span class="bo-stat"><small>${esc(R.t("Brett"))}</small><b>${sp.niva}</b></span>`
-                    : `<span class="bo-stat"><small>${esc(R.t("Rekord"))}</small><b id="bo-beste">${R.tall(Math.max(S.rekord || 0, sp.poeng))}</b></span>`
+                    : `<span class="bo-stat"><small>${esc(sp.modus === "dag" && sp.ovelse ? R.t("I dag") : R.t("Rekord"))}</small><b id="bo-beste">${R.tall(beste(S, sp))}</b></span>`
                 }
                 <button class="bo-pause${pauset ? " pauset" : ""}" data-h="pause" aria-label="${esc(pauset ? R.t("Fortsett") : R.t("Pause"))}">${PAUSE}</button>
               </div>
@@ -1405,6 +1708,7 @@
                 </div>
               </div>
               <p class="vh" id="bo-tekst">${esc(brettTekst(sp))}</p>
+              ${dagtekst ? `<p class="bo-dagtekst">${esc(dagtekst)}</p>` : ""}
               <p class="bo-tips" aria-hidden="true"><span class="bo-finger">${esc(R.t("Dra for å sikte – slipp for å skyte"))}</span><span class="bo-tast">${esc(R.t("Piltaster sikter · mellomrom skyter · X bytter"))}</span></p>
             </div>`;
         },
@@ -1420,7 +1724,7 @@
         },
         inn(S) {
           const sp = S.spill;
-          if (!sp || sp.ferdig) return R.gaTil(sp ? "slutt" : "hjem");
+          if (!sp || sp.ferdig) return R.gaTil(!sp ? "hjem" : tellerIDag(sp) ? "dagens" : "slutt");
           anim = null;
           las = false;
           sikter = false;
@@ -1428,7 +1732,8 @@
           if (tegner) tegner.tilpass();
           R.holdVaken();
         },
-        ut() {
+        ut(S) {
+          meldIGang(S);
           anim = null;
           sikter = false;
           pauset = false;
@@ -1447,6 +1752,24 @@
           const r = sp.resultat || { poeng: sp.poeng };
           const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
           const tall = (verdi, tekst, ny) => `<div class="bo-tall${ny ? " ny" : ""}"><b>${verdi}</b><span>${esc(tekst)}</span>${ny ? `<i class="bo-ny">${esc(R.t("Rekord!"))}</i>` : ""}</div>`;
+          if (sp.modus === "dag") {
+            // A practice run on today's board: it counts for nothing, and says so.
+            const vunnet = sp.slutt === "vunnet";
+            const lost = S.daglig.dager[sp.dagens];
+            const linje = lost
+              ? `${R.t("Øvingsrunder teller ikke. Dagens resultat: {res}.", { res: lost.vunnet ? `${stjerneRad(lost.stjerner)} ${R.flertall(lost.poeng, "poeng", "poeng")}` : R.flertall(lost.poeng, "poeng", "poeng") })}${lost.ovelse ? " " + R.t("Beste øving i dag: {n}.", { n: R.tall(lost.ovelse) }) : ""}`
+              : R.t("Øvingsrunder teller ikke.");
+            return `
+              ${R.ui.banner({ etikett: R.t("Øving · dagens brett"), tittel: vunnet ? R.t("Brettet er klart!") : R.t("Nesten!"), tekst: linje, klasse: "aksent", stemning: vunnet ? "jubel" : "" })}
+              ${vunnet ? stjerneHtml(r.stjerner || 1) : ""}
+              <div class="bo-resultat">
+                ${tall(R.tall(sp.poeng), R.t("poeng|poeng", { n: sp.poeng }))}
+                ${tall(R.tall(sp.skudd), R.t("skudd|skudd", { n: sp.skudd }))}
+                ${vunnet ? tall(R.tall(sp.falt), R.t("falt ned|falt ned", { n: sp.falt })) : tall(R.tall(r.igjen || 0), R.t("igjen|igjen", { n: r.igjen || 0 }))}
+              </div>
+              ${R.ui.flereSpill({ antall: 1 })}
+              ${R.ui.dokk(R.ui.knapp(R.t("Øv igjen"), "igjen"), R.ui.lenkerad(lost && sp.dagens === R.dag().tekst ? R.ui.lenke(R.t("Dagens resultat"), "dagens") : "", R.ui.lenke(R.t("Til Bobla"), "tilbake"), alle))}`;
+          }
           if (sp.modus === "brett") {
             const vunnet = sp.slutt === "vunnet";
             const tekst = vunnet ? (r.stjerner === 3 ? R.t("Tre stjerner – helt rått!") : R.t("Godt jobba! Spill igjen for flere stjerner.")) : R.t("Boblene nådde streken. Prøv igjen – du har så mange forsøk du vil.");
@@ -1480,9 +1803,62 @@
           const sp = S.spill;
           if (!sp) return;
           const r = sp.resultat || {};
-          if ((sp.modus === "brett" && sp.slutt === "vunnet") || r.nyRekord || (r.forste && sp.poeng >= 1000)) {
+          if (sp.modus !== "dag" && ((sp.modus === "brett" && sp.slutt === "vunnet") || r.nyRekord || (r.forste && sp.poeng >= 1000))) {
             R.lyd.fanfare();
             if (sp.modus !== "brett" || r.stjerner >= 2) R.konfetti();
+            const fortsatt = R.vakt();
+            setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
+          } else R.lyd.pling();
+        },
+      },
+
+      // The day's result, from the log: the same after practice runs, a reload or #dagens.
+      dagens: {
+        tittel: R.t("Dagens brett"),
+        tilbake: "hjem",
+        vis(S) {
+          const d = R.dag();
+          const e = S.daglig.dager[d.tekst];
+          const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+          if (!e)
+            return `
+            <h1 id="skjerm-tittel">${esc(R.t("Dagens brett"))}</h1>
+            <p class="ingress">${esc(R.t("Et nytt brett er klart!"))}</p>
+            ${R.ui.dokk(R.ui.knapp(R.t("Dagens brett"), "dagens"), R.ui.lenkerad(R.ui.lenke(R.t("Til Bobla"), "tilbake"), alle))}`;
+          const sp = S.spill;
+          const res = sp && sp.dagens === d.tekst && tellerIDag(sp) ? sp.resultat : null;
+          const nyRekord = !!(res && res.nyRekord);
+          const rekke = dagRekke(S);
+          const ov = iGang(dagensSpill(S));
+          const tittel = e.vunnet ? (e.stjerner === 3 ? R.t("Tre stjerner – helt rått!") : R.t("Brettet er klart!")) : R.t("Nesten!");
+          const linjer = [R.t("Alle i hele landet har det samme brettet i dag.")];
+          if (nyRekord) linjer.push(R.t("Forrige rekord på dagens brett: {poeng}.", { poeng: R.flertall(res.gml, "poeng", "poeng") }));
+          else if (S.daglig.rekord > e.poeng) linjer.push(R.t("Din rekord på dagens brett: {poeng}.", { poeng: R.flertall(S.daglig.rekord, "poeng", "poeng") }));
+          if (e.ovelse) linjer.push(R.t("Beste øving i dag: {n}.", { n: R.tall(e.ovelse) }));
+          const tall = (verdi, tekst, ny) => `<div class="bo-tall${ny ? " ny" : ""}"><b>${verdi}</b><span>${esc(tekst)}</span>${ny ? `<i class="bo-ny">${esc(R.t("Rekord!"))}</i>` : ""}</div>`;
+          return `
+            ${R.ui.banner({ etikett: `${R.t("Dagens brett")} · ${langDato(d.tekst)}`, tittel, tekst: linjer.join(" "), klasse: "aksent", stemning: e.vunnet ? "jubel" : "" })}
+            ${e.vunnet ? stjerneHtml(e.stjerner) : ""}
+            <div class="bo-resultat">
+              ${tall(R.tall(e.poeng), R.t("poeng|poeng", { n: e.poeng }), nyRekord)}
+              ${tall(R.tall(e.skudd), R.t("skudd|skudd", { n: e.skudd }))}
+              ${e.vunnet ? tall(R.tall(e.falt), R.t("falt ned|falt ned", { n: e.falt })) : tall(R.tall(e.igjen), R.t("igjen|igjen", { n: e.igjen }))}
+            </div>
+            <div class="bo-dagboks">
+              ${rekke ? `<p class="bo-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+              ${nedtellingHtml()}
+            </div>
+            ${R.ui.flereSpill({ antall: 1 })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Del resultatet"), "del-dag"), R.ui.lenkerad(R.ui.lenke(ov ? R.t("Fortsett øvingen") : R.t("Øv på brettet"), "ov"), R.ui.lenke(R.t("Til Bobla"), "tilbake"), alle))}`;
+        },
+        inn(S) {
+          startNedtelling();
+          if (!nyttDagsresultat) return;
+          nyttDagsresultat = false;
+          const e = S.daglig.dager[R.dag().tekst];
+          if (e && e.vunnet) {
+            R.lyd.fanfare();
+            if (e.stjerner >= 2) R.konfetti();
             const fortsatt = R.vakt();
             setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
           } else R.lyd.pling();
@@ -1491,15 +1867,18 @@
     },
 
     handlinger: (H = {
+      // A new ordinary game replaces only the ordinary one (today's board waits beside it).
       async brett(el, e, S) {
+        const fri = deler(S).fri;
         const fortsatt = R.vakt();
-        if (!(await R.bekreftNytt(iGang(S.spill) && S.spill.skudd > 0)) || !fortsatt()) return;
+        if (!(await R.bekreftNytt(iGang(fri) && fri.skudd > 0)) || !fortsatt()) return;
         nyttSpill(S, "brett", S.niva);
         R.gaTil("spill");
       },
       async uendelig(el, e, S) {
+        const fri = deler(S).fri;
         const fortsatt = R.vakt();
-        if (!(await R.bekreftNytt(iGang(S.spill) && S.spill.skudd > 0)) || !fortsatt()) return;
+        if (!(await R.bekreftNytt(iGang(fri) && fri.skudd > 0)) || !fortsatt()) return;
         nyttSpill(S, "uendelig");
         R.gaTil("spill");
       },
@@ -1507,12 +1886,16 @@
       async "velg-brett"(el, e, S) {
         const n = Math.floor(Number(el.dataset.v));
         if (!(n >= 1 && n <= S.niva)) return;
+        const fri = deler(S).fri;
         const fortsatt = R.vakt();
-        if (!(await R.bekreftNytt(iGang(S.spill) && S.spill.skudd > 0)) || !fortsatt()) return;
+        if (!(await R.bekreftNytt(iGang(fri) && fri.skudd > 0)) || !fortsatt()) return;
         nyttSpill(S, "brett", n);
         R.gaTil("spill");
       },
-      fortsett: (el, e, S) => R.gaTil(iGang(S.spill) ? "spill" : "hjem"),
+      fortsett(el, e, S) {
+        byttSpor(S, false);
+        R.gaTil(iGang(S.spill) ? "spill" : "hjem");
+      },
       neste(el, e, S) {
         const n = S.spill && S.spill.modus === "brett" ? S.spill.niva + 1 : S.niva;
         nyttSpill(S, "brett", Math.min(n, S.niva));
@@ -1520,7 +1903,11 @@
       },
       igjen(el, e, S) {
         const sp = S.spill;
-        if (sp && sp.modus === "brett") nyttSpill(S, "brett", sp.niva);
+        // Practice again on today's board. Past midnight, practice on yesterday's board must never
+        // open the new day's one counted go: home instead, where the new board waits.
+        if (sp && sp.modus === "dag" && sp.dagens !== R.dag().tekst) return R.gaTil("hjem");
+        if (sp && sp.modus === "dag") nyDag(S);
+        else if (sp && sp.modus === "brett") nyttSpill(S, "brett", sp.niva);
         else nyttSpill(S, "uendelig");
         R.gaTil("spill");
       },
@@ -1535,9 +1922,23 @@
         if (r) r.focus({ preventScroll: true });
       },
       bytt: (el, e, S) => bytt(S),
+      // Today's board: the run under way, a new run, or the day's result.
+      dagens: (el, e, S) => R.gaTil(apneDagens(S)),
+      // Practice on today's board once the day's run is done.
+      ov(el, e, S) {
+        if (!S.daglig.dager[R.dag().tekst]) return R.gaTil("hjem"); // the screen is from before midnight
+        const sp = dagensSpill(S);
+        byttSpor(S, true);
+        if (!sp || sp.ferdig) nyDag(S);
+        R.gaTil("spill");
+      },
+      "del-dag"(el, e, S) {
+        const d = dagDeling(S, R.dag().tekst);
+        if (d) R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+      },
       del(el, e, S) {
         const sp = S.spill;
-        if (!sp || !sp.ferdig) return;
+        if (!sp || !sp.ferdig || sp.modus === "dag") return;
         const r = sp.resultat || {};
         const poeng = R.flertall(sp.poeng, "poeng", "poeng");
         if (sp.modus === "brett") {
@@ -1551,4 +1952,7 @@
       },
     }),
   });
+
+  // For the tests (node:vm): the slots, today's board and the share.
+  window.Bobla.spill = { deler, byttSpor, nyDag, nyttSpill, ferdigstill, dagDeling };
 })();
