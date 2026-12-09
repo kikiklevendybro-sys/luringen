@@ -180,5 +180,6 @@
   "Trykk for å se kortene større.": "Tap to see their cards up close.",
   "skjult": "hidden",
   "Øverst: {a}. Nederst: {b}.": "Top row: {a}. Bottom row: {b}.",
-  "Kampen ble for lang for rommet, så den sluttet etter dette hullet.": "The match got too long for the room, so it ended after this hole."
+  "Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet.": "The match got too long to play online, so it ended after this hole.",
+  "Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull. Det hullet teller ikke.": "The match got too long to play online, so it stopped in the middle of a hole. That hole doesn't count."
 }

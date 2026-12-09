@@ -180,5 +180,6 @@
   "Trykk for å se kortene større.": "Tryk for at se kortene større.",
   "skjult": "skjult",
   "Øverst: {a}. Nederst: {b}.": "Øverst: {a}. Nederst: {b}.",
-  "Kampen ble for lang for rommet, så den sluttet etter dette hullet.": "Kampen blev for lang til rummet, så den sluttede efter dette hul."
+  "Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet.": "Kampen blev for lang til at spille online, så den sluttede efter dette hul.",
+  "Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull. Det hullet teller ikke.": "Kampen blev for lang til at spille online, så den stoppede midt i et hul. Det hul tæller ikke."
 }

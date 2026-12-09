@@ -1076,9 +1076,19 @@
   // play, and it drops out of the results.
   const hullRng = (fro) => (k) => R.rng(((fro >>> 0) ^ R.hash("golfballen:" + k)) >>> 0);
   // The room's list holds 2000 moves. Five or more playing nine holes can come near it: from 1700
-  // moves the next hole is not dealt, and the match goes to «Kåringen» (sp.forLang). Two to four
-  // never stop early, exactly as before, so they agree with phones that have the old page.
+  // moves the next hole is not dealt, and the match goes to «Kåringen»; from 1990 it stops at once,
+  // whatever the move (one the game ignores counts in the room's list too), and a hole not played
+  // out does not count – as when too few are left (borte). sp.forLang: "etter" | "midt". Two to
+  // four never stop early, exactly as before, so they agree with phones that have the old page.
   const NETT_TAK = 1700;
+  const NETT_STOPP = 1990;
+  const forLangt = (sp, okt) => sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_STOPP && !kampFerdig(sp);
+  function forLang(S, live) {
+    const sp = S.spill;
+    sp.ferdig = true;
+    sp.forLang = hullFerdig(sp) ? "etter" : "midt";
+    if (live) R.gaTil("slutt");
+  }
   let bygget = false; // the match was just rebuilt from the room's list (see etter)
 
   // Skip the turns of seats that left, as if each had passed (the same on every phone).
@@ -1144,17 +1154,14 @@
     },
     trekk(S, t, sete, okt) {
       const sp = S.spill;
-      if (!paNett(sp) || sp.ferdig || !sp.r || !t || typeof t !== "object" || Array.isArray(t) || sp.ute.includes(sete)) return;
-      const r = sp.r;
+      if (!paNett(sp) || sp.ferdig || !sp.r) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
+      if (forLangt(sp, okt)) return forLang(S, live);
+      if (!t || typeof t !== "object" || Array.isArray(t) || sp.ute.includes(sete)) return;
+      const r = sp.r;
       if ("hull" in t) {
         if (!hullFerdig(sp) || kampFerdig(sp) || t.hull !== sp.hullNr + 1) return;
-        if (sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_TAK) {
-          sp.ferdig = true;
-          sp.forLang = true;
-          if (live) R.gaTil("slutt");
-          return;
-        }
+        if (sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_TAK) return forLang(S, live);
         nyttHull(S, hullRng(okt.fro));
         hoppUte(sp);
         if (hullFerdig(sp)) ferdigHull(S, !live);
@@ -1194,6 +1201,7 @@
       sp.ute.push(sete);
       if (sp.ferdig || kampFerdig(sp)) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
+      if (forLangt(sp, okt)) return forLang(S, live);
       if (inne(sp).length < 2) {
         // Too few left to play on (the room ends such a match itself): over, the hole being played
         // does not count.
@@ -1405,7 +1413,7 @@
           const rader = inne(sp).sort((a, b) => summer[a] - summer[b]);
           return `
             ${R.ui.banner({ tittel, etikett, tekst, stemning: mobilVant || !hull ? "lei" : "jubel" })}
-            ${sp.forLang ? `<p class="hjelp gb-forlang">${esc(R.t("Kampen ble for lang for rommet, så den sluttet etter dette hullet."))}</p>` : ""}
+            ${sp.forLang ? `<p class="hjelp gb-forlang">${esc(sp.forLang === "midt" ? R.t("Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull. Det hullet teller ikke.") : R.t("Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet."))}</p>` : ""}
             <ol class="gb-plasser" aria-label="${esc(R.t("Resultatet"))}">${rader
               .map((p) => `<li class="${summer[p] === best && hull ? "best" : ""}"><span class="gb-nr">${1 + rader.filter((q) => summer[q] < summer[p]).length}</span>${avatar(sp, p)}<b>${esc(navn(sp, p))}</b><span class="gb-sum">${esc(medFortegn(summer[p]))}</span></li>`)
               .join("")}</ol>

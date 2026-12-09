@@ -84,6 +84,30 @@ test("Yatzy: the host starts when two of six are in; earlier and by others is re
   assert.equal(b.av("start").length, 1);
 });
 
+// New pages say how many seats they can play (maks) in «lag» and «bli». The room does not use it
+// yet: with it or without, everything is the same – seats, start, what every phone gets.
+test("«lag» and «bli» with the page's maks: the room works exactly as without", async () => {
+  const utenToken = (m) => JSON.parse(JSON.stringify(m), (k, v) => (k === "token" ? undefined : v));
+  const spill = async (maks) => {
+    const r = nyttRom();
+    await r.rom.reserver();
+    const vert = await koble(r);
+    await vert.send({ h: "lag", spill: "golfballen", oppsett: { var: "seks" }, fro: 77, navn: "Testspiller A", ...(maks ? { maks } : {}) });
+    const ut = [vert];
+    for (const navn of ["Testspiller B", "Testspiller C", "Testspiller D", "Testspiller E"]) {
+      const p = await koble(r);
+      await p.send({ h: "bli", navn, ...(maks ? { maks } : {}) });
+      ut.push(p);
+    }
+    return { r, ut };
+  };
+  const med = await spill(8);
+  const uten = await spill(null);
+  for (let i = 0; i < 5; i++) assert.deepEqual(med.ut[i].mottatt.map(utenToken), uten.ut[i].mottatt.map(utenToken), `phone ${i}`);
+  assert.equal((await med.r.ctx.storage.get("rom")).seter.length, Math.min(5, SPILL.golfballen[1]));
+  assert.equal(med.ut[4].siste.h, SPILL.golfballen[1] === 4 ? "feil" : "rom");
+});
+
 test("a full room says no to a new phone, and closes its socket", async () => {
   const r = await toSpillere();
   const tredje = await koble(r);
