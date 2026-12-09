@@ -42,7 +42,7 @@ test("the query string and the hash are never read", () => {
 test("a room stores the game, setup, seed, seats (token + nickname) and the moves – nothing else", async () => {
   const r = await romMedVert("terninga", { oppsett: { variant: "vanlig" }, fro: 9 });
   const b = await koble(r, { "User-Agent": "HemmeligNettleser/1.0", "CF-Connecting-IP": "203.0.113.77", Cookie: "kari=1" });
-  await b.send({ h: "bli", navn: "Testspiller B" });
+  await b.send({ h: "bli", navn: "Testspiller B", bolge: 1 });
   await r.vert.send({ h: "start" });
   await r.vert.send({ h: "trekk", n: 0, t: { kast: [0, 0, 0, 0, 0] } });
   await b.send({ h: "reaksjon", e: 2 });
@@ -60,7 +60,7 @@ test("a seat's token goes only to its own phone, never to the others", async () 
   const b = await koble(r);
   await b.send({ h: "bli", navn: "Testspiller B" });
   const c = await koble(r);
-  await c.send({ h: "bli", navn: "Testspiller C" });
+  await c.send({ h: "bli", navn: "Testspiller C", bolge: 1 });
   const tokens = r.ctx.storage.data.get("rom").seter.map((s) => s.token);
   for (const [i, p] of [r.vert, b, c].entries()) {
     const fremmede = tokens.filter((_, j) => j !== i);
@@ -70,13 +70,13 @@ test("a seat's token goes only to its own phone, never to the others", async () 
 });
 
 test("a socket without a seat is told nothing: no nicknames, no moves, no new match", async () => {
-  const r = await romMedVert("brevduen");
+  const r = await romMedVert("brevduen", { bolge: 1 });
   const b = await koble(r);
-  await b.send({ h: "bli", navn: "Testspiller B" });
+  await b.send({ h: "bli", navn: "Testspiller B", bolge: 1 });
   // It knows the code and opens the line, but never asks for a seat.
   const lytter = await koble(r);
   const c = await koble(r);
-  await c.send({ h: "bli", navn: "Testspiller C" });
+  await c.send({ h: "bli", navn: "Testspiller C", bolge: 1 });
   await r.vert.send({ h: "start" });
   await b.send({ h: "trekk", n: 0, t: { svar: "et svar bare for rommet" } });
   await c.send({ h: "reaksjon", e: 2 });

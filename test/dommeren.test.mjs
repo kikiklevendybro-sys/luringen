@@ -158,5 +158,5 @@ test("nettrom: et rom deler fra kortene i sin bølge, så en mobil med gammel si
   assert.equal(M.nettBolge({}), 0, "a room from an old page is the first wave");
   assert.equal(M.nettBolge({ bolge: 1 }), 1);
   assert.equal(M.nettBolge({ bolge: 99 }), 0);
-  assert.equal(M.NETT_BOLGE, 0, "rooms keep the first wave until the rooms Worker turns old pages away");
+  assert.equal(M.NETT_BOLGE, 0, "rooms keep the first wave until the rooms Worker with KORT_BOLGE is out");
 });

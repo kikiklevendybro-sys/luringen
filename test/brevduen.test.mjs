@@ -86,8 +86,7 @@ test("a room deals from its wave's questions, so a phone with an old page deals 
     assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, siste, true)), alle, `${mappe}: the newest wave has every question`);
     assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, siste, false)), alle.filter((k) => nr[k][0] === 0), `${mappe}: the newest wave, family only`);
   }
-  // Rooms keep the first wave until the rooms Worker turns pages from before the kit's check away.
-  assert.equal(B.NETT_BOLGE, 0);
+  assert.equal(B.NETT_BOLGE, 0, "rooms keep the first wave until the rooms Worker with KORT_BOLGE is out");
 });
 
 test("answers are cleaned: one line, trimmed, at most 80 characters, never half an emoji", () => {

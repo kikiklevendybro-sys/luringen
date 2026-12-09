@@ -153,8 +153,11 @@
       if (N.ws !== ws) return;
       N.sist = Date.now();
       // maks: the most seats this page can play, so the room can tell an old page from a new one.
-      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn, maks: DEF.maks });
-      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}), maks: DEF.maks });
+      // bolge: the newest wave of cards this page has (nett.bolge), so the room can turn away a page
+      // too old for a game whose cards were replaced (nett/src/oppsett.js, KORT_BOLGE).
+      const bolge = Number.isInteger(DEF.bolge) ? { bolge: DEF.bolge } : {};
+      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn, maks: DEF.maks, ...bolge });
+      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}), maks: DEF.maks, ...bolge });
       // Keep the line open, and notice a line that died quietly (a phone that slept).
       N.pingId = setInterval(() => {
         if (Date.now() - N.sist > 70000) {
@@ -388,6 +391,13 @@
     }
     if (k === "logg") return R.toast(R.t("Kampen har blitt for lang til å spilles videre på nett."));
     if (k === "opptatt") return visFeil("nett");
+    if (k === "gammel") {
+      // The room turns this page away: its cards are older than the room allows. Reload.
+      N.slutt = true;
+      glemOkt();
+      return visFeil("utdatert");
+    }
+    if ((k === "ukjent" || k === "full") && N.feil === "utdatert") return; // the close after «gammel»
     if (k === "ukjent" || k === "full" || k === "startet") {
       N.slutt = true;
       glemOkt();

@@ -12,7 +12,7 @@
 //
 // Deletion: an alarm deletes everything 24 hours after the last activity; a finished match is
 // deleted at once when no phone is left in it; a code nobody opened goes after 10 minutes.
-import { SPILL, GAMMEL_MAKS, FORTSETT, FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS } from "./oppsett.js";
+import { SPILL, GAMMEL_MAKS, KORT_BOLGE, FORTSETT, FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS } from "./oppsett.js";
 import { lesMelding, rensNavn, erFro, kjentSpill, gyldigOppsett, gyldigTrekk, gyldigReaksjon, nyttToken, erToken } from "./protokoll.js";
 
 // Storage: the key "rom" (the room) and one key per move, "t:0000" … "t:1999".
@@ -28,6 +28,8 @@ const harGammel = (spill) => Object.prototype.hasOwnProperty.call(GAMMEL_MAKS, s
 const takFor = (r) => (harGammel(r.spill) ? Math.min(Number.isInteger(r.maks) ? r.maks : GAMMEL_MAKS[r.spill], SPILL[r.spill][1]) : SPILL[r.spill][1]);
 // A page that cannot play `tak` seats: it says fewer, or nothing (a page from before «maks»).
 const kanIkke = (m, tak) => !(Number.isInteger(m.maks) && m.maks >= tak);
+// A page too old for a game's cards (KORT_BOLGE): it says no wave, or one before the oldest allowed.
+const forGammel = (spill, m) => Object.prototype.hasOwnProperty.call(KORT_BOLGE, spill) && !(Number.isInteger(m.bolge) && m.bolge >= KORT_BOLGE[spill]);
 
 // Close codes the phones understand (rusj/kit/nett.js does not reconnect after these).
 export const LUKK = { forlatt: 1000, fort: 4008, erstattet: 4000, slettet: 4001, full: 4003, ukjent: 4004 };
@@ -227,6 +229,10 @@ export class Rom {
     const r = this.rom;
     if (r.spill) return this.send(ws, { h: "feil", kode: "opptatt" });
     if (!kjentSpill(m.spill) || !gyldigOppsett(m.oppsett) || !erFro(m.fro)) return this.send(ws, { h: "feil", kode: "ugyldig" });
+    if (forGammel(m.spill, m)) {
+      this.send(ws, { h: "feil", kode: "gammel" });
+      return this.avvis(ws, "ukjent");
+    }
     const token = nyttToken();
     // A game that has got more seats: an old page's room gets the old cap.
     const tak = harGammel(m.spill) ? { maks: kanIkke(m, SPILL[m.spill][1]) ? GAMMEL_MAKS[m.spill] : SPILL[m.spill][1] } : {};
@@ -253,6 +259,10 @@ export class Rom {
       return;
     }
     if (r.seter.length >= maks) return this.avvis(ws, "full");
+    if (forGammel(r.spill, m)) {
+      this.send(ws, { h: "feil", kode: "gammel" });
+      return this.avvis(ws, "full");
+    }
     if (r.startet) return this.avvis(ws, "startet");
     // An old page into a room with more seats than it can play: «full», which every page shows.
     if (harGammel(r.spill) && maks > GAMMEL_MAKS[r.spill] && kanIkke(m, maks)) return this.avvis(ws, "full");

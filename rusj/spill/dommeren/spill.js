@@ -185,12 +185,14 @@
   // same ones, also a phone with a stored page from before a wave of new cards. NETT_BOLGER: the
   // number of [questions, answers] after each wave (all packs in a row; the grown-up pack is the
   // last, so a wave only adds numbers at the end). A room deals from the cards of its wave
-  // (oppsett.bolge; a room without one is the first wave). NETT_BOLGE, the wave this page hosts with,
-  // stays 0 until the rooms Worker turns pages from before the kit's wave check away.
+  // (oppsett.bolge; a room without one is the first wave). NETT_BOLGE is the wave this page hosts with.
   M.NETT_BOLGER = [
     [150, 375], // the first edition
     [220, 545], // wave 4 (December 2026): the grown-up pack grows
+    [220, 545], // wave 5 (December 2026): flat cards replaced in place (the rooms turn older pages away)
   ];
+  // Rooms host with the first wave until the rooms Worker turns away pages older than wave 5
+  // (nett/src/oppsett.js, KORT_BOLGE, published after this page); then the newest.
   M.NETT_BOLGE = 0;
   M.nettBolge = (o) => (o && Number.isInteger(o.bolge) && o.bolge >= 0 && o.bolge < M.NETT_BOLGER.length ? o.bolge : 0);
   window.RusjDommer = M;

@@ -43,8 +43,8 @@ platform without waking the room; the client sends it every 25 s.
 
 | `h` | Fields | When |
 |---|---|---|
-| `lag` | `spill`, `oppsett` (object ≤ 512 B), `fro` (uint32), `navn`, `maks` | first message of the host, on a code it just got from `POST /rom` |
-| `bli` | `navn`, `token` (optional), `maks` | join a free seat, or take one's own seat back with its token |
+| `lag` | `spill`, `oppsett` (object ≤ 512 B), `fro` (uint32), `navn`, `maks`, `bolge` | first message of the host, on a code it just got from `POST /rom` |
+| `bli` | `navn`, `token` (optional), `maks`, `bolge` | join a free seat, or take one's own seat back with its token |
 | `start` | – | the host (seat 0) starts before every seat is taken (≥ the game's minimum) |
 | `trekk` | `n` (the place the move should get), `t` (any JSON ≤ 1 KB) | a move |
 | `reaksjon` | `e` (0–5) | one of the six preset emoji |
@@ -57,6 +57,13 @@ game that has got more seats (`GAMMEL_MAKS` in `src/oppsett.js`) looks at it: a 
 out (a page from before) or says fewer than the room gives is an old page – its room gets the old
 cap, and a room with more seats answers it `full`. A seat taken back with its token is never
 checked. The room's `maks` in `rom` is that room's cap, fixed when the room is made.
+
+`bolge` (since the card guard, December 2026): the newest wave of cards this page has, its
+`nett.bolge`. Only a game in `KORT_BOLGE` (`src/oppsett.js`) looks at it: a page that leaves it out
+or says less than the game's oldest allowed wave gets `feil` with kode `gammel` (newer pages show
+«Siden er for gammel»), then `lag` is closed as `ukjent` and `bli` as `full` – the codes every page
+shows. A seat taken back with its token is never checked. Raise a game's number when a wave
+replaces cards; publish the pages first.
 
 ### Room → phone
 

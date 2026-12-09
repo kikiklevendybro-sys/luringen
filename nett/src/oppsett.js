@@ -73,6 +73,16 @@ export const SPILL = {
 // sits in a room with more (src/rom.js). Rooms made before rooms knew this keep the old cap too.
 export const GAMMEL_MAKS = { golfballen: 4 };
 
+// Games whose cards change between waves, with the oldest wave of cards a page may play online.
+// Every phone deals a room's cards itself from its own lists, so a stored old page would show
+// other cards with no error. A page says its newest wave («bolge» in lag/bli, its nett.bolge,
+// rusj/kit/nett.js); one that leaves it out (a page from before) or says less than this is turned
+// away: «lag» with «ukjent», «bli» with «full» – the codes every page shows – after a «feil» with
+// kode «gammel», which newer pages show as «Siden er for gammel». A seat taken back with its token
+// is never checked. Raise a game's number when a wave REPLACES cards (cards that are only added
+// are dealt by the room's wave, oppsett.bolge, and need no raise); publish the pages first.
+export const KORT_BOLGE = { brevduen: 1, dommeren: 2, pekefingeren: 1, vinglepetter: 1, sladrehanken: 1 };
+
 // Games where a player who leaves on purpose is skipped and the others play on (party games with
 // many seats). The room then adds a move `{ "$": "borte" }` from that seat to the list, so every
 // phone takes the seat out at the same place in the match; when fewer than the game's minimum (and
