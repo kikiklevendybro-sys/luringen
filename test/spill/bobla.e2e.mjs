@@ -4,7 +4,10 @@
 // (Space); the swap button; a hidden tab pauses; a reload mid-game; back + continue; a cleared level
 // (stars, the next level unlocked, «Alle brett»); the bubbles reaching the line (no lives: try
 // again); level 10 gives the sticker; endless with a record. The board fits on the smallest phones
-// and beside the HUD on a phone on its side.
+// and beside the HUD on a phone on its side. «Dagens brett»: the big button, the board and the
+// bubble order from the date, the ordinary level waiting beside it, a cleared board ends on the
+// day's result (log, front page, streak, countdown), the share (text and the 1080×1350 card), a
+// practice run that counts for nothing, #dagens, and the level still there to continue.
 // Runs in every edition (node test/rusj-e2e.mjs --sprak en bobla): the texts are checked in
 // Norwegian only (t.norsk); elsewhere the numbers, the state and the links (t.forside, t.nokkel).
 import { readFileSync } from "node:fs";
@@ -67,7 +70,7 @@ export default async function (t) {
   await t.start();
   // The install tip (shown at most twice per phone after a good result) would cover the screenshots.
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
-  t.sjekk(!t.norsk || /Brett 1/.test(await t.tekst('[data-h="brett"]')), "Hovedknappen på hjem er ikke «Brett 1»");
+  t.sjekk(!t.norsk || /Brett 1/.test(await t.tekst('[data-h="brett"]')), "Hjem tilbyr ikke «Brett 1»");
   t.sjekk(await t.finnes('[data-h="uendelig"]'), "Mangler «Uendelig» på hjem");
   await t.klikk('[data-h="brett"]');
   await t.vent("document.querySelector('.bo-lerret') && document.querySelector('.bo-lerret').width > 0");
@@ -267,4 +270,105 @@ export default async function (t) {
   await t.js(`(() => { Rusj.S.spill.brett.rader[9][0] = 2; Rusj.lagre(); })()`);
   await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
   t.sjekk((await t.tilstand()).spill === null, "Et ugyldig lagret brett ble lastet");
+
+  // ---------- «Dagens brett» ----------
+  await t.start();
+  await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
+  const dag = await t.js("Rusj.dag()");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp[data-h="dagens"] .bo-kal'), "Dagens brett er ikke hovedknappen på hjemskjermen");
+  t.sjekk(!t.norsk || /Dagens brett/.test(await t.tekst('[data-h="dagens"]')), "Hovedknappen heter ikke «Dagens brett»");
+  await t.bilde("dagens-hjem");
+  // An ordinary level first: it waits while today's board is played.
+  await t.klikk('[data-h="brett"]');
+  await t.vent("document.querySelector('.bo-lerret') && document.querySelector('.bo-lerret').width > 0");
+  await pause();
+  await finger(-0.3);
+  await t.vent("Rusj.S.spill.skudd === 1", 3000);
+  await ro();
+  await t.klikk("#tilbake");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('.bo-lerret') && Rusj.S.spill.modus === 'dag'");
+  await pause();
+  s = await live();
+  const fasit = B.dagBrett(dag.tekst);
+  const finnes = B.farger(fasit);
+  t.sjekk(s.dagens === dag.tekst && !s.ovelse && JSON.stringify(s.brett) === JSON.stringify(fasit) && s.kule === B.dagKule(dag.tekst, 0, finnes) && s.neste === B.dagKule(dag.tekst, 1, finnes), "Dagens brett eller boblene kommer ikke fra datoen");
+  t.sjekk((await t.tilstand()).parkert && (await t.tilstand()).parkert.skudd === 1, "Det vanlige brettet ble ikke tatt vare på");
+  t.sjekk(!t.norsk || ((await t.tekst("#topp-tittel")).trim().toLowerCase() === "dagens brett" && /Bare første forsøk teller/.test(await t.tekst(".bo-dagtekst"))), "Dagens brett sier ikke hva som teller");
+  await t.bilde("dagens-start");
+  // One shot, then back: the front page knows it is under way.
+  await finger(0.25);
+  await t.vent("Rusj.S.spill.skudd === 1", 3000);
+  await ro();
+  s = await live();
+  t.sjekk(s.kuleNr === 3, `Neste boble kom ikke fra dagens rekkefølge (${s.kuleNr})`);
+  await t.klikk("#tilbake");
+  let felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").bobla`);
+  t.sjekk(felles && felles.pagar && felles.pagar.nr === dag.nr && !felles.nr, `Forsiden får ikke vite at dagens brett er i gang (${JSON.stringify(felles)})`);
+  t.sjekk(!t.norsk || /Fortsett dagens brett/.test(await t.tekst('[data-h="dagens"]')), "Hjem tilbyr ikke å fortsette dagens brett");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('.bo-lerret') && Rusj.S.spill.modus === 'dag'");
+  // A board one shot from cleared: the shot pops the last three, and the day's result follows.
+  const siste = brett(["11......"]);
+  await sett({ brett: siste, kule: 1, neste: 1, bom: 0, poeng: 400, skudd: 9 });
+  await finger(mot(siste, 0, 2));
+  await t.vent("document.querySelector('.skjerm-dagens')", 8000);
+  await t.sov(700);
+  let alt = await t.tilstand();
+  const e = alt.daglig.dager[dag.tekst];
+  t.sjekk(e && e.vunnet && e.stjerner === 3 && e.poeng >= 430 && e.skudd === 10 && alt.daglig.rekke === 1 && alt.daglig.rekord === e.poeng, `Dagens brett ble ikke lagret som dagens resultat: ${JSON.stringify(alt.daglig)}`);
+  t.sjekk(alt.niva === 1 && JSON.stringify(alt.stjerner) === "{}" && !alt.rekord && !alt.sist, "Dagens brett rørte brettene, stjernene eller rekorden");
+  felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").bobla`);
+  t.sjekk(felles && felles.nr === dag.nr && felles.vunnet === true && felles.rekke === 1 && /^★★★ /.test(felles.res), `Forsiden får ikke resultatet (${JSON.stringify(felles)})`);
+  t.sjekk(/^\d\d:\d\d:\d\d$/.test(await t.tekst(".bo-nedtelling b")) && (t.norsk ? /1 dag på rad/ : /1/).test(await t.tekst(".bo-dagrekke")) && (await t.finnes(".bo-stjerner")), "Resultatet mangler nedtelling, rekke eller stjerner");
+  await t.bilde("dagens-resultat", true);
+  // Share: the date, the stars, the points and the shots, the challenge link – nothing else.
+  await t.js("window.__delt = null; navigator.canShare = () => false; navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 300);
+  const delt = await t.js("window.__delt");
+  const delTekst = delt ? `${delt.text || ""}` : "";
+  t.sjekk((t.norsk ? /Bobla · Dagens brett \d+\.\d+ · ★★★ · .*poeng · 10 skudd/ : /\d+\/\d+ · ★★★ · .* · 10 /).test(delTekst) && delt.url.endsWith("/#utfordring"), `«Del resultatet» deler feil (${JSON.stringify(delt)})`);
+  await t.js("window.__delt = null; navigator.canShare = (d) => !!(d && d.files && d.files.length); navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 100);
+  await t.vent("window.__delt", 5000);
+  const kort = await t.js(`(async () => {
+    const d = window.__delt;
+    const f = d.files && d.files[0];
+    if (!f) return { feil: "ingen fil" };
+    const bm = await createImageBitmap(f);
+    const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+    return { type: f.type, b: bm.width, h: bm.height, tekst: d.text, b64 };
+  })()`);
+  t.sjekk(kort && kort.type === "image/png" && kort.b === 1080 && kort.h === 1350 && kort.tekst.endsWith("#utfordring"), `Delingskortet er ikke en PNG på 1080×1350 med lenken: ${JSON.stringify({ ...kort, b64: undefined })}`);
+  // DELKORT=<folder>: keep the card to look at.
+  if (kort && kort.b64 && process.env.DELKORT) {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.DELKORT, { recursive: true });
+    writeFileSync(`${process.env.DELKORT}/bobla-dagens-${t.sprak}.png`, Buffer.from(kort.b64, "base64"));
+  }
+  // Practice: it counts for nothing. A miss that brings the ceiling over the line ends it.
+  await t.klikk('[data-h="ov"]');
+  await t.vent("document.querySelector('.bo-lerret') && Rusj.S.spill.ovelse");
+  await pause();
+  t.sjekk(!t.norsk || ((await t.tekst("#topp-tittel")).trim().toLowerCase() === "øving · dagens brett" && /Øving – den teller ikke/.test(await t.tekst(".bo-dagtekst")) && /i dag/i.test(await t.tekst(".bo-hud"))), "Øvingen er ikke merket som øving");
+  await t.bilde("dagens-ovelse");
+  const lang = brett(Array.from({ length: 11 }, (_, r) => `...${r % 4 < 2 ? 2 : 3}....`));
+  await sett({ brett: lang, kule: 1, neste: 1, bom: 6, poeng: 70, skudd: 5 });
+  await finger(-0.6);
+  await t.vent("document.querySelector('.skjerm-slutt')", 8000);
+  alt = await t.tilstand();
+  t.sjekk(alt.daglig.dager[dag.tekst].poeng === e.poeng && alt.daglig.dager[dag.tekst].ovelse === 70 && alt.daglig.rekke === 1, `Øvingen endret dagens resultat: ${JSON.stringify(alt.daglig)}`);
+  t.sjekk(!t.norsk || /Øvingsrunder teller ikke\. Dagens resultat: ★★★/.test(await t.tekst(".banner")), "Resultatet av øvingen sier ikke at den ikke teller");
+  await t.bilde("dagens-ovelse-slutt", true);
+  // #dagens: the day's result, also after practice and a reload.
+  await t.lastSide(t.side + "#dagens", "document.querySelector('.skjerm-dagens')");
+  t.sjekk((await t.tekst(".bo-tall b")).replace(/\D/g, "") === String(e.poeng), "#dagens åpnet ikke dagens resultat");
+  // Home: the day's line, and the level still there to continue.
+  await t.klikk("#tilbake");
+  t.sjekk((t.norsk ? /✓ Dagens brett: ★★★/ : /✓ .*★★★/).test(await t.tekst(".bo-daglinje")) && (await t.finnes(".bo-nedtelling b")), "Hjem viser ikke at dagens brett er tatt");
+  await t.bilde("dagens-hjem-ferdig");
+  await t.klikk('.hjem-knapper [data-h="fortsett"]');
+  await t.vent("document.querySelector('.bo-lerret')");
+  s = await live();
+  t.sjekk(s.modus === "brett" && s.niva === 1 && s.skudd === 1, "«Fortsett» ga ikke det vanlige brettet tilbake");
 }
