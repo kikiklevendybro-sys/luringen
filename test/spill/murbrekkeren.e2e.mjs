@@ -140,7 +140,7 @@ export default async function (t) {
   await t.klikk('[data-h="velg"]');
   await t.vent("document.querySelector('.mu-brettvalg')");
   t.sjekk(!t.norsk || (await t.tekst("#skjerm h1")) === "Gjør klart", "Oppsettet heter ikke «Gjør klart»");
-  t.sjekk((await t.antall('[data-h="brettvalg"]:not([disabled])')) === 6 && (await t.antall('[data-h="brettvalg"][disabled]')) === 6, "Feil antall brett å velge mellom");
+  t.sjekk((await t.antall('[data-h="brettvalg"]:not([disabled])')) === 6 && (await t.antall('[data-h="brettvalg"][disabled]')) === 34, "Feil antall brett å velge mellom");
   await t.klikk('[data-h="brettvalg"][data-v="4"]');
   t.sjekk(await t.finnes('[data-h="brettvalg"][data-v="4"][aria-pressed="true"]'), "Brett 4 ble ikke valgt");
   t.sjekk(await t.friForDokk('[data-h="brettvalg"][aria-pressed="true"]'), "Det valgte brettet ligger bak dokken");

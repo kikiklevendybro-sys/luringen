@@ -1,6 +1,6 @@
 /* Murbrekkeren — brick breaker.
    A paddle at the bottom, a ball, and a wall of bricks. Drag anywhere on the board (or under it)
-   to move the paddle, let go to send the ball; arrow keys and space work too. Twelve levels, then
+   to move the paddle, let go to send the ball; arrow keys and space work too. Forty levels, then
    they come round again, faster. Hard bricks take two hits, steel never breaks, and bricks with a
    star drop a capsule: a wider paddle, two extra balls, a slower ball or an extra life. Three balls.
 
@@ -13,7 +13,7 @@
    where it lands: straight up in the middle, up to 60° at the ends, so the player aims. Every
    paddle hit speeds the ball up a little, up to the level's top speed; each level starts a little
    faster (215 → 300 units a second). The capsules and the launch angle come from a seed kept in
-   the state (mulberry32). Unit tests let an autopilot clear all twelve levels. */
+   the state (mulberry32). Unit tests let an autopilot clear all forty levels. */
 (function () {
   "use strict";
 
@@ -52,7 +52,35 @@
       [Rt.t("Labyrinten"), ["1111111111", "..SS..SS..", "2222+22222", "S...SS...S", "3333333+33", "..S....S.."]],
       [Rt.t("Regnbuen"), ["..111111..", ".22222222.", "333.++.333", "44..55..44", "5..6666..5", "..66..66.."]],
       [Rt.t("Borgen"), ["S.S....S.S", "SSS.HH.SSS", "S3S4444S3S", "S3S4+44S3S", "S3S4444S3S", "SHHHHHHHHS"]],
-      [Rt.t("Finalen"), ["HHHHHHHHHH", "1234561234", "HHH+HH+HHH", "5612345612", "HHHHHHHHHH", "S...SS...S"]],
+      [Rt.t("Bløtkaka"), ["HHHHHHHHHH", "1234561234", "HHH+HH+HHH", "5612345612", "HHHHHHHHHH", "S...SS...S"]],
+      [Rt.t("Havet"), ["..66....66", ".6556..655", "6544+66544", "54334554+3", "43..3443..", "3....33..."]],
+      [Rt.t("Skyene"), [".55....66.", "5555..6666", "55+5..66+6", "5555..6666", "..........", "...4444...", "..444444..", "...4+44..."]],
+      [Rt.t("Pyramiden"), ["....HH....", "...3333...", "..22+222..", ".33333333.", "2222+22222", "3333333333"]],
+      [Rt.t("Juletreet"), ["....33....", "....44....", "...4144...", "..444434..", "...4+44...", "..441444..", ".44344414.", "444444+444", "....HH...."]],
+      [Rt.t("Pakken"), ["..33..33..", "...3HH3...", ".66633666.", ".66633666.", ".33333333.", ".6+633666.", ".66633+66.", ".66633666."]],
+      [Rt.t("Nordlyset"), ["..44......", ".444.....4", "446644..44", "465+644446", "65..5644+5", "5....5665.", "......55..", "...S...S..", "..SSS.SSS."]],
+      [Rt.t("Romvesenet"), ["4........4", ".4......4.", "..444444..", ".44444444.", "44H4HH4H44", ".44444444.", "..4+44+4..", ".4.4..4.4.", "4.4....4.4"]],
+      [Rt.t("Sola"), ["3...33...3", ".3.3333.3.", "..33HH33..", "3333++3333", "..33HH33..", ".3.3333.3.", "3...33...3"]],
+      [Rt.t("Fluesoppen"), ["...1111...", ".11H11111.", "1111111H11", "11H1111111", "1111+11H11", "....33....", "....33....", "...3+33..."]],
+      [Rt.t("Toget"), [".HH.......", ".HH....555", "5555555565", "5+55555555", "5555555+55", ".HH.HH.HH."]],
+      [Rt.t("Spøkelset"), ["...5555...", "..555555..", ".55555555.", ".5HH55HH5.", ".5HH55HH5.", ".55555555.", ".555+5555.", ".55555+55.", ".55.55.55."]],
+      [Rt.t("Kakehuset"), ["....22....", "...2HH2...", "..2H22H2..", ".2H2222H2.", "2H222222H2", ".22222222.", ".2HH22HH2.", ".22+22+22.", ".222..222."]],
+      [Rt.t("Elgen"), ["H.H....H.H", "HHH....HHH", ".HHH22HHH.", "...2222...", "...H22H...", "...2222...", "..222222..", "..2+22+2..", "...2222..."]],
+      [Rt.t("Trappa"), ["1111111111", "222222222.", "33+33333..", "4444444...", "5+5555....", "66666.....", "HHHH......"]],
+      [Rt.t("Strekkoden"), ["5H.55.H5.5", "5H.55.H5.5", "5H.5+.H5.5", "5H.55.H5.5", "5H.55.H+.5", "5H.55.H5.5", "5H.55.H5.5"]],
+      [Rt.t("Spiralen"), ["H2222+222H", "H........H", "1.H6666H.3", "1.5....1.3", "1.5.3+.1.3", "1.5.3..1.3", "1.5.H22H.3", "H.5......H", "H.HHH44HHH"]],
+      [Rt.t("Katten"), ["2........2", "22......22", "2222222222", "22HH22HH22", "2222222222", ".222HH222.", "..2+22+2..", "...2222..."]],
+      [Rt.t("Timeglasset"), ["HHHHHHHHHH", ".33333333.", "..33+333..", "...3333...", "....HH....", "...3..3...", "..3+..33..", ".33333333.", "HHHHHHHHHH"]],
+      [Rt.t("Vikingskipet"), ["..111111..", "..333333..", "..111111..", "..333333..", "H...HH...H", "HH..HH..HH", "H25252+52H", ".66666666.", "..66+666.."]],
+      [Rt.t("Smilet"), ["..333333..", ".33333333.", "33H3333H33", "333+33+333", "3H333333H3", ".3HHHHHH3.", "..333333.."]],
+      [Rt.t("Fyret"), ["....HH....", "333.33.333", "....HH....", "...1111...", "...HHHH...", "..111111..", "..HHHHHH..", "..1+11+1..", "SS......SS"]],
+      [Rt.t("Ugla"), ["6........6", "66......66", "6666666666", "6HH6666HH6", "6HH6336HH6", "6666336666", ".66666666.", ".6+6666+6.", "..3....3.."]],
+      [Rt.t("Bikuben"), ["...3333...", "..HHHHHH..", ".33333333.", ".HHHHHHHH.", "333+33+333", "HHHH..HHHH", "3333..3333"]],
+      [Rt.t("Pianoet"), ["3H3H33H3H3", "3H3H33H3H3", "3H3H33H3H3", "3333333333", "3+333333+3", "6666666666"]],
+      [Rt.t("Buret"), ["SSSSSSSSSS", "S11S22S33S", "S1+S22S3+S", "S11S22S33S", "SHHSHHSHHS", "S..S..S..S"]],
+      [Rt.t("Broa"), ["4444444444", "HHHHHHHHHH", "S11+SS+11S", "S.11SS11.S", "S..1SS1..S", "S...SS...S"]],
+      [Rt.t("Tunnelen"), ["1111111111", "22+2222+22", "SSSS..SSSS", "HHH....HHH", "444H..H444", "5555..5555", "6666..6666"]],
+      [Rt.t("Finalen"), ["HHHHHHHHHH", "H33333333H", "H3+HHHH+3H", "H33333333H", ".H333333H.", "..HH33HH..", "...SHHS...", "..HH++HH.."]],
     ];
     const KRAFTER = [
       ["bred", 35],
@@ -831,7 +859,7 @@
       el.hidden = false;
       el.classList.add("klart");
       const siste = st.brett % ANTALL === 0;
-      el.innerHTML = `<div class="mu-statuskort klart"><p class="etikett">${esc(brettTekst(st.brett))} · ${esc(brettNavn(st.brett))}</p><p class="mu-stor">${esc(siste ? R.t("Alle tolv brett!") : R.t("Brett klart!"))}</p><p>${esc(siste ? R.t("Nå kommer de igjen – litt raskere.") : R.t("Neste: {navn}", { navn: brettNavn(st.brett + 1) }))}</p>${R.ui.knapp(R.t("Neste brett"), "neste", { variant: "stor" })}</div>`;
+      el.innerHTML = `<div class="mu-statuskort klart"><p class="etikett">${esc(brettTekst(st.brett))} · ${esc(brettNavn(st.brett))}</p><p class="mu-stor">${esc(siste ? R.t("Alle {n} brett!", { n: ANTALL }) : R.t("Brett klart!"))}</p><p>${esc(siste ? R.t("Nå kommer de igjen – litt raskere.") : R.t("Neste: {navn}", { navn: brettNavn(st.brett + 1) }))}</p>${R.ui.knapp(R.t("Neste brett"), "neste", { variant: "stor" })}</div>`;
     } else if (sp.status === "over") {
       el.hidden = false;
       el.classList.add("over");

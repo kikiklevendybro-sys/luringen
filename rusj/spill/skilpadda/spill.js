@@ -1,7 +1,7 @@
 /* Skilpadda — mahjong solitaire («mahjong-kabal») for one player.
    Tiles lie in layers. Tap two matching tiles that are free (nothing on top, and the left or the
-   right side open) and they go. Clear the whole board. Five layouts, from the quick «Hytta» to the
-   classic 144-tile turtle; hints from a small solver, undo without limit, and a shuffle when no
+   right side open) and they go. Clear the whole board. Fifteen layouts, from the quick «Hytta» to
+   the classic 144-tile turtle; hints from a small solver, undo without limit, and a shuffle when no
    pair is left (it adds 30 s to the time and is shown on the result). «Dagens brett»: the same
    board for everyone on the edition's day.
 
@@ -80,6 +80,11 @@
     function felt(l, c0, r0, b, h, z) {
       for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + b; c++) l.push([2 * c, 2 * r, z]);
     }
+    // rad(): b whole tiles from column c0 at height y in half tiles – an odd y lies across two rows,
+    // so one tile on top covers the ends of both.
+    function rad(l, c0, y, b, z) {
+      for (let c = c0; c < c0 + b; c++) l.push([2 * c, y, z]);
+    }
     const TEGNING = {
       // 44 tiles, 6 × 4: a quick round – a low cabin with a ridge on the roof
       hytta(l) {
@@ -124,8 +129,156 @@
         felt(l, 6, 3, 2, 2, 3);
         l.push([13, 7, 4]);
       },
+      // 64 tiles, 7 × 9: a Christmas tree in three tiers on a trunk, a star on top
+      juletreet(l) {
+        felt(l, 3, 0, 1, 1, 0);
+        felt(l, 2, 1, 3, 2, 0);
+        felt(l, 1, 3, 5, 2, 0);
+        felt(l, 0, 5, 7, 2, 0);
+        felt(l, 3, 7, 1, 2, 0);
+        l.push([6, 0, 1]);
+        rad(l, 2, 3, 3, 1);
+        rad(l, 1, 7, 5, 1);
+        rad(l, 0, 11, 7, 1);
+        l.push([6, 15, 1]);
+        l.push([6, 3, 2]);
+        rad(l, 2, 7, 3, 2);
+        rad(l, 1, 11, 5, 2);
+        l.push([6, 7, 3]);
+        rad(l, 2, 11, 3, 3);
+        l.push([6, 11, 4]);
+      },
+      // 72 tiles, 10 × 7: a heart – two rounded tops and a point, highest in the middle
+      hjertet(l) {
+        felt(l, 1, 0, 3, 1, 0);
+        felt(l, 6, 0, 3, 1, 0);
+        felt(l, 0, 1, 10, 2, 0);
+        felt(l, 1, 3, 8, 1, 0);
+        felt(l, 2, 4, 6, 1, 0);
+        felt(l, 3, 5, 4, 1, 0);
+        felt(l, 4, 6, 2, 1, 0);
+        rad(l, 1, 1, 3, 1);
+        rad(l, 6, 1, 3, 1);
+        rad(l, 1, 5, 8, 1);
+        rad(l, 3, 9, 4, 1);
+        l.push([9, 11, 1]);
+        l.push([4, 1, 2], [14, 1, 2]);
+        rad(l, 3, 5, 4, 2);
+        l.push([9, 5, 3]);
+      },
+      // 84 tiles, 14 × 6: a long bridge in three spans on three piers, a tower over each
+      brua(l) {
+        const dekk = [0, 2, 4, 6, 9, 11, 13, 15, 17, 20, 22, 24, 26];
+        const pilar = [0, 2, 12, 14, 24, 26];
+        for (const x of dekk) l.push([x, 0, 0], [x, 2, 0], [x, 1, 1]);
+        for (const x of pilar) {
+          for (const y of [4, 6, 8, 10]) l.push([x, y, 0]);
+          l.push([x, 5, 1], [x, 9, 1], [x, 1, 2]);
+        }
+        for (const x of [1, 13, 25]) l.push([x, 1, 3]);
+      },
+      // 88 tiles, 12 × 7: a crab with two big claws, eyes on stalks and four legs
+      krabba(l) {
+        felt(l, 0, 0, 2, 2, 0);
+        felt(l, 10, 0, 2, 2, 0);
+        felt(l, 1, 2, 10, 4, 0);
+        for (const c of [0, 3, 7, 10]) felt(l, c, 6, 2, 1, 0);
+        rad(l, 0, 1, 2, 1);
+        rad(l, 10, 1, 2, 1);
+        for (const y of [5, 9]) {
+          rad(l, 1, y, 4, 1);
+          rad(l, 7, y, 4, 1);
+          for (const z of [1, 2, 3]) l.push([11, y, z]);
+        }
+        for (const z of [2, 3]) l.push([6, 5, z], [16, 5, z]);
+        l.push([4, 9, 2], [18, 9, 2]);
+      },
+      // 100 tiles, 7 × 9: three snowballs and a tall hat
+      snomannen(l) {
+        felt(l, 2, 0, 3, 2, 0);
+        felt(l, 1, 2, 5, 2, 0);
+        felt(l, 0, 4, 7, 4, 0);
+        felt(l, 1, 8, 5, 1, 0);
+        rad(l, 2, 1, 3, 1);
+        rad(l, 1, 5, 5, 1);
+        rad(l, 0, 9, 7, 1);
+        rad(l, 0, 13, 7, 1);
+        rad(l, 1, 16, 5, 1);
+        rad(l, 2, 5, 3, 2);
+        rad(l, 1, 9, 5, 2);
+        rad(l, 1, 13, 5, 2);
+        rad(l, 2, 9, 3, 3);
+        rad(l, 2, 13, 3, 3);
+        l.push([6, 9, 4], [6, 13, 4]);
+        for (const z of [2, 3, 4]) l.push([6, 1, z]);
+      },
+      // 100 tiles, 8 × 9: an owl with ear tufts, big round eyes and two feet
+      ugla(l) {
+        felt(l, 0, 0, 2, 1, 0);
+        felt(l, 6, 0, 2, 1, 0);
+        felt(l, 0, 1, 8, 7, 0);
+        felt(l, 1, 8, 2, 1, 0);
+        felt(l, 5, 8, 2, 1, 0);
+        rad(l, 0, 1, 2, 1);
+        rad(l, 6, 1, 2, 1);
+        rad(l, 0, 5, 8, 1);
+        rad(l, 1, 9, 6, 1);
+        rad(l, 1, 13, 6, 1);
+        rad(l, 1, 5, 2, 2);
+        rad(l, 5, 5, 2, 2);
+        l.push([7, 9, 2]);
+        rad(l, 2, 13, 4, 2);
+        l.push([3, 5, 3], [11, 5, 3], [7, 13, 3]);
+      },
+      // 100 tiles, 10 × 8: a butterfly – four wings, a head and a tall body
+      sommerfuglen(l) {
+        for (const c of [0, 4, 7]) felt(l, c, 0, c === 4 ? 2 : 3, 1, 0);
+        felt(l, 0, 1, 10, 2, 0);
+        felt(l, 1, 3, 8, 2, 0);
+        felt(l, 0, 5, 10, 1, 0);
+        for (const c of [0, 4, 7]) felt(l, c, 6, c === 4 ? 2 : 3, 1, 0);
+        felt(l, 1, 7, 2, 1, 0);
+        felt(l, 7, 7, 2, 1, 0);
+        for (const c of [0, 4, 7]) rad(l, c, 1, c === 4 ? 2 : 3, 1);
+        rad(l, 1, 5, 8, 1);
+        rad(l, 1, 9, 8, 1);
+        rad(l, 1, 13, 2, 1);
+        rad(l, 7, 13, 2, 1);
+        l.push([9, 1, 2], [9, 5, 2], [9, 9, 2], [2, 1, 2], [16, 1, 2], [9, 5, 3]);
+      },
+      // 112 tiles, 9 × 7: a volcano with a crater at the top
+      vulkanen(l) {
+        felt(l, 2, 0, 5, 1, 0);
+        felt(l, 1, 1, 7, 1, 0);
+        felt(l, 0, 2, 9, 5, 0);
+        felt(l, 1, 1, 7, 5, 1);
+        felt(l, 2, 1, 2, 2, 2);
+        felt(l, 5, 1, 2, 2, 2);
+        felt(l, 2, 3, 5, 2, 2);
+        l.push([5, 4, 3], [11, 4, 3]);
+      },
+      // 120 tiles, 8 × 6: a staircase that climbs to the right
+      trappa(l) {
+        for (let z = 0; z < 4; z++) felt(l, 2 * z, 0, 8 - 2 * z, 6, z);
+      },
+      // 128 tiles, 12 × 8: a big island with hills and a peak
+      oya(l) {
+        felt(l, 3, 0, 6, 1, 0);
+        felt(l, 1, 1, 10, 1, 0);
+        felt(l, 0, 2, 12, 3, 0);
+        felt(l, 1, 5, 11, 1, 0);
+        felt(l, 2, 6, 8, 1, 0);
+        felt(l, 4, 7, 4, 1, 0);
+        felt(l, 3, 1, 6, 1, 1);
+        felt(l, 2, 2, 8, 1, 1);
+        felt(l, 1, 3, 10, 2, 1);
+        felt(l, 2, 5, 8, 1, 1);
+        felt(l, 5, 2, 2, 1, 2);
+        felt(l, 4, 3, 4, 2, 2);
+        l.push([11, 7, 3]);
+      },
     };
-    const OPPSETT = ["hytta", "fjellet", "borgen", "tarnet", "skilpadda"];
+    const OPPSETT = ["hytta", "fjellet", "borgen", "tarnet", "skilpadda", "juletreet", "hjertet", "brua", "krabba", "snomannen", "ugla", "sommerfuglen", "vulkanen", "trappa", "oya"];
 
     // The geometry of a layout: places in reading order (row, column, layer), and for each place
     // the tiles on top of it, under it, and touching it on the left and on the right.
@@ -530,13 +683,39 @@
   // ---------- Words ----------
   // Every text goes through R.t (rusj/SPRAK.md): the key is the Norwegian text.
   const STRAFF = 30; // seconds added to the time for each shuffle
-  const BRETT_NAVN = { hytta: R.t("Hytta"), fjellet: R.t("Fjellet"), borgen: R.t("Borgen"), tarnet: R.t("Tårnet"), skilpadda: R.t("Skilpadda") };
+  const BRETT_NAVN = {
+    hytta: R.t("Hytta"),
+    fjellet: R.t("Fjellet"),
+    borgen: R.t("Borgen"),
+    tarnet: R.t("Tårnet"),
+    skilpadda: R.t("Skilpadda"),
+    juletreet: R.t("Juletreet"),
+    hjertet: R.t("Hjertet"),
+    brua: R.t("Brua"),
+    krabba: R.t("Krabba"),
+    snomannen: R.t("Snømannen"),
+    ugla: R.t("Ugla"),
+    sommerfuglen: R.t("Sommerfuglen"),
+    vulkanen: R.t("Vulkanen"),
+    trappa: R.t("Trappa"),
+    oya: R.t("Øya"),
+  };
   const BRETT_OM = {
     hytta: R.t("En kjapp runde"),
     fjellet: R.t("Passer fint på mobilen"),
     borgen: R.t("Bred borg med fire tårn"),
     tarnet: R.t("Høyt og langt"),
     skilpadda: R.t("Den klassiske – best på stor skjerm eller med mobilen på siden"),
+    juletreet: R.t("Tre etasjer og en stjerne på toppen"),
+    hjertet: R.t("Lite og rundt, høyest i midten"),
+    brua: R.t("Lang og lav – best med mobilen på siden"),
+    krabba: R.t("Bred, med store klør og øyne på stilk"),
+    snomannen: R.t("Tre snøballer og en høy hatt"),
+    ugla: R.t("Store øyne som følger med"),
+    sommerfuglen: R.t("Fire vinger og en høy kropp"),
+    vulkanen: R.t("Et krater på toppen"),
+    trappa: R.t("Trinn for trinn mot høyre"),
+    oya: R.t("Stor øy med en topp – best på stor skjerm"),
   };
   const SLAG_NAVN = {
     p1: R.t("Pil nord"),

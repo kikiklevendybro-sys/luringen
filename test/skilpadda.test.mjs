@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kontekst = { window: {}, console };
@@ -61,14 +62,31 @@ test("the tiles: 34 faces four times, four flowers and four seasons – 144 in a
   assert.ok(!MJ.passer("x1", "x1") && !MJ.passer("", ""), "unknown faces never match");
 });
 
-test("the five layouts: even, no two tiles in one spot, every raised tile stands on something", () => {
-  const ventet = { hytta: [44, 6, 4], fjellet: [84, 6, 8], borgen: [92, 10, 6], tarnet: [116, 7, 9], skilpadda: [144, 15, 8] };
+test("the fifteen layouts: whole sets of four, no two tiles in one spot, every raised tile stands on something", () => {
+  const ventet = {
+    hytta: [44, 6, 4],
+    fjellet: [84, 6, 8],
+    borgen: [92, 10, 6],
+    tarnet: [116, 7, 9],
+    skilpadda: [144, 15, 8],
+    juletreet: [64, 7, 9],
+    hjertet: [72, 10, 7],
+    brua: [84, 14, 6],
+    krabba: [88, 12, 7],
+    snomannen: [100, 7, 9],
+    ugla: [100, 8, 9],
+    sommerfuglen: [100, 10, 8],
+    vulkanen: [112, 9, 7],
+    trappa: [120, 8, 6],
+    oya: [128, 12, 8],
+  };
   assert.deepEqual(j(MJ.OPPSETT), Object.keys(ventet));
   for (const id of MJ.OPPSETT) {
     const g = MJ.geo(id);
     const [n, b, h] = ventet[id];
     assert.equal(g.n, n, id);
-    assert.equal(g.n % 2, 0, id);
+    assert.equal(g.n % 4, 0, `${id}: every face comes four times, so the tiles come in fours`);
+    assert.ok(g.lag <= 5, `${id}: the miniature has colours for five layers`);
     assert.equal(g.b / 2, b, `${id}: bredde`);
     assert.equal(g.h / 2, h, `${id}: høyde`);
     assert.ok(g.n / 2 <= 72, `${id}: flere par enn et helt sett`);
@@ -76,6 +94,9 @@ test("the five layouts: even, no two tiles in one spot, every raised tile stands
       const [x, y, z] = g.pos[a];
       assert.ok(x >= 0 && y >= 0 && z >= 0, id);
       if (z > 0) assert.ok(g.under[a].length > 0, `${id}: brikke ${a} svever`);
+      // Every quarter of a raised tile rests on a tile one layer down (nothing hangs over an edge).
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]])
+        if (z > 0) assert.ok(g.pos.some((p) => p[2] === z - 1 && x + dx >= p[0] && x + dx < p[0] + 2 && y + dy >= p[1] && y + dy < p[1] + 2), `${id}: brikke ${a} henger utenfor`);
       for (let c = a + 1; c < g.n; c++) {
         const p = g.pos[c];
         assert.ok(!(p[2] === z && Math.abs(p[0] - x) < 2 && Math.abs(p[1] - y) < 2), `${id}: ${a} og ${c} overlapper`);
@@ -156,6 +177,7 @@ test("free: the turtle's top, head and tail", () => {
 
 test("dealing: every board of every layout can be cleared (many seeds), from the full set, the same for a seed", () => {
   const antall = { hytta: 400, fjellet: 300, borgen: 300, tarnet: 200, skilpadda: 200 };
+  for (const id of MJ.OPPSETT) antall[id] = antall[id] || 200;
   for (const id of MJ.OPPSETT) {
     const g = MJ.geo(id);
     const sett = new Set();
@@ -299,6 +321,21 @@ test("«Dagens brett»: from the date alone, a board that can be cleared every d
   // Known values: a change here changes every player's board on that day
   assert.equal(MJ.dagens("2026-11-13").brett, MJ.dagens("2026-11-13").brett);
   assert.notDeepEqual(j(MJ.delUt(MJ.dagens("2026-11-13").brett, MJ.dagens("2026-11-13").fro)), j(MJ.delUt(MJ.dagens("2026-11-14").brett, MJ.dagens("2026-11-14").fro)));
+});
+
+test("«Dagens brett» up to 16 December 2026 is pinned: new layouts never change a day already played", () => {
+  // Every daily board from the first (13 November 2026) to 16 December 2026 – the layout, the seed,
+  // the faces and the solution – hashed as they were before layouts six to fifteen came.
+  const dager = [];
+  for (let t = Date.UTC(2026, 10, 13); t <= Date.UTC(2026, 11, 16); t += 86400000) dager.push(new Date(t).toISOString().slice(0, 10));
+  const alle = dager.map((d) => {
+    const a = MJ.dagens(d);
+    const del = MJ.delUt(a.brett, a.fro);
+    return [d, a.brett, a.fro, del.ansikt, del.losning];
+  });
+  assert.equal(dager.length, 34);
+  assert.deepEqual(j(MJ.DAG_OPPSETT), ["fjellet", "borgen"]);
+  assert.equal(createHash("sha256").update(JSON.stringify(j(alle))).digest("hex").slice(0, 16), "96c6201dfea68d5b");
 });
 
 test("the faces: own drawings, a shape for every suit (never colour alone), flowers and seasons framed differently", () => {
