@@ -120,4 +120,4 @@ export const SPILL = {
 };
 
 // The daily puzzles («Dagens rusj»): the games tagged "daglig", in front-page order.
-export const DAGLIGE = ["bedreviteren","ordugla","blyanten","tallknuseren","kortkongen","minesveiperen","dobleren","slangen","firklover","blokka","skilpadda","stjernekikkeren","sebraen","nostet","sporhunden","humla","bobla","blekkspruten","globetrotteren","mureren","edderkoppen"];
+export const DAGLIGE = ["bedreviteren","ordugla","blyanten","tallknuseren","kortkongen","sjakkhesten","minesveiperen","dobleren","slangen","terninga","tidsmaskinen","firklover","blokka","skilpadda","stjernekikkeren","sebraen","nostet","sporhunden","humla","bobla","blekkspruten","lasesmeden","globetrotteren","mureren","smilefjeset","edderkoppen"];
