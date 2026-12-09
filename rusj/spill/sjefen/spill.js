@@ -27,7 +27,10 @@
   // every pack's cards from each later wave. BOLGER has one line per finished wave: the size of each
   // pack (in pack order) when that wave was done. Packs only grow at their end and a new wave adds a
   // line here, so no card ever changes its number: saved evenings and this phone's deck pick by number.
-  const BOLGER = [[36, 35, 32, 24]];
+  const BOLGER = [
+    [36, 35, 32, 24], // the first edition
+    [110, 120, 100, 70], // wave 4 (December 2026)
+  ];
   // [pack, position in the pack] for every card number.
   function nummerer(lister, bolger) {
     const ut = [];

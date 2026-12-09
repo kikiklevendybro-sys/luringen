@@ -90,6 +90,8 @@ test("card numbers never move: the first edition keeps 0–126 in pack order, la
       assert.equal(linje.length, d.pakker.length, `${sprak}: wave ${b + 1} lists every pack`);
       linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= BOLGER[b - 1][i]), `${sprak}: wave ${b + 1}, pack ${i}`));
     });
+    // A pack that grows gets a new line in BOLGER in the same change, or the next wave would move it.
+    assert.deepEqual(JSON.parse(JSON.stringify(BOLGER[BOLGER.length - 1])), lister.map((l) => l.length), `${sprak}: new cards without their line in BOLGER`);
   }
   // Growing a pack in a new wave only adds numbers at the end.
   const a = [["a0", "a1"], ["b0"]];
