@@ -20,9 +20,9 @@ function skript(mappe) {
   return ut;
 }
 
-// A regex literal where an expression may start: «/…/flags» after an operator, a bracket or `return`
+// A regex literal where an expression may start: «/…/flags» after an operator, an arrow, a bracket or a keyword
 // (a path in a comment, «/en/advent-calendar/», has no flags: only dgimsuyv count).
-const LITERAL = /(?:^|[(,=:[!&|?{};]|\breturn|\btypeof)\s*\/((?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+)\/([\w$]*)/gm;
+const LITERAL = /(?:^|[(,=:[!&|?{};>+\-*%~^]|\b(?:return|typeof|case|in|of|void|await|yield|else|do))\s*\/((?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+)\/([\w$]*)/gm;
 // new RegExp(…, "…v…")
 const KONSTRUKTOR = /\bRegExp\([^;]*?,\s*(["'`])[a-z]*v[a-z]*\1\s*\)/g;
 
@@ -45,6 +45,9 @@ test("the check finds what it is for – and not division or text", () => {
   assert.deepEqual(finn("if (/[\\p{L}--[a-z]]/v.test(s)) {}"), [[1, "flag v"]]);
   assert.deepEqual(finn("return /a/gv;"), [[1, "flag v"]]);
   assert.deepEqual(finn('const r = new RegExp(kilde, "gv");'), [[1, "flag v"]]);
+  assert.deepEqual(finn("xs.some((s) => /a/v.test(s));"), [[1, "flag v"]]);
+  assert.deepEqual(finn("xs.some(s=>/a/v.test(s));"), [[1, "flag v"]]);
+  assert.deepEqual(finn("const ok = await /a/v.test(s);"), [[1, "flag v"]]);
   assert.deepEqual(finn("const a = b / c / v;"), [], "division");
   assert.deepEqual(finn("// rusj.no/julekalenderen/#luke-7, /en/advent-calendar/#door-7."), [], "a path in a comment");
   assert.deepEqual(finn('const t = s.replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[\\uD800-\\uDFFF]/g, (m) => (m.length === 2 ? m : ""));'), []);

@@ -243,7 +243,7 @@
   "Se fasiten": "Se facit",
   "Når alle har stemt, viser mobilene løgnen og hvem som trodde hva. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.": "Når alle har stemt, viser mobilerne løgnen, og hvem der troede hvad. Rigtigt svar giver 1 point. Fortælleren får 1 point for hver, der blev narret.",
   "Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes.": "Hver påstand kan være op til 60 tegn. Mobilen blander rækkefølgen, før de bliver sendt.",
-  "Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren vise fasiten uten dem som mangler etter 20 sekunder. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme.": "Venter I på nogen? Når mindst to har stemt – én, hvis I er tre – kan fortælleren vise facit uden dem, der mangler, efter 20 sekunder. Efter halvandet minut kan de, der har stemt, også gå videre, og så er én stemme nok.",
+  "Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren etter 20 sekunder vise fasiten uten dem som mangler. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme.": "Venter I på nogen? Når mindst to har stemt – én, hvis I er tre – kan fortælleren efter 20 sekunder vise facit uden dem, der mangler. Efter halvandet minut kan de, der har stemt, også gå videre, og så er én stemme nok.",
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle.": "Forlader nogen kampen, spiller I andre videre, så længe I er mindst tre. Bliver I færre, er kampen slut for alle.",
   "Temaene og antall runder velger den som lager rommet.": "Den, der laver rummet, vælger temaerne og antallet af runder.",
   "På nett går påstandene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "På nettet går påstandene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
@@ -254,6 +254,6 @@
   "Fortell": "Fortæl",
   "Dere går rett til kåringen. Den med flest poeng vinner.": "I går direkte til kåringen. Den med flest point vinder.",
   "stemme|stemmer": { "one": "stemme", "other": "stemmer" },
-  "færre fra {n} spillere": "færre fra {n} spillere",
+  "færre fra {n} spillere": "færre ved {n}+ spillere",
   "Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt.": "Kampen blev for lang til rummet, så den sluttede, før alle runderne var spillet."
 }

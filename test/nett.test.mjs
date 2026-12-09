@@ -10536,6 +10536,20 @@ test("Løgnhalsen: a whole match always fits in the room – the host's rounds a
   assert.match(q.def.skjermer.slutt.vis(q.S), /Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt\./);
   const [q2] = kamp(3, { runder: 1 }, 10);
   assert.doesNotMatch(q2.def.skjermer.slutt.vis(q2.S), /for lang for rommet/);
+  // A teller who never stops asking for a new theme: the match ends near the cap, well before the
+  // room's list is full (and would turn down every move after it).
+  {
+    const q3 = telefon("lognhalsen", 0, { antall: 3 });
+    let n = 0;
+    const okt = () => ({ n, gjenspill: true, meg: 0, kamp: 1, fro: 20261115, oppsett: { runder: 5 }, antall: 3, ute: [], rng: q3.R.nett.tilfeldig(20261115, n) });
+    q3.def.nett.start(q3.S, { ...okt(), n: null, rng: null });
+    while (!q3.S.spill.ferdig && n < 2000) {
+      q3.def.nett.trekk(q3.S, somJson({ tema: q3.S.spill.steg }), q3.S.spill.teller, okt());
+      n += 1;
+    }
+    assert.ok(q3.S.spill.ferdig && q3.S.spill.tak, `${n} moves`);
+    assert.equal(n, 1701);
+  }
   for (const sprak of ["en", "da"]) {
     const tabell = JSON.parse(readFileSync(join(ROT, "rusj/spill/lognhalsen", `tekst.${sprak}.json`), "utf8"));
     for (const x of ["færre fra {n} spillere", "Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt."]) assert.ok(tabell[x], `${sprak}: «${x}»`);
@@ -10629,7 +10643,7 @@ test("Løgnhalsen: the rules on the net say how it goes with a phone each – th
   assert.match(tekster.join(" "), /Skriv to sanne ting og en løgn på mobilen din/);
   assert.ok(nett.tips.includes("Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle."));
   assert.ok(nett.tips.includes("Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes."));
-  assert.ok(nett.tips.some((x) => /minst to har stemt – én hvis dere er tre – .*etter 20 sekunder\. Etter halvannet minutt .*én stemme/.test(x)), "the tip says when the way on comes");
+  assert.ok(nett.tips.some((x) => /minst to har stemt – én hvis dere er tre – .*etter 20 sekunder .*\. Etter halvannet minutt .*én stemme/.test(x)), "the tip says when the way on comes");
   assert.match(nett.steg[1][1], /før fasiten vises\.$/, "not «før alle har stemt»: the teller may show it before");
   assert.doesNotMatch(tekster.join(" "), /3 · 2 · 1|fingrer|Stor gjeng|Lag en utfordring/, "nothing from the game on one phone");
   for (const sprak of ["en", "da"]) {

@@ -1204,7 +1204,14 @@
       const n = okt && Number.isInteger(okt.n) ? okt.n : null;
       const rng = okt && okt.rng;
       if (sp.fase === "skriv" && Number.isInteger(t.tema)) {
-        if (t.tema !== sp.steg || sete !== sp.teller || (n != null && n >= NETT_TAK)) return;
+        if (t.tema !== sp.steg || sete !== sp.teller) return;
+        // A theme asked for when the room's list is nearly full ends the match (else the list could
+        // fill up with themes, and the room would turn down even the claims).
+        if (n != null && n >= NETT_TAK) {
+          sp.ferdig = true;
+          sp.tak = true;
+          return;
+        }
         sp.tema = nettTema(sp);
         sp.steg += 1;
       } else if (sp.fase === "skriv" && Number.isInteger(t.fortell)) {
@@ -1433,7 +1440,7 @@
           tips: [
             R.t("Den beste løgnen er nesten sann. Den beste sannheten høres helt sprø ut."),
             R.t("Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes."),
-            R.t("Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren vise fasiten uten dem som mangler etter 20 sekunder. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme."),
+            R.t("Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren etter 20 sekunder vise fasiten uten dem som mangler. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme."),
             R.t("Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle."),
             R.t("Temaene og antall runder velger den som lager rommet."),
             R.t("På nett går påstandene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
