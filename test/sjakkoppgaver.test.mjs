@@ -21,6 +21,7 @@ vm.runInContext(readFileSync(join(ROT, "rusj/spill/sjakkhesten/spill.js"), "utf8
 const { Sjakk, Oppgaver } = kontekst.window.Sjakkhesten;
 const FIL = (mappe) => join(ROT, `rusj/spill/sjakkhesten/${mappe}/oppgaver.json`);
 const LISTE = JSON.parse(readFileSync(FIL("data"), "utf8")).dagens;
+const HELE = "5b1ad432c32d"; // hash of the first SYKLUS entries, see the lock test
 const hash = (x) => createHash("sha256").update(String(x)).digest("hex").slice(0, 12);
 const dagNr = (tekst) => Math.floor(Date.parse(`${tekst}T00:00:00Z`) / 86400000);
 const dagerFra = (start, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${start}T12:00:00Z`) + i * 86400000).toISOString().slice(0, 10));
@@ -167,6 +168,11 @@ test("Dagens sjakkoppgave: the first days are locked (a published puzzle never c
     ["2027-01-01", "1k2r3/5pQ1/7p/pP5P/2q5/6P1/2PK1p2/R7 b e8e2 d2c1 c4c2"],
   ];
   for (const [d, o] of LAST) assert.equal(forDag(d), o, `oppgaven for ${d} er endret`);
+  // Every served entry (the first SYKLUS), as one hash: the script keeps them, this makes sure.
+  assert.equal(hash(LISTE.slice(0, Oppgaver.SYKLUS).join("\n")), HELE, "en av de faste oppgavene er endret");
+  // Entries added at the end move no day: the first 1500 days are the same with 70 more.
+  const lengre = [...LISTE, ...Array.from({ length: 70 }, (_, k) => `ny-${k}`)];
+  for (const d of dagerFra("2026-12-10", 1500)) assert.equal(lengre[Oppgaver.indeks(dagNr(d), lengre.length)], forDag(d), `${d} flyttet seg`);
   // Day i of the list is entry i; the days before the start and after the list go round the
   // first SYKLUS entries, so every weekday keeps its kind of puzzle.
   assert.equal(Oppgaver.indeks(dagNr("2026-12-10"), LISTE.length), 0);

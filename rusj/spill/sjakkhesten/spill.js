@@ -926,8 +926,10 @@
   // data/oppgaver.json «dagens» (made by scripts/sjakkoppgaver.mjs from our own engine games): one
   // puzzle per day, "<board> <side> <moves in UCI>" – the player's moves and the phone's answers,
   // the mate last. FROZEN: entry i is the puzzle of day i from 10 December 2026. Never reorder or
-  // change an entry; new ones only go at the end, in whole weeks. After the list, the days go round
-  // the first SYKLUS entries again (whole weeks, so every weekday keeps its kind of puzzle).
+  // change an entry; new ones only go at the end, in whole weeks. Day i is entry i for the first
+  // SYKLUS days; after that the days go round the first SYKLUS entries again (whole weeks, so every
+  // weekday keeps its kind of puzzle). Entries past SYKLUS are never served by this rule, so adding
+  // them can never move a day already played; to use them, map them in for future dates only.
   // test/sjakkoppgaver.test.mjs checks every puzzle with a solver and locks the first days.
   const Oppgaver = (() => {
     const DAG_START = Math.floor(Date.UTC(2026, 11, 10) / 86400000); // R.dag().nr of 10.12.2026
@@ -936,7 +938,6 @@
     const PLAN = [1, 1, 2, 2, 2, 3, 3];
     function indeks(nr, lengde) {
       const i = nr - DAG_START;
-      if (i >= 0 && i < lengde) return i;
       const n = Math.min(SYKLUS, lengde);
       return ((i % n) + n) % n;
     }
