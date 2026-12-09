@@ -91,7 +91,8 @@ export default async function (t) {
 
   // ---------- The secret question: names wake up after reading ----------
   // A question with {a}, so the name in it can be checked.
-  const medNavn = await t.js(`(() => { let i = 0; for (const p of RUSJ_DATA.sporsmal.pakker) for (const q of p.sporsmal) { if (p.id === "snill" && q.includes("{a}")) return i; i++; } return -1; })()`);
+  // (Question numbers as the game counts them: wave by wave, see BOLGER in spill.js.)
+  const medNavn = await t.js(`(() => { const P = RUSJ_DATA.sporsmal.pakker; return Mistanken.nummerer(P.map((p) => p.sporsmal), Mistanken.BOLGER).findIndex(([i, j]) => P[i].id === "snill" && P[i].sporsmal[j].includes("{a}")); })()`);
   await endre(`s.spill.k = ${medNavn}; s.spill.a = (s.spill.svarer + 2) % 4`, GI);
   await t.klikk('[data-h="jeg-er"]');
   await t.vent("document.querySelector('.mappe')");

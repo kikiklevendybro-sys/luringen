@@ -85,7 +85,8 @@ export default async function (t) {
   t.sjekk(antallKort >= 28 && antallKort <= 30, `Spillet har ikke rundt 30 kort (${antallKort})`);
   t.sjekk(!t.norsk || (await t.tekst("#topp-tittel")).includes(`AV ${antallKort}`) || (await t.tekst("#topp-tittel")).includes(`av ${antallKort}`), `Toppen viser ikke «Kort 1 av ${antallKort}»`);
   t.sjekk(st.spill.pakker.join() === "fest,flort", "Spillet bruker ikke de valgte pakkene");
-  const pakkeAv = await t.js(`(() => { const ut = []; for (const p of RUSJ_DATA.kort.pakker) for (const k of p.kort) ut.push(p.id); return ut; })()`);
+  // Card numbers as the game counts them (wave by wave, see BOLGER in spill.js).
+  const pakkeAv = await t.js(`Sjefen.nummerer(RUSJ_DATA.kort.pakker.map((p) => p.kort), Sjefen.BOLGER).map(([i]) => RUSJ_DATA.kort.pakker[i].id)`);
   t.sjekk(st.spill.plan.every((x) => x.k == null || ["fest", "flort"].includes(pakkeAv[x.k])), "Et kort fra en pakke som ikke er valgt");
   await navnPaKortet("første kort");
   await t.sov(300);
@@ -118,7 +119,7 @@ export default async function (t) {
   await t.vent(KORT);
 
   // ---------- A rule, «Gjelder nå», its end with the same names, water, the last card ----------
-  const [regel, vanlig, to] = await t.js(`(() => { const k = []; for (const p of RUSJ_DATA.kort.pakker) for (const x of p.kort) k.push(x); const r = k.findIndex((x) => x.type === "regel" && /\\{b\\}/.test(x.t)); const v = k.findIndex((x) => typeof x === "string" && /\\{b\\}/.test(x)); const w = k.findIndex((x, i) => i > v && typeof x !== "string" && x.type === "alle"); return [r, v, w]; })()`);
+  const [regel, vanlig, to] = await t.js(`(() => { const P = RUSJ_DATA.kort.pakker; const k = Sjefen.nummerer(P.map((p) => p.kort), Sjefen.BOLGER).map(([i, j]) => P[i].kort[j]); const r = k.findIndex((x) => x.type === "regel" && /\\{b\\}/.test(x.t)); const v = k.findIndex((x) => typeof x === "string" && /\\{b\\}/.test(x)); const w = k.findIndex((x, i) => i > v && typeof x !== "string" && x.type === "alle"); return [r, v, w]; })()`);
   await endre(`s.spill.plan = [{ k: ${regel} }, { k: ${vanlig} }, { s: 0 }, { v: 1 }, { k: ${to} }, { f: 1 }]; s.spill.pos = 0; s.spill.hvem = []; s.spill.regelNavn = {}`);
   t.sjekk(await t.finnes(".storkort.sj-regel"), "Regelkortet ser ikke ut som en regel");
   const regelKort = await navnPaKortet("regel");

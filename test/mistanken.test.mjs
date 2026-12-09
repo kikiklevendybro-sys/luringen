@@ -2,7 +2,8 @@
 // as a name), the player put into a question (never the one answering, everyone in turn), pointing
 // (never at yourself, only after reading), the choice of the one pointed at (a sip, a kind word or
 // let it be – only the first two throw the coin, about half come out), the phone going round,
-// water every tenth round, and whole evenings over many seeds. Loads spill.js without the kit.
+// water every tenth round, whole evenings over many seeds, and question numbers that never move
+// when a pack grows. Loads spill.js without the kit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kontekst = { window: {}, console };
 vm.createContext(kontekst);
 vm.runInContext(readFileSync(join(ROT, "rusj/spill/mistanken/spill.js"), "utf8"), kontekst);
-const { VANN_HVERT, VALG, velgAnnen, harAnnen, deler, ny, pek, velg, videre } = kontekst.window.Mistanken;
+const { VANN_HVERT, VALG, BOLGER, nummerer, velgAnnen, harAnnen, deler, ny, pek, velg, videre } = kontekst.window.Mistanken;
 
 function rng(fro) {
   return () => {
@@ -46,6 +47,26 @@ test("the questions: the same packs in every language, each a «Who here …?» 
     assert.ok(alle.length >= 100, `${sprak}: only ${alle.length} questions`);
     assert.equal(new Set(alle).size, alle.length, `${sprak}: a question twice`);
   }
+});
+
+test("question numbers never move: the first edition keeps 0–99 in pack order, later waves come after", () => {
+  // A saved evening and the deck on each phone pick questions by number (spill.js, BOLGER).
+  const forste = [40, 35, 25];
+  assert.deepEqual(JSON.parse(JSON.stringify(BOLGER[0])), forste, "the first edition's pack sizes");
+  const gammel = forste.flatMap((n, i) => Array.from({ length: n }, (_, j) => [i, j]));
+  for (const [sprak, d] of Object.entries(SPRAK)) {
+    const lister = d.pakker.map((p) => p.sporsmal);
+    const nr = JSON.parse(JSON.stringify(nummerer(lister, BOLGER)));
+    assert.deepEqual(nr.slice(0, gammel.length), gammel, `${sprak}: a first-edition question changed its number`);
+    assert.equal(nr.length, lister.reduce((s, l) => s + l.length, 0), `${sprak}: every question has a number`);
+    assert.equal(new Set(nr.map((x) => x.join())).size, nr.length, `${sprak}: a question with two numbers`);
+    BOLGER.forEach((linje, b) => {
+      assert.equal(linje.length, d.pakker.length, `${sprak}: wave ${b + 1} lists every pack`);
+      linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= BOLGER[b - 1][i]), `${sprak}: wave ${b + 1}, pack ${i}`));
+    });
+  }
+  const b = [["a0", "a1", "a2"], ["b0", "b1"]];
+  assert.deepEqual(JSON.parse(JSON.stringify(nummerer(b, [[2, 1]]))), [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1]]);
 });
 
 test("a name in the question: {a} becomes another player, everyone in turn", () => {

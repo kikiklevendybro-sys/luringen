@@ -1,7 +1,8 @@
 // Brevduen («Hvem skrev det?»): the questions in nb, en and da, cleaning typed answers, the phone
 // going round (everyone writes once, empty answers refused), the shuffled reveal order, scoring
 // (1 per right guess, 1 to the author per player fooled), undo, wiping answers as the game moves
-// on, rounds and the end. Loads spill.js without the kit.
+// on, rounds and the end, and question numbers that never move when a list grows. Loads spill.js
+// without the kit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -54,6 +55,21 @@ test("the questions: the same number in every language, no duplicates, well form
   const en = [...les("data.en", "familie"), ...les("data.en", "voksen")].join(" ");
   assert.ok(!/\b(favorite|color|candy|vacation|mom)\b/i.test(en), "en: British English");
   assert.ok(!/[æøå]/i.test(en), "en: no Norwegian letters");
+});
+
+test("question numbers never move: the first edition keeps 0–101 (family, then grown-up), later waves come after", () => {
+  // A saved round, a room's order and the deck on each phone pick questions by number (spill.js, BOLGER).
+  assert.deepEqual(js(B.BOLGER[0]), [72, 30], "the first edition's sizes");
+  const gammel = [...Array.from({ length: 72 }, (_, j) => [0, j]), ...Array.from({ length: 30 }, (_, j) => [1, j])];
+  for (const mappe of Object.values(MAPPER)) {
+    const lister = [les(mappe, "familie"), les(mappe, "voksen")];
+    const nr = js(B.nummerer(lister, B.BOLGER));
+    assert.deepEqual(nr.slice(0, gammel.length), gammel, `${mappe}: a first-edition question changed its number`);
+    assert.equal(nr.length, lister[0].length + lister[1].length, `${mappe}: every question has a number`);
+    assert.equal(new Set(nr.map((x) => x.join())).size, nr.length, `${mappe}: a question with two numbers`);
+    B.BOLGER.forEach((linje, b) => linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= B.BOLGER[b - 1][i]), `${mappe}: wave ${b + 1}`)));
+  }
+  assert.deepEqual(js(B.nummerer([["f0", "f1", "f2"], ["v0", "v1"]], [[2, 1]])), [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1]]);
 });
 
 test("answers are cleaned: one line, trimmed, at most 80 characters, never half an emoji", () => {

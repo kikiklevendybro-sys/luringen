@@ -2,7 +2,8 @@
 // kinds, placeholders in order, rules that end, a choice without drinking on every «drink or do»
 // card, never more than three sips), the names put into the cards (fair turns, every placeholder
 // filled), and the evening's plan (water every tenth card, rules that end four to seven cards
-// later, at most two at a time, all ended before the last card). Loads spill.js without the kit.
+// later, at most two at a time, all ended before the last card), and card numbers that never
+// move when a pack grows. Loads spill.js without the kit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kontekst = { window: {}, console };
 vm.createContext(kontekst);
 vm.runInContext(readFileSync(join(ROT, "rusj/spill/sjefen/spill.js"), "utf8"), kontekst);
-const { trengs, velgSpillere, deler, fyll, planlegg, kortAv, TYPER, VANN_HVERT, MAKS_REGLER, VARIGHET } = kontekst.window.Sjefen;
+const { trengs, velgSpillere, deler, fyll, planlegg, kortAv, nummerer, BOLGER, TYPER, VANN_HVERT, MAKS_REGLER, VARIGHET } = kontekst.window.Sjefen;
 
 function rng(fro) {
   return () => {
@@ -72,6 +73,30 @@ test("every card is well formed: known kind, placeholders in order, rules end, a
       if (k.type === "valg") assert.ok(ELLER[sprak].test(k.t), `${sprak}: «drink or do» without a choice: «${k.t}»`);
     }
   }
+});
+
+test("card numbers never move: the first edition keeps 0–126 in pack order, later waves come after", () => {
+  // Saved evenings and the deck on each phone pick cards by number (rusj/spill/sjefen/spill.js, BOLGER).
+  const forste = [36, 35, 32, 24];
+  assert.deepEqual(JSON.parse(JSON.stringify(BOLGER[0])), forste, "the first edition's pack sizes");
+  const gammel = forste.flatMap((n, i) => Array.from({ length: n }, (_, j) => [i, j]));
+  for (const [sprak, d] of Object.entries(SPRAK)) {
+    const lister = d.pakker.map((p) => p.kort);
+    const nr = JSON.parse(JSON.stringify(nummerer(lister, BOLGER)));
+    assert.deepEqual(nr.slice(0, gammel.length), gammel, `${sprak}: a first-edition card changed its number`);
+    assert.equal(nr.length, lister.reduce((s, l) => s + l.length, 0), `${sprak}: every card has a number`);
+    assert.equal(new Set(nr.map((x) => x.join())).size, nr.length, `${sprak}: a card with two numbers`);
+    BOLGER.forEach((linje, b) => {
+      assert.equal(linje.length, d.pakker.length, `${sprak}: wave ${b + 1} lists every pack`);
+      linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= BOLGER[b - 1][i]), `${sprak}: wave ${b + 1}, pack ${i}`));
+    });
+  }
+  // Growing a pack in a new wave only adds numbers at the end.
+  const a = [["a0", "a1"], ["b0"]];
+  assert.deepEqual(JSON.parse(JSON.stringify(nummerer(a, []))), [[0, 0], [0, 1], [1, 0]]);
+  const b = [["a0", "a1", "a2", "a3"], ["b0", "b1"]];
+  assert.deepEqual(JSON.parse(JSON.stringify(nummerer(b, [[2, 1]]))), [[0, 0], [0, 1], [1, 0], [0, 2], [0, 3], [1, 1]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(nummerer([...b, ["c0"]], [[2, 1, 0]]))), [[0, 0], [0, 1], [1, 0], [0, 2], [0, 3], [1, 1], [2, 0]], "a new pack starts in the new wave");
 });
 
 test("how many players a card names", () => {

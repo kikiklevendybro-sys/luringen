@@ -22,6 +22,24 @@
 
   // A card in the data is a text (a task) or { t, type, slutt }.
   const kortAv = (k) => (typeof k === "string" ? { t: k, type: "oppgave" } : Object.assign({ type: "oppgave" }, k));
+
+  // The cards are numbered wave by wave: first every pack's cards from the first edition, then
+  // every pack's cards from each later wave. BOLGER has one line per finished wave: the size of each
+  // pack (in pack order) when that wave was done. Packs only grow at their end and a new wave adds a
+  // line here, so no card ever changes its number: saved evenings and this phone's deck pick by number.
+  const BOLGER = [[36, 35, 32, 24]];
+  // [pack, position in the pack] for every card number.
+  function nummerer(lister, bolger) {
+    const ut = [];
+    const fra = lister.map(() => 0);
+    bolger.concat([lister.map((l) => l.length)]).forEach((grense) =>
+      lister.forEach((l, i) => {
+        const til = Math.min(grense[i] == null ? l.length : grense[i], l.length);
+        for (; fra[i] < til; fra[i]++) ut.push([i, fra[i]]);
+      }),
+    );
+    return ut;
+  }
   // How many players a text names: {a} → 1, {a} {b} → 2, {a} {b} {c} → 3.
   function trengs(tekst) {
     let n = 0;
@@ -117,11 +135,10 @@
     return plan;
   }
 
+  // The unit tests use these; the e2e scenario uses the card numbers too.
+  window.Sjefen = { trengs, velgSpillere, deler, fyll, planlegg, kortAv, bland, nummerer, BOLGER, TYPER, VANN_HVERT, MAKS_REGLER, VARIGHET };
   const R = window.Rusj;
-  if (!R) {
-    window.Sjefen = { trengs, velgSpillere, deler, fyll, planlegg, kortAv, bland, TYPER, VANN_HVERT, MAKS_REGLER, VARIGHET };
-    return;
-  }
+  if (!R) return;
 
   // ---------- The game ----------
 
@@ -129,8 +146,10 @@
   const esc = R.esc;
   const PAKKER = D.pakker;
   const pakke = (id) => PAKKER.find((p) => p.id === id);
-  const ALLE = [];
-  PAKKER.forEach((p) => p.kort.forEach((k) => ALLE.push(Object.assign(kortAv(k), { p: p.id }))));
+  const ALLE = nummerer(
+    PAKKER.map((p) => p.kort),
+    BOLGER,
+  ).map(([i, j]) => Object.assign(kortAv(PAKKER[i].kort[j]), { p: PAKKER[i].id }));
   const stokk = R.kortstokk("kort", ALLE.length);
   const LENGDER = [30, 50, 80];
   const MIN = 3;
