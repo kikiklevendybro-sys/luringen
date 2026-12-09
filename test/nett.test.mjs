@@ -2737,7 +2737,7 @@ test("Golfballen: with five or more, a match that nears the room's 2000 moves go
   for (const n of [5, 8]) {
     // Move 1700: the match is over after hole 1, on every phone and on a late one.
     const { r, a, sp } = tilHull2(n, 1700);
-    assert.ok(sp().ferdig && sp().forLang, `${n}: the match went on`);
+    assert.ok(sp().ferdig && sp().forLang === "etter", `${n}: the match went on`);
     assert.equal(sp().hullNr, 1);
     assert.ok(a.def.nett.ferdig(a.S));
     assert.equal(a.def.nett.skjerm(a.S), "slutt");
@@ -2745,7 +2745,7 @@ test("Golfballen: with five or more, a match that nears the room's 2000 moves go
     for (const p of r.tlf.slice(1)) likt(a, p);
     likt(a, r.sen(n - 1));
     const html = a.def.skjermer.slutt.vis(a.S);
-    assert.match(html, /Kampen ble for lang for rommet, så den sluttet etter dette hullet\./);
+    assert.match(html, /Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet\./);
     assert.equal((html.match(/<li /g) || []).length, n, "everyone in the result");
     // Moves after that change nothing.
     const for_ = JSON.stringify(sp());
@@ -2762,8 +2762,70 @@ test("Golfballen: with five or more, a match that nears the room's 2000 moves go
     assert.ok(!sp().ferdig && !sp().forLang && sp().hullNr === 2, `${n}: stopped`);
   }
   // The line in the other editions.
-  assert.match(tilHull2(6, 1750, "en").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "en").a.S), /The match got too long for the room, so it ended after this hole\./);
-  assert.match(tilHull2(6, 1750, "da").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "da").a.S), /Kampen blev for lang til rummet, så den sluttede efter dette hul\./);
+  assert.match(tilHull2(6, 1750, "en").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "en").a.S), /The match got too long to play online, so it ended after this hole\./);
+  assert.match(tilHull2(6, 1750, "da").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "da").a.S), /Kampen blev for lang til at spille online, så den sluttede efter dette hul\./);
+});
+
+test("Golfballen: with five or more, from move 1990 the match stops at once – in the middle of a hole too, and that hole does not count – alike on every phone; two to four play on", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  // Hole 1 played, «Neste hull» as move 1600, a few moves of hole 2, then moves the game ignores
+  // (from a seat not on turn) until move number `nr` – and then a legal move from the seat on turn.
+  const midtI = (n, nr, sprak) => {
+    const r = rom("golfballen", n, { var: "seks", hull: 9, toer: true, snu: false }, 20261115, 1, sprak ? { sprak } : {});
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    let rnd = 11;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let steg = 0; steg < 5000 && sp().r.fase !== "ferdig"; steg++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    while (r.logg.length < 1600) r.trekk(r.logg.length % n, { x: 1 });
+    r.trekk(0, { hull: 2 });
+    for (let i = 0; i < 2 * n; i++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    assert.ok(sp().hullNr === 2 && sp().r.fase === "spill");
+    while (r.logg.length < nr) r.trekk((sp().r.tur + 1) % n, { trekk: 1 });
+    const for_ = JSON.stringify(sp().r);
+    r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    return { r, a, sp, spilt: JSON.stringify(sp().r) !== for_ };
+  };
+  for (const n of [5, 8]) {
+    // Move 1990, in the middle of hole 2: over, the hole does not count, the same everywhere.
+    const { r, a, sp, spilt } = midtI(n, 1990);
+    assert.ok(!spilt, `${n}: move 1990 was played`);
+    assert.ok(sp().ferdig && sp().forLang === "midt", `${n}: not stopped`);
+    assert.equal(sp().r.fase, "spill", "the hole was not played out");
+    assert.ok(sp().poeng.every((x) => x.length === 1), "only hole 1 counts");
+    assert.equal(a.def.nett.skjerm(a.S), "slutt");
+    assert.equal(a.def.nett.tur(a.S), null);
+    assert.ok(a.def.nett.ferdig(a.S));
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(n - 1));
+    likt(a, r.sen(2));
+    const html = a.def.skjermer.slutt.vis(a.S);
+    assert.match(html, /Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull\. Det hullet teller ikke\./);
+    assert.doesNotMatch(html, /sluttet etter dette hullet/);
+    // Nothing after it changes anything.
+    const ferdig = JSON.stringify(sp());
+    r.trekk(sp().r.tur, { kast: 1 });
+    r.trekk(1, { hull: 3 });
+    assert.equal(JSON.stringify(sp()), ferdig);
+    // Move 1989: played as always.
+    const f = midtI(n, 1989);
+    assert.ok(f.spilt && !f.sp().ferdig && !f.sp().forLang, `${n}: move 1989 was not played`);
+  }
+  // A seat leaving as move 1990 stops the match the same way.
+  const b = midtI(6, 1989);
+  b.r.borte(3);
+  assert.ok(b.sp().ferdig && b.sp().forLang === "midt");
+  likt(b.a, b.r.sen(0));
+  // Two to four: on as before, also at move 1995.
+  for (const n of [2, 4]) {
+    const { sp, spilt } = midtI(n, 1995);
+    assert.ok(spilt && !sp().ferdig && !sp().forLang, `${n}: stopped`);
+  }
+  // The line in the other editions.
+  for (const [sprak, linje] of [["en", /The match got too long to play online, so it stopped in the middle of a hole\. That hole doesn(?:'|&#39;)t count\./], ["da", /Kampen blev for lang til at spille online, så den stoppede midt i et hul\. Det hul tæller ikke\./]]) {
+    const x = midtI(5, 1990, sprak);
+    assert.match(x.a.def.skjermer.slutt.vis(x.a.S), linje);
+  }
 });
 
 // ---------- The free-text games: everyone writes on their own phone ----------
