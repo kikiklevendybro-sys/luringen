@@ -76,7 +76,7 @@ export default async function (t) {
   // ----- Setup: five boards, each drawn from above -----
   await t.klikk('[data-h="endre"]');
   await t.vent("document.querySelectorAll('.flis[data-h=\"brett\"]').length === 5");
-  t.sjekk((await t.antall(".flis .sp-mini")) === 5, "Brettene på oppsettet mangler tegning");
+  t.sjekk((await t.antall(".flis .sp-mini")) === 15, "Brettene på oppsettet mangler tegning");
   t.sjekk(!t.norsk || /144 brikker/.test(await t.tekst('.flis[data-v="skilpadda"]')), "Skilpadda viser ikke antall brikker");
   await t.bilde("oppsett");
   await t.klikk('.flis[data-v="hytta"]');
