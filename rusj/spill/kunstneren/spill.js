@@ -2761,8 +2761,9 @@
         return inne(sp, i) ? i : null;
       }
       if (inne(sp, i) && !sp.lev[i] && !(NL.h.levert && NL.h.levert.k === sp.k)) return i;
-      for (let x = 0; x < sp.antall; x++) {
-        const j = (sp.k + x) % sp.antall;
+      // (Waiting for several: the title names the first after me, as the list below reads.)
+      for (let x = 1; x <= sp.antall; x++) {
+        const j = (i + x) % sp.antall;
         if (inne(sp, j) && !sp.lev[j]) return j;
       }
       return null;

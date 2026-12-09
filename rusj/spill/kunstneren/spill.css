@@ -1579,6 +1579,16 @@ html.kunst-lerretside .skjerm.inn {
   min-width: 92px;
 }
 
+/* Small phones: room for the whole hint in the field (the typed text keeps its size). */
+@media (max-width: 359px) {
+  .kunst-gjettrad .knapp {
+    min-width: 0;
+  }
+  .kunst-gjettrad .tekstfelt::placeholder {
+    font-size: 0.85em;
+  }
+}
+
 .kunst-forsok {
   min-height: 1.3em;
   margin: 0;
