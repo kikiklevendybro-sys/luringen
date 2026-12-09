@@ -298,6 +298,32 @@ test("Bobla, dagens brett: the first days are locked (a published board never ch
   for (const [d, h] of LAST) assert.equal(hash(bobleBrett(BobleA, d)), h, `brettet for ${d} er endret`);
 });
 
+test("Bobla, dagens brett: whole games are locked too – the spare colour when one is gone, and the order in a shot", () => {
+  // Played to the end by the simple player. These days use both spare paths: a drawn colour no
+  // longer on the board (dagKule picks among those left), and the bubble in hand swapped out
+  // (two draws in one shot). A change to skyt or dagKule shows up here.
+  const LAST = [
+    ["2026-12-09", "6841b9d5ad64a2df"],
+    ["2026-12-10", "8af2907273d96518"],
+    ["2026-12-14", "672022eee0d3867c"],
+  ];
+  for (const [d, h] of LAST) {
+    const sp = BobleA.dagSpill(d);
+    let reserve = 0;
+    let bytte = 0;
+    let i = 0;
+    while (!sp.slutt && i++ < 200) {
+      const n0 = sp.kuleNr;
+      spillUt(BobleA, sp, 1); // one shot
+      if (sp.slutt) break;
+      if (sp.neste !== BobleA.dagKule(d, n0)) reserve++;
+      if (sp.kuleNr - n0 === 2) bytte++;
+    }
+    assert.ok(reserve > 0 && bytte > 0, `${d} bruker ikke begge reserveveiene`);
+    assert.equal(hash(sp), h, `hele dagsspillet for ${d} er endret`);
+  }
+});
+
 test("Bobla, dagens brett: every board of three years is fair, and the shots never use Math.random", () => {
   for (const d of dagerFra("2026-12-01", 3 * 365)) {
     const b = BobleA.dagBrett(d);
