@@ -212,7 +212,7 @@
   "Hopp over {navn}": "Skip {navn}",
   "Du forteller": "You're telling",
   "Hør på {navn}: tre påstander som nummer 1, 2 og 3.": "Listen to {navn}: three statements as number 1, 2 and 3.",
-  "Ingen ser hva du stemmer før alle har stemt.": "Nobody sees your vote until everyone has voted.",
+  "Ingen ser hva du stemmer før fasiten vises.": "Nobody sees your vote until the answer is shown.",
   "Løgnen er nr. {n}": "The lie is no. {n}",
   "Trykk på løgnen": "Tap the lie",
   "Gå videre uten {navn}": "Move on without {navn}",
@@ -239,11 +239,11 @@
   "Skriv på din mobil": "Write on your phone",
   "Når det er din tur, får du et tema. Skriv to sanne ting og en løgn på mobilen din – eller si dem høyt og velg bare hvilket nummer løgnen har.": "When it's your turn, you get a theme. Write two true things and one lie on your phone – or say them out loud and just choose which number the lie has.",
   "Stem i hemmelighet": "Vote in secret",
-  "De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før alle har stemt.": "The others tap the statement they think is the lie. Nobody sees the others' votes until everyone has voted.",
+  "De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før fasiten vises.": "The others tap the statement they think is the lie. Nobody sees the others' votes until the answer is shown.",
   "Se fasiten": "See the answer",
   "Når alle har stemt, viser mobilene løgnen og hvem som trodde hva. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.": "When everyone has voted, the phones show the lie and who believed what. A right answer scores 1 point. The teller scores 1 point for everyone fooled.",
   "Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes.": "Each statement can be up to 60 characters. The phone shuffles the order before they're sent.",
-  "Venter dere på noen? Når minst to har stemt, kan fortelleren vise fasiten uten dem som mangler.": "Waiting for someone? Once at least two have voted, the teller can show the answer without the rest.",
+  "Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren vise fasiten uten dem som mangler etter 20 sekunder. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme.": "Waiting for someone? Once at least two have voted – one if there are three of you – the teller can show the answer without the rest after 20 seconds. After a minute and a half, those who have voted can move on too, and then one vote is enough.",
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle.": "If someone leaves the match, the rest of you play on as long as there are at least three of you. Any fewer, and the match is over for everyone.",
   "Temaene og antall runder velger den som lager rommet.": "Whoever makes the room chooses the themes and the number of rounds.",
   "På nett går påstandene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the statements go through the room to the other phones. The room is deleted no later than a day after the last activity.",
@@ -253,5 +253,7 @@
   "Turen går videre til neste, og du får ikke fortelle denne gangen.": "The turn moves on to the next player, and you won't tell anything this time.",
   "Fortell": "Tell",
   "Dere går rett til kåringen. Den med flest poeng vinner.": "You'll go straight to the results. Whoever has the most points wins.",
-  "stemme|stemmer": { "one": "vote", "other": "votes" }
+  "stemme|stemmer": { "one": "vote", "other": "votes" },
+  "færre fra {n} spillere": "fewer from {n} players",
+  "Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt.": "The match got too long for the room, so it ended before all the rounds were played."
 }

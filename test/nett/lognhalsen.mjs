@@ -105,7 +105,7 @@ export default async function (t) {
   for (const p of alle) await p.ventSkjerm("n-skriv");
   const sp0 = await a.spill();
   t.sjekk(sp0.runder === 1 && sp0.teller === 0 && sp0.antall === 3, `Kampen fulgte ikke vertens oppsett: ${JSON.stringify([sp0.runder, sp0.teller, sp0.antall])}`);
-  t.sjekk(await a.finnes('#skjerm textarea[data-felt="n-utkast"][maxlength="60"]'), "A har ikke feltene for påstandene");
+  t.sjekk(await a.finnes('#skjerm textarea[data-felt="n-utkast"][maxlength="120"]'), "A har ikke feltene for påstandene");
   for (const p of [b, c]) t.sjekk(!(await p.finnes("#skjerm textarea")) && !(await p.finnes('[data-h="n-fortell"]')) && !(await p.finnes('[data-h="n-tema"]')), `${p.navn} kan skrive påstandene til A`);
   if (t.norsk) t.sjekk(/Testspiller A skriver …/.test(await b.tekst("#skjerm")), "B ser ikke hvem som skriver");
   t.sjekk((await a.minTur()) && !(await b.minTur()), "Det er ikke fortellerens tur mens påstandene skrives");
@@ -119,7 +119,14 @@ export default async function (t) {
   await a.skrivInn("#lh-n-felt-0", P[0] + " " + "x".repeat(80)); // more than 60 signs: cut
   const forste = await a.js(`document.querySelector("#lh-n-felt-0").value`);
   t.sjekk([...forste].length === 60, `Feltet tok ${[...forste].length} tegn`);
-  if (t.norsk) t.sjekk((await a.tekst("#lh-n-tegn-0")) === "60/60", `Telleren: «${await a.tekst("#lh-n-tegn-0")}»`);
+  t.sjekk((await a.tekst("#lh-n-tegn-0")) === "60/60", `Telleren: «${await a.tekst("#lh-n-tegn-0")}»`);
+  // Emoji: the field and the counter agree (30 of them is 30/60, and 60 fit).
+  await a.skrivInn("#lh-n-felt-0", "😀".repeat(30));
+  t.sjekk((await a.tekst("#lh-n-tegn-0")) === "30/60", `Telleren med 30 emoji: «${await a.tekst("#lh-n-tegn-0")}»`);
+  await a.skrivInn("#lh-n-felt-0", "😀".repeat(61));
+  const emoji = await a.js(`document.querySelector("#lh-n-felt-0").value`);
+  t.sjekk([...emoji].length === 60 && (await a.tekst("#lh-n-tegn-0")) === "60/60", `Feltet tok ${[...emoji].length} emoji, telleren sier «${await a.tekst("#lh-n-tegn-0")}»`);
+  t.sjekk(await a.js(`document.querySelector("#lh-n-felt-0").maxLength >= ${JSON.stringify("😀".repeat(60))}.length`), "Feltets maxlength stopper før 60 emoji");
   await a.skrivInn("#lh-n-felt-0", P[0]);
   t.sjekk(await a.finnes("#lh-n-send:not(:disabled)"), "«Bland og send» er av med tre påstander");
   await a.bilde("skriver");

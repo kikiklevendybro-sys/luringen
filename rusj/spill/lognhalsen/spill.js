@@ -520,12 +520,14 @@
   //   { fortell: s, logn, kort: [3] }   the claims as shown (shuffled) and the lie's place 0–2;
   //   { fortell: s, logn, hoyt: true }  said out loud: only the lie's number goes;
   //   { stem: 0–2, s }                  my vote for the lie (never from the teller);
-  //   { lukk: s }                       show the lie without those who have not voted, once
-  //                                     enough have: from the teller or anyone who has voted. The
-  //                                     turn's leader (the teller; when the teller has left, the
-  //                                     next seat) gets the button after VENT_MS on its own screen,
-  //                                     the others after HOPP_MS – so a teller whose phone has gone
-  //                                     quiet stops nobody;
+  //   { lukk: s }                       show the lie without those who have not voted, once one
+  //                                     has: from the teller or anyone who has voted. The turn's
+  //                                     leader (the teller; when the teller has left, the next
+  //                                     seat) gets the button after VENT_MS on its own screen once
+  //                                     two have voted (one, when only two vote); the teller and
+  //                                     the others who have voted after HOPP_MS with one vote – so
+  //                                     neither a quiet teller nor votes lost with a line stop
+  //                                     anybody;
   //   { hopp: s }                       the turn goes on without claims: the teller passes, or the
   //                                     others after a long wait (HOPP_MS on their own clock);
   //   { neste: s }                      on from the result: the next teller, or «Kåringen». The
@@ -552,8 +554,18 @@
   const NETT_MIN = 3;
   const NETT_MAKS = 20;
   const NETT_TEGN = 60;
-  // The room's list holds 2000 moves: well before that, the next turn is «Kåringen».
+  // The room's list holds 2000 moves: well before that, the next turn is «Kåringen» (and the
+  // results say why).
   const NETT_TAK = 1700;
+  // So that a whole match fits: at most this many rounds with this many seats – a turn is a move
+  // for each seat (the claims, the votes) and room for ten more (new themes, closing, going on).
+  // With 3–14 seats any 1–5 rounds fit; 5 rounds become 4 from 15 seats, 3 from 17, 2 with 20.
+  const nettRunder = (antall) => R.klamp(Math.floor(NETT_TAK / (antall * (antall + 10))), 1, 5);
+  // The fewest seats for which the host's rounds are cut (0: never, up to NETT_MAKS).
+  function nettGrense(runder) {
+    for (let n = NETT_MIN; n <= NETT_MAKS; n++) if (nettRunder(n) < runder) return n;
+    return 0;
+  }
   const paNett = (sp) => !!sp && sp.nett === true && !!R.nett;
   const ute = (sp, i) => paNett(sp) && sp.ute.includes(i);
   const seter = (sp) => Array.from({ length: sp.antall }, (_, i) => i);
@@ -572,12 +584,13 @@
   }
   const harStemt = (sp) => velgere(sp).filter((i) => sp.stem[i] != null);
   const alleStemt = (sp) => velgere(sp).every((i) => sp.stem[i] != null);
-  // The lie may be shown without the missing votes when two are in (two voters: one).
+  // The lie may be shown without the missing votes once one vote is in – by the teller, or by
+  // anyone who has voted. (When the button appears on which phone is the screen's business: the
+  // leader after 20 s once two have voted – one, when only two vote – and the teller and the others
+  // who have voted after 90 s with one vote, so votes lost with a line stop nobody: see kanLukkeNa.)
   const kanLukke = (sp) => harStemt(sp).length >= Math.max(1, Math.min(2, velgere(sp).length - 1));
-  // … and this seat may do it: the teller, or anyone who has voted. (When the button appears on
-  // which phone is the screen's business: the leader first, the others much later – see lenge.)
   function kanLukkeFra(sp, sete) {
-    if (sp.fase !== "stem" || !iSete(sp, sete) || ute(sp, sete) || !kanLukke(sp)) return false;
+    if (sp.fase !== "stem" || !iSete(sp, sete) || ute(sp, sete) || !harStemt(sp).length) return false;
     return sete === sp.teller || sp.stem[sete] != null;
   }
   const turer = (sp) => sp.runder * sp.antall;
@@ -609,6 +622,7 @@
   function nettVidere(sp, n) {
     if (Number.isInteger(n) && n >= NETT_TAK) {
       sp.ferdig = true;
+      sp.tak = true;
       return;
     }
     sp.k += 1;
@@ -675,10 +689,10 @@
   const STILLE_MS = 4000;
   const SEND_TAK = 8;
   // «Gå videre uten …» appears after this long on the phone's own screen: closing the vote (the
-  // leader), going on from a result (the others) …
+  // leader, once enough have voted), going on from a result (the others) …
   const VENT_MS = 20000;
   // … and after this long: «Hopp over …» while the teller writes (writing three claims takes a
-  // while), and closing the vote from a phone that does not lead.
+  // while), and closing the vote with one vote in (the teller, and the others who have voted).
   const HOPP_MS = 90000;
   let skylder = null;
   let sendtVed = -1; // the moves played on this phone when the owed move was last sent
@@ -686,7 +700,7 @@
   let koId = null; // a copy waiting for its turn
   let stilleId = null; // the look after a copy went: was it dropped with nothing in its place?
   let sendt10 = 0; // copies sent in the last 10 s
-  let ventPa = { nokkel: "", klar: false, id: null }; // the wait before a way on appears
+  let ventPa = { nokkel: "", klar: {}, id: {} }; // the waits before a way on appears (by length)
   let antallTrekk = 0; // moves played on this phone in this match
   let merket = { nokkel: "", v: -1 }; // the claim I have tapped as the lie, not sent yet
   // The teller's draft, on this phone only (never stored, never sent before «Bland og send»).
@@ -784,28 +798,38 @@
   // same screen, drawn again); else the phase and its step.
   const fasenokkel = (sp) => (sp.ferdig ? "slutt" : sp.fase === "skriv" ? `skriv:${sp.k}` : `${sp.fase}:${sp.steg}`);
   // Has this phone shown the step long enough? Then a way on appears: closing the vote (the leader
-  // after VENT_MS, anyone else who has voted after HOPP_MS), going on from a result (the others,
-  // after VENT_MS) or skipping a teller (the others, after HOPP_MS). The key is the step and its
-  // leader, so a new leader gets the whole wait. The first call for a key starts the clock; when it
-  // runs out the screen is drawn again – never while this phone has something of its own to send
-  // (the teller writing, a voter choosing).
+  // after VENT_MS, the teller and anyone who has voted after HOPP_MS: kanLukkeNa), going on from a
+  // result (the others, after VENT_MS) or skipping a teller (the others, after HOPP_MS). The key is
+  // the step and its leader, so a new leader gets the whole wait. The first call for a key starts
+  // the clock; when it runs out the screen is drawn again – never while this phone has something of
+  // its own to send (the teller writing, a voter choosing).
   const ventNokkel = (sp) => (sp.fase === "skriv" ? fasenokkel(sp) : `${fasenokkel(sp)}:${sp.leder}`);
-  const ventMs = (sp) => (sp.fase === "skriv" || (sp.fase === "stem" && meg() !== sp.leder) ? HOPP_MS : VENT_MS);
-  function lenge(sp) {
+  const ventMs = (sp) => (sp.fase === "skriv" ? HOPP_MS : VENT_MS);
+  // (ms: a wait of another length for the same step – its clock starts at the first call too.)
+  function lenge(sp, ms = ventMs(sp)) {
     const nokkel = ventNokkel(sp);
-    if (ventPa.nokkel === nokkel) return ventPa.klar;
-    clearTimeout(ventPa.id);
-    ventPa = { nokkel, klar: false, id: null };
-    ventPa.id = setTimeout(
-      () => {
+    if (ventPa.nokkel !== nokkel) {
+      Object.values(ventPa.id).forEach(clearTimeout);
+      ventPa = { nokkel, klar: {}, id: {} };
+    }
+    if (!(ms in ventPa.id)) {
+      ventPa.id[ms] = setTimeout(() => {
         if (ventPa.nokkel !== nokkel) return;
-        ventPa.klar = true;
+        ventPa.klar[ms] = true;
         const S = R.S;
         if (S && paNett(S.spill) && ventNokkel(S.spill) === nokkel && S.skjerm === NETT.skjerm(S) && !(minOppgave(S.spill) && !skyldig(S.spill))) R.vis();
-      },
-      ventMs(sp),
-    );
-    return false;
+      }, ms);
+    }
+    return !!ventPa.klar[ms];
+  }
+  // May this phone close the vote now? The leader after VENT_MS once enough have voted; the teller
+  // and anyone who has voted after HOPP_MS, with one vote in.
+  function kanLukkeNa(sp) {
+    const jeg = meg();
+    const kort = lenge(sp, VENT_MS);
+    const langt = lenge(sp, HOPP_MS);
+    if (!kanLukkeFra(sp, jeg)) return false;
+    return (jeg === sp.leder && kanLukke(sp) && kort) || langt;
   }
   const tellerTekst = (sp) => R.t("{n} av {m} har stemt", { n: harStemt(sp).length, m: velgere(sp).length });
   // What a choosing screen shows besides the count: while none of it changes, a live move only
@@ -818,8 +842,9 @@
     if (utkast.nokkel !== nokkel) utkast = { nokkel, t: ["", "", ""], hoyt: false, logn: -1 };
     return utkast;
   }
-  // The typed claims as they will go: cleaned (R.nett.tekst) and with no lone surrogates.
-  const helTekst = (s) => String(s == null ? "" : s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+  // The typed claims as they will go: cleaned (R.nett.tekst) and with no lone surrogates. (No
+  // lookbehind in a regex: older Safari cannot even load a script that has one.)
+  const helTekst = (s) => String(s == null ? "" : s).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : ""));
   const nettTekster = (u) => u.t.map((x) => R.nett.tekst(helTekst(x), NETT_TEGN));
   const utkastKlar = (u) => (u.hoyt ? heltall(u.logn, 0, 2) : nettTekster(u).every(Boolean));
 
@@ -940,10 +965,12 @@
         ${lenker}
         ${R.ui.dokk(R.ui.knapp(u.logn >= 0 ? R.t("Klar – løgnen er nr. {n}", { n: u.logn + 1 }) : R.t("Velg et nummer"), "n-fortell", { id: "lh-n-send", av: u.logn < 0 }))}`;
     }
+    // (The counter counts signs, as the rules do; maxlength counts the halves of an emoji, so it
+    // leaves room for 60 of them – the field's own handler cuts at 60 signs.)
     const felt = (i, merke, klasse) => `
       <label class="lh-felt ${klasse}" for="lh-n-felt-${i}">
         <span class="lh-felt-hode"><span class="lh-merke">${merke}</span><span class="lh-tegn" id="lh-n-tegn-${i}" aria-hidden="true">${Array.from(u.t[i]).length}/${NETT_TEGN}</span></span>
-        <textarea id="lh-n-felt-${i}" data-felt="n-utkast" data-i="${i}" rows="2" maxlength="${NETT_TEGN}" placeholder="${esc(k.start)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="${i < 2 ? "next" : "done"}">${esc(u.t[i])}</textarea>
+        <textarea id="lh-n-felt-${i}" data-felt="n-utkast" data-i="${i}" rows="2" maxlength="${NETT_TEGN * 2}" placeholder="${esc(k.start)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="${i < 2 ? "next" : "done"}">${esc(u.t[i])}</textarea>
       </label>`;
     return `${topp}
       ${boks}
@@ -996,7 +1023,7 @@
     const jeg = meg();
     const t = sp.teller;
     const oppgave = minOppgave(sp);
-    const klar = lenge(sp); // (the wait before the vote can be closed starts with the step)
+    const lukkNa = kanLukkeNa(sp); // (the waits before the vote can be closed start with the step)
     const hode = `<div class="lh-teller liten">${R.avatar(t, "mid")}<div><p class="etikett">${esc(jeg === t ? R.t("Du forteller") : R.t("{navn} forteller", { navn: R.navn(t) }))}</p><p class="lh-tema-linje">${esc(ALLE[sp.tema].tekst)}</p></div></div>`;
     if (oppgave && !skyldig(sp)) {
       const v = merket.nokkel === oppgave && heltall(merket.v, 0, 2) ? merket.v : -1;
@@ -1006,12 +1033,12 @@
           <div class="seksjon-hode"><h1 id="skjerm-tittel">${esc(R.t("Hvilken er løgnen?"))}</h1><span class="tall" data-nett-teller>${esc(tellerTekst(sp))}</span></div>
           ${sp.hoyt ? `<p class="hjelp">${esc(R.t("Hør på {navn}: tre påstander som nummer 1, 2 og 3.", { navn: R.navn(t) }))}</p>` : ""}
           ${stemValg(sp, v)}
-          <p class="hjelp">${esc(R.t("Ingen ser hva du stemmer før alle har stemt."))}</p>
+          <p class="hjelp">${esc(R.t("Ingen ser hva du stemmer før fasiten vises."))}</p>
         </section>
         ${R.ui.dokk(R.ui.knapp(v >= 0 ? R.t("Løgnen er nr. {n}", { n: v + 1 }) : R.t("Trykk på løgnen"), "n-stem", { id: "lh-n-stem", av: v < 0 }), R.ui.lenkerad(avsluttLenke()))}`;
     }
     const mangler = velgere(sp).filter((i) => sp.stem[i] == null);
-    const lukk = !oppgave && jeg >= 0 && klar && kanLukkeFra(sp, jeg) ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "";
+    const lukk = !oppgave && jeg >= 0 && lukkNa ? R.ui.knapp2(mangler.length === 1 ? R.t("Gå videre uten {navn}", { navn: R.navn(mangler[0]) }) : R.t("Gå videre uten de som mangler"), "n-lukk") : "";
     const liste = `
       <section class="seksjon">
         <div class="seksjon-hode"><h2>${esc(R.t("Hvem har stemt?"))}</h2><span class="tall">${esc(tellerTekst(sp))}</span></div>
@@ -1114,7 +1141,9 @@
     oppsettTekst: (o) => {
       const x = erObjekt(o) ? o : {};
       const valgt = Array.isArray(x.temaer) ? x.temaer.filter((id) => typeof id === "string" && tema(id)) : [];
-      return [heltall(x.runder, 1, 5) ? R.flertall(x.runder, "runde", "runder") : R.t("Runder etter antall spillere"), temaSammendrag(valgt.length ? valgt : standardTemaer())].join(" · ");
+      const grense = heltall(x.runder, 1, 5) ? nettGrense(x.runder) : 0;
+      const runder = heltall(x.runder, 1, 5) ? R.flertall(x.runder, "runde", "runder") + (grense ? ` (${R.t("færre fra {n} spillere", { n: grense })})` : "") : R.t("Runder etter antall spillere");
+      return [runder, temaSammendrag(valgt.length ? valgt : standardTemaer())].join(" · ");
     },
     start(S, okt) {
       const o = erObjekt(okt.oppsett) ? okt.oppsett : {};
@@ -1124,7 +1153,7 @@
       const sp = {
         nett: true,
         antall,
-        runder: heltall(o.runder, 1, 5) ? o.runder : standardRunder(antall),
+        runder: Math.min(heltall(o.runder, 1, 5) ? o.runder : standardRunder(antall), nettRunder(antall)),
         temaer,
         // The themes of the host's packs in the room's order (no repeats before the deck is through).
         stokk: R.stokk(
@@ -1151,14 +1180,15 @@
         fortalt: Array(antall).fill(0),
         ute: [], // seats that left
         ferdig: false,
+        tak: false, // ended because the room's list was nearly full
       };
       nettTur(sp);
       S.spill = sp;
       glemSkyld();
       sendtVed = -1;
       linjeBrutt = false;
-      clearTimeout(ventPa.id);
-      ventPa = { nokkel: "", klar: false, id: null };
+      Object.values(ventPa.id).forEach(clearTimeout);
+      ventPa = { nokkel: "", klar: {}, id: {} };
       antallTrekk = 0;
       merket = { nokkel: "", v: -1 };
       utkast = { nokkel: "", t: ["", "", ""], hoyt: false, logn: -1 };
@@ -1397,13 +1427,13 @@
           intro: R.t("Fortell tre ting om deg selv. To er sanne, én er løgn. Klarer de andre å avsløre deg?"),
           steg: [
             [R.t("Skriv på din mobil"), R.t("Når det er din tur, får du et tema. Skriv to sanne ting og en løgn på mobilen din – eller si dem høyt og velg bare hvilket nummer løgnen har.")],
-            [R.t("Stem i hemmelighet"), R.t("De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før alle har stemt.")],
+            [R.t("Stem i hemmelighet"), R.t("De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før fasiten vises.")],
             [R.t("Se fasiten"), R.t("Når alle har stemt, viser mobilene løgnen og hvem som trodde hva. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.")],
           ],
           tips: [
             R.t("Den beste løgnen er nesten sann. Den beste sannheten høres helt sprø ut."),
             R.t("Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes."),
-            R.t("Venter dere på noen? Når minst to har stemt, kan fortelleren vise fasiten uten dem som mangler."),
+            R.t("Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren vise fasiten uten dem som mangler etter 20 sekunder. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme."),
             R.t("Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle."),
             R.t("Temaene og antall runder velger den som lager rommet."),
             R.t("På nett går påstandene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
@@ -1767,6 +1797,7 @@
             ${vinner ? R.ui.pall(raden) : ""}
             ${vinner ? R.ui.poengliste(raden) : ""}
             ${priser.length ? `<ul class="lh-priser">${priser.join("")}</ul>` : ""}
+            ${nett && sp.tak ? `<p class="hjelp">${esc(R.t("Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt."))}</p>` : ""}
             ${turer && !nett ? R.ui.knapp2(R.t("Del resultatet"), "del") : ""}
             ${nett ? "" : R.ui.flereSpill({ antall: sp.antall })}
             ${nett ? R.nett.sluttDokk() : R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "endre"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
@@ -2012,7 +2043,7 @@
       },
       "n-lukk"(el, e, S) {
         const sp = S.spill;
-        if (paNett(sp) && !sp.ferdig && kanLukkeFra(sp, meg()) && lenge(sp) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
+        if (paNett(sp) && !sp.ferdig && kanLukkeNa(sp) && !R.nett.venter()) R.nett.send({ lukk: sp.steg });
       },
       // «Stå over» from the teller – or «Hopp over …» from the others, once it has appeared.
       async "n-hopp"(el, e, S) {

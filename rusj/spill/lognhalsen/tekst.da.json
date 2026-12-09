@@ -212,7 +212,7 @@
   "Hopp over {navn}": "Spring {navn} over",
   "Du forteller": "Du fortæller",
   "Hør på {navn}: tre påstander som nummer 1, 2 og 3.": "Lyt til {navn}: tre påstande som nummer 1, 2 og 3.",
-  "Ingen ser hva du stemmer før alle har stemt.": "Ingen ser, hvad du stemmer, før alle har stemt.",
+  "Ingen ser hva du stemmer før fasiten vises.": "Ingen ser, hvad du stemmer, før facit vises.",
   "Løgnen er nr. {n}": "Løgnen er nr. {n}",
   "Trykk på løgnen": "Tryk på løgnen",
   "Gå videre uten {navn}": "Gå videre uden {navn}",
@@ -239,11 +239,11 @@
   "Skriv på din mobil": "Skriv på din mobil",
   "Når det er din tur, får du et tema. Skriv to sanne ting og en løgn på mobilen din – eller si dem høyt og velg bare hvilket nummer løgnen har.": "Når det er din tur, får du et tema. Skriv to sande ting og en løgn på din mobil – eller sig dem højt, og vælg kun, hvilket nummer løgnen har.",
   "Stem i hemmelighet": "Stem i hemmelighed",
-  "De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før alle har stemt.": "De andre trykker på den påstand, de tror er løgnen. Ingen ser, hvad de andre stemmer, før alle har stemt.",
+  "De andre trykker på påstanden de tror er løgnen. Ingen ser hva de andre stemmer før fasiten vises.": "De andre trykker på den påstand, de tror er løgnen. Ingen ser, hvad de andre stemmer, før facit vises.",
   "Se fasiten": "Se facit",
   "Når alle har stemt, viser mobilene løgnen og hvem som trodde hva. Riktig svar gir 1 poeng. Fortelleren får 1 poeng for hver som ble lurt.": "Når alle har stemt, viser mobilerne løgnen, og hvem der troede hvad. Rigtigt svar giver 1 point. Fortælleren får 1 point for hver, der blev narret.",
   "Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes.": "Hver påstand kan være op til 60 tegn. Mobilen blander rækkefølgen, før de bliver sendt.",
-  "Venter dere på noen? Når minst to har stemt, kan fortelleren vise fasiten uten dem som mangler.": "Venter I på nogen? Når mindst to har stemt, kan fortælleren vise facit uden dem, der mangler.",
+  "Venter dere på noen? Når minst to har stemt – én hvis dere er tre – kan fortelleren vise fasiten uten dem som mangler etter 20 sekunder. Etter halvannet minutt kan også de som har stemt, gå videre, og da holder det med én stemme.": "Venter I på nogen? Når mindst to har stemt – én, hvis I er tre – kan fortælleren vise facit uden dem, der mangler, efter 20 sekunder. Efter halvandet minut kan de, der har stemt, også gå videre, og så er én stemme nok.",
   "Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle.": "Forlader nogen kampen, spiller I andre videre, så længe I er mindst tre. Bliver I færre, er kampen slut for alle.",
   "Temaene og antall runder velger den som lager rommet.": "Den, der laver rummet, vælger temaerne og antallet af runder.",
   "På nett går påstandene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "På nettet går påstandene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
@@ -253,5 +253,7 @@
   "Turen går videre til neste, og du får ikke fortelle denne gangen.": "Turen går videre til den næste, og du fortæller ikke denne gang.",
   "Fortell": "Fortæl",
   "Dere går rett til kåringen. Den med flest poeng vinner.": "I går direkte til kåringen. Den med flest point vinder.",
-  "stemme|stemmer": { "one": "stemme", "other": "stemmer" }
+  "stemme|stemmer": { "one": "stemme", "other": "stemmer" },
+  "færre fra {n} spillere": "færre fra {n} spillere",
+  "Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt.": "Kampen blev for lang til rummet, så den sluttede, før alle runderne var spillet."
 }
