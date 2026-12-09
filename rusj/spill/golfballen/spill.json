@@ -5,7 +5,7 @@
   "beskrivelse": "Gratis kortgolf på norsk: bytt deg ned til lavest sum, og få like par til å telle null. Seks eller fire kort, mot mobilen eller 2–8 på én mobil.",
   "kort": "Bytt deg ned til lavest sum – like par teller null.",
   "spillere": [1, 8],
-  "minutter": [5, 30],
+  "minutter": [5, 45],
   "mobiler": "en",
   "tagger": ["kort", "klassiker", "familie", "fest"],
   "rekkefolge": 66,
