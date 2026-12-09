@@ -10,7 +10,9 @@
 // (104 different cards, the same deal on all eight), the others in the compact grid of small boards
 // on every phone – only cards face up are ever shown, the card drawn from the pile only to the one
 // who drew it – a board opened in full follows the game while another seat plays, one phone reloads
-// mid-hole and replays the whole list, and all eight see the same «Kåringen».
+// mid-hole and replays the whole list, and all eight see the same «Kåringen». Part 3 runs only when
+// the rooms give Golfballen five seats or more (nett/src/oppsett.js): the page goes out first and
+// the rooms follow later, and until then the part is skipped with a line saying so.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { nettKamp } from "../nett-kamp.mjs";
@@ -233,13 +235,21 @@ async function rask(p) {
 
 // ---------- Part 3: eight phones, six cards, two decks ----------
 async function atteMobiler(t, a, b, c) {
-  const nye = [];
-  for (const navn of ["D4", "E5", "F6", "G7", "H8"]) nye.push(await t.telefon(navn, { rolig: true }));
-  const alle = [a, b, c, ...nye];
   await a.apne();
   await a.js(`localStorage.setItem(${JSON.stringify(t.nokkel("golfballen.v1"))}, JSON.stringify({ antall: 2, oppsett: { modus: "mobil", mobiler: 1, niva: 2, var: "seks", hull: 1, toer: true, snu: false }, spill: null, rekord: {} }))`);
   await a.lastSide(a.side, "document.querySelector('#skjerm h1')");
   const lenke = await t.lagRom(a, null, { kallenavn: "Testspiller A" });
+  // The seats the room gives («1 av N» in the waiting room).
+  const maks = Number((await a.tekst("#skjerm .seksjon-hode .tall")).match(/(\d+)\D*$/)[1]);
+  if (maks < 5) {
+    console.log(`  – Golfballen del 3 (åtte mobiler) hoppet over: rommene gir høyst ${maks} plasser (nett/src/oppsett.js). Den kjører når rom-tjenesten gir 5 eller flere.`);
+    await t.forlat(a);
+    return;
+  }
+  t.sjekk(maks === 8, `Rommet gir ${maks} plasser, ikke 8`);
+  const nye = [];
+  for (const navn of ["D4", "E5", "F6", "G7", "H8"]) nye.push(await t.telefon(navn, { rolig: true }));
+  const alle = [a, b, c, ...nye];
   const NAVN = ["Testspiller A", "Testspiller B", "Testspiller C", "Testspiller D", "Testspiller E", "Testspiller F", "Testspiller G", "Testspiller H"];
   for (let i = 1; i < 8; i++) await t.bliMed(alle[i], lenke, NAVN[i]);
   // The eighth seat fills the room: the match begins by itself.

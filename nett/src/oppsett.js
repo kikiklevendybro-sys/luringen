@@ -37,7 +37,7 @@ export const SPILL = {
   vriatter: [2, 4],
   narren: [2, 4],
   samleren: [2, 4],
-  golfballen: [2, 8],
+  golfballen: [2, 4],
   pusen: [2, 4],
   brevduen: [3, 12],
   skronemakeren: [3, 10],

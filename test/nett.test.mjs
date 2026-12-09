@@ -54,12 +54,17 @@ test("a test build can point the rooms elsewhere (RUSJ_NETT_ADRESSE), checked th
 const spillJson = (id) => JSON.parse(readFileSync(join(ROT, "rusj/spill", id, "spill.json"), "utf8"));
 const PAANETT = readdirSync(join(ROT, "rusj/spill")).filter((id) => existsSync(join(ROT, "rusj/spill", id, "spill.json")) && spillJson(id).nett === true);
 
+// Games whose page already takes more seats than the rooms give: the page goes out first, the
+// rooms follow a week or two later (a phone with the old page in its cache would take a seat it
+// cannot play). Empty once the rooms have caught up.
+const SIDEN_FORAN = { golfballen: 8 };
+
 test("the games with \"nett\": true are exactly the rooms' games, with the same seats", () => {
   assert.deepEqual(PAANETT.sort(), Object.keys(SPILL).sort());
   for (const id of PAANETT) {
     const { def } = telefon(id, 0);
     assert.ok(def.nett, `${id} has no nett block`);
-    assert.deepEqual([def.nett.min, def.nett.maks], SPILL[id], id);
+    assert.deepEqual([def.nett.min, def.nett.maks], id in SIDEN_FORAN ? [SPILL[id][0], SIDEN_FORAN[id]] : SPILL[id], id);
     for (const f of ["oppsett", "start", "trekk", "skjerm", "tur", "ferdig"]) assert.equal(typeof def.nett[f], "function", `${id}: nett.${f}`);
     // A play-on game (FORTSETT) must know how to take a seat out.
     if (FORTSETT.has(id)) assert.equal(typeof def.nett.borte, "function", `${id}: nett.borte`);
