@@ -179,7 +179,7 @@
       "motMobilen": true,
       "tittel": "Chess online – against the computer or a friend",
       "frase": "Chess",
-      "beskrivelse": "Play chess free in your browser: against the computer at four levels, or two on the same phone – with every rule, a chess clock and an undo button. No account."
+      "beskrivelse": "Play chess free in your browser: against the computer at four levels or two on the same phone – and solve the daily chess puzzle, mate in 1, 2 or 3. No account."
     },
     "stigespillet": {
       "tittel": "Snakes and ladders, with slides – free for kids",
@@ -637,7 +637,7 @@
     "skilpadda": {
       "tittel": "Mahjong solitaire – free, with a daily board",
       "frase": "Mahjong solitaire",
-      "beskrivelse": "Play mahjong solitaire free: match free tiles in pairs and clear the board. Five layouts with the classic turtle, hints, undo and a daily board. No ads.",
+      "beskrivelse": "Play mahjong solitaire free: match free tiles in pairs and clear the board. 15 layouts with the classic turtle, hints, undo and a daily board. No ads.",
       "sok": [
         "mahjong solitaire free",
         "mahjong turtle",
@@ -813,9 +813,9 @@
       ]
     },
     "murbrekkeren": {
-      "tittel": "Brick breaker – twelve levels, free in your browser",
+      "tittel": "Brick breaker – 40 levels, free in your browser",
       "frase": "Brick breaker",
-      "beskrivelse": "Play a free brick breaker: move the paddle, bounce the ball and smash the wall. Twelve levels with tough bricks, steel and capsules – no ads, no account.",
+      "beskrivelse": "Play a free brick breaker: move the paddle, bounce the ball and smash the wall. 40 levels with tough bricks, steel and capsules – no ads, no account.",
       "sok": [
         "brick breaker free",
         "brick breaker online",
@@ -826,7 +826,7 @@
     "blekkspruten": {
       "tittel": "Nonogram puzzles – free, with a daily nonogram",
       "frase": "Nonogram",
-      "beskrivelse": "Play free nonograms in your browser: follow the numbers, ink the squares and reveal the picture. A daily nonogram, 29 pictures and random grids up to 12 × 12.",
+      "beskrivelse": "Play free nonograms in your browser: follow the numbers, ink the squares and reveal the picture. A daily nonogram, 80 pictures and random grids up to 12 × 12.",
       "sok": [
         "nonogram online",
         "nonogram puzzles free",
@@ -1106,7 +1106,7 @@
     "steinfjeset": {
       "tittel": "Try Not to Laugh Game – keep a straight face! Free",
       "frase": "Try not to laugh",
-      "beskrivelse": "The free try-not-to-laugh game on your phone: the clown gets a silly task, the stone face must keep a straight face. 88 tasks for kids, family and parties."
+      "beskrivelse": "The free try-not-to-laugh game on your phone: the clown gets a silly task, the stone face must keep a straight face. 250 tasks for kids, family and parties."
     },
     "leppeleseren": {
       "tittel": "Lip reading game – the headphones party game",
@@ -1122,7 +1122,7 @@
     "kameleonen": {
       "tittel": "Emotion switch – the improv game where feelings flip",
       "frase": "The emotion switch improv game",
-      "beskrivelse": "Improv game: two act a scene and the phone beeps and switches the emotion – angry, in love, robot, opera. 70 scenes and 36 emotions, free for 3–12.",
+      "beskrivelse": "Improv game: two act a scene and the phone beeps and switches the emotion – angry, in love, robot, opera. 150 scenes and 36 emotions, free for 3–12.",
       "sok": [
         "emotion switch game",
         "emotional rollercoaster improv",

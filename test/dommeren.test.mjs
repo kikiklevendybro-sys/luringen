@@ -142,3 +142,21 @@ test("hvert kort: ett hull per spørsmål, svar uten hull og sluttpunktum, ingen
     }
   }
 });
+
+test("nettrom: et rom deler fra kortene i sin bølge, så en mobil med gammel side deler de samme", () => {
+  // A page from before wave 4 deals from all its 150 questions and 375 answers; a first-wave room
+  // gives every new page the same numbers (the grown-up pack is last, so the old cards keep theirs).
+  assert.deepEqual(j(M.NETT_BOLGER[0]), [150, 375], "the first edition");
+  for (const [sprak, d] of Object.entries(DATA)) {
+    const sp = d.pakker.reduce((a, p) => a + p.sporsmal.length, 0);
+    const sv = d.pakker.reduce((a, p) => a + p.svar.length, 0);
+    // New cards get their line in NETT_BOLGER in the same change.
+    assert.deepEqual(j(M.NETT_BOLGER[M.NETT_BOLGER.length - 1]), [sp, sv], `${sprak}: new cards without their line in NETT_BOLGER`);
+    M.NETT_BOLGER.forEach((l, b) => assert.ok(b === 0 || (l[0] >= M.NETT_BOLGER[b - 1][0] && l[1] >= M.NETT_BOLGER[b - 1][1]), `${sprak}: wave ${b + 1} shrinks`));
+    assert.equal(d.pakker[d.pakker.length - 1].voksen, true, `${sprak}: the grown-up pack is the last, or old numbers move`);
+  }
+  assert.equal(M.nettBolge({}), 0, "a room from an old page is the first wave");
+  assert.equal(M.nettBolge({ bolge: 1 }), 1);
+  assert.equal(M.nettBolge({ bolge: 99 }), 0);
+  assert.equal(M.NETT_BOLGE, 0, "rooms keep the first wave until the rooms Worker turns old pages away");
+});

@@ -2,7 +2,7 @@
   "id": "skilpadda",
   "navn": "Skilpadda",
   "undertittel": "Mahjong-kabal",
-  "beskrivelse": "Gratis mahjong-kabal på norsk: finn to like, ledige brikker og rydd hele brettet. Fem brett, hint og angre, bare brett som kan gå opp – og dagens brett.",
+  "beskrivelse": "Gratis mahjong-kabal på norsk: finn to like, ledige brikker og rydd hele brettet. 15 brett, hint og angre, bare brett som kan gå opp – og dagens brett.",
   "kort": "Finn to like, ledige brikker – og rydd hele brettet.",
   "spillere": [1, 1],
   "alder": 7,
@@ -19,7 +19,7 @@
       "navn": "Tile Turtle",
       "undertittel": "Mahjong solitaire",
       "kort": "Find two matching free tiles – and clear the whole board.",
-      "beskrivelse": "Free mahjong solitaire in your browser: match free tiles in pairs and clear the board. Five layouts, hints and undo, only boards that can be cleared – and a daily board.",
+      "beskrivelse": "Free mahjong solitaire in your browser: match free tiles in pairs and clear the board. 15 layouts, hints and undo, only boards that can be cleared – and a daily board.",
       "slug": "tile-turtle",
       "sok": ["mahjong", "mahjong solitaire", "mahjongg", "mahjong tiles", "tile matching", "free mahjong", "daily mahjong", "turtle layout"]
     },
@@ -27,7 +27,7 @@
       "navn": "Skildpadden",
       "undertittel": "Mahjong-kabale",
       "kort": "Find to ens, frie brikker – og ryd hele brættet.",
-      "beskrivelse": "Gratis mahjong-kabale på dansk: find to ens, frie brikker, og ryd hele brættet. Fem bræt, hint og fortryd, kun bræt der kan gå op – og dagens bræt.",
+      "beskrivelse": "Gratis mahjong-kabale på dansk: find to ens, frie brikker, og ryd hele brættet. 15 bræt, hint og fortryd, kun bræt der kan gå op – og dagens bræt.",
       "slug": "skildpadden",
       "sok": ["mahjong", "mahjong kabale", "mahjong solitaire", "mahjongg", "mahjong gratis", "brikspil", "skildpadde", "dagens mahjong"]
     }

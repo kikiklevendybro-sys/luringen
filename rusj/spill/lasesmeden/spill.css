@@ -500,6 +500,110 @@ html.ls-fast .skjerm {
   font-weight: 700;
 }
 
+/* ---------- «Dagens kode» ---------- */
+
+/* The day as a little calendar page on the home button */
+.ls-kal {
+  display: grid;
+  flex: none;
+  grid-template-rows: auto 1fr;
+  width: 40px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--papir);
+  box-shadow: 0 3px 0 var(--papir-2);
+  color: var(--blekk);
+  text-align: center;
+}
+
+.ls-kal small {
+  padding: 2px 0 1px;
+  background: var(--rosa-dyp, #d61f69);
+  color: #fff;
+  font: 900 0.6rem/1.1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ls-kal b {
+  display: grid;
+  place-items: center;
+  font: 900 1.2rem/1 var(--font-display);
+}
+
+.hjem-knapper .knapp:has(.ls-kal),
+.hjem-knapper .knapp-2:has(.ls-kal) {
+  gap: 14px;
+  padding-block: 10px;
+}
+
+.ls-dagknapp {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  text-align: left;
+}
+
+.ls-dagknapp small {
+  font-size: 0.8rem;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+/* Done today: «✓ Dagens kode: knekt på 5 forsøk», «Se resultatet · Del» and the countdown */
+.ls-dagferdig {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.ls-daglinje {
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--aksent) 60%, var(--strek));
+  color: var(--tekst);
+  font: 800 0.9rem/1.3 var(--font-display);
+  text-align: center;
+}
+
+/* «Ny kode om 05:12:33» – ticks every second */
+.ls-nedtelling {
+  margin: 0;
+  color: var(--tekst-2);
+  font-weight: 700;
+  text-align: center;
+}
+
+.ls-nedtelling b {
+  color: var(--tekst);
+  font: 900 1.3rem/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The play screen says it is today's code; the result screen */
+.ls-daghvem {
+  color: var(--aksent);
+}
+
+.ls-dagtekst {
+  text-align: center;
+}
+
+.ls-dagboks {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.ls-dagrekke {
+  margin: 0;
+  font: 900 1.4rem/1.1 var(--font-display);
+}
+
 /* ---------- Short and narrow phones ---------- */
 
 @media (max-height: 700px) {

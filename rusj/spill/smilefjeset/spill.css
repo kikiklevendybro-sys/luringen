@@ -185,6 +185,211 @@ html[data-spill="smilefjeset"] .skjerm > .bunke:not(.kompakt) {
   font-size: clamp(1.1rem, 5.4vw, 1.4rem);
 }
 
+/* ---------- «Dagens emoji-gåte» ---------- */
+
+/* The big button on home: a little calendar page, the name and one line under it */
+.hjem-knapper .knapp:has(.sf-dagknapp),
+.hjem-knapper .knapp-2:has(.sf-dagknapp) {
+  gap: 14px;
+  padding-block: 10px;
+}
+
+.sf-dagknapp {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.sf-dagknapp b {
+  font: 900 1.3rem/1.1 var(--font-display);
+}
+
+.knapp-2 .sf-dagknapp b {
+  font-size: 1.1rem;
+}
+
+.sf-dagknapp small {
+  color: var(--blekk-2);
+  font: 800 0.86rem/1.2 var(--font-display);
+}
+
+.knapp-2 .sf-dagknapp small {
+  color: var(--tekst-2);
+}
+
+.sf-kal {
+  display: grid;
+  flex: none;
+  grid-template-rows: auto 1fr;
+  width: 40px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--papir);
+  box-shadow: 0 3px 0 var(--papir-2);
+  color: var(--blekk);
+  text-align: center;
+}
+
+.sf-kal small {
+  padding: 2px 0 1px;
+  background: var(--rosa-dyp, #d61f69);
+  color: #fff;
+  font: 900 0.6rem/1.1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sf-kal b {
+  display: grid;
+  place-items: center;
+  font: 900 1.2rem/1 var(--font-display);
+}
+
+/* «✓ Dagens emoji-gåte: 2/4 · 🔥 3 dager på rad» once the day's riddle is done */
+.sf-daglinje {
+  align-self: center;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--aksent) 60%, var(--strek));
+  color: var(--tekst);
+  font: 800 0.9rem/1.3 var(--font-display);
+  text-align: center;
+}
+
+/* «Ny gåte om 05:12:33» – ticks every second */
+.sf-nedtelling {
+  color: var(--tekst-2);
+  font-weight: 700;
+  text-align: center;
+}
+
+.sf-nedtelling b {
+  color: var(--tekst);
+  font: 900 1.3rem/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-dagboks {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.sf-dagboks:empty {
+  display: none;
+}
+
+.sf-dagrekke {
+  font: 900 1.4rem/1.1 var(--font-display);
+}
+
+/* The four tries: ✅ ❌ 💡 and the ones left */
+.sf-forsok {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sf-forsok li {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px var(--strek);
+  color: var(--tekst-3);
+  font: 900 1.25rem/1 var(--font-display);
+}
+
+.sf-forsok li.riktig {
+  background: color-mix(in srgb, var(--mynte) 30%, var(--natt-2));
+  box-shadow: inset 0 0 0 2px var(--mynte);
+}
+
+.sf-forsok li.feil {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rosa) 70%, var(--strek));
+}
+
+.sf-forsok li.hint {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--lampe) 70%, var(--strek));
+}
+
+.sf-forsok-slutt {
+  margin-top: 14px;
+}
+
+/* The answer field and «Gjett» in the dock */
+.sf-gjett {
+  display: grid;
+  gap: 6px;
+}
+
+.sf-gjettrad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.sf-gjettrad .tekstfelt {
+  min-height: 58px;
+}
+
+.sf-gjettrad .knapp {
+  min-width: 92px;
+}
+
+.sf-dagmelding {
+  min-height: 1.3em;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sf-gjett .lenkerad {
+  justify-content: center;
+}
+
+@media (max-width: 359px) {
+  .sf-gjettrad .knapp {
+    min-width: 0;
+  }
+
+  .sf-gjettrad .tekstfelt::placeholder {
+    font-size: 0.85em;
+  }
+
+  .sf-forsok li {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-height: 700px) {
+  .sf-forsok {
+    margin-top: 6px;
+  }
+
+  .sf-forsok li {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    font-size: 1.05rem;
+  }
+
+  .sf-gjettrad .tekstfelt {
+    min-height: 50px;
+    padding-block: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sf-svar {
     animation: none;

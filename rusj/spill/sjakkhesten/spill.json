@@ -2,15 +2,15 @@
   "id": "sjakkhesten",
   "navn": "Sjakkhesten",
   "undertittel": "Sjakk",
-  "beskrivelse": "Gratis sjakk på norsk. Spill mot mobilen på fire nivåer eller mot en venn på samme mobil – med rokade, en passant, sjakklokke og angre.",
+  "beskrivelse": "Gratis sjakk på norsk. Spill mot mobilen på fire nivåer eller mot en venn på samme mobil – og løs dagens sjakkoppgave: matt i 1, 2 eller 3.",
   "kort": "Ekte sjakk – mot en venn eller mot mobilen.",
   "spillere": [1, 2],
   "alder": 7,
   "minutter": [5, 60],
   "mobiler": "en",
-  "tagger": ["klassiker", "tenke", "alene"],
+  "tagger": ["klassiker", "tenke", "alene", "daglig"],
   "rekkefolge": 26,
-  "sok": ["sjakk", "chess", "sjakk på nett", "sjakk mot data", "sjakkspill", "spill sjakk"],
+  "sok": ["sjakk", "chess", "sjakk på nett", "sjakk mot data", "sjakkspill", "spill sjakk", "dagens sjakkoppgave", "sjakkoppgave", "sjakkoppgaver", "sjakknøtt", "matt i to"],
   "motMobilen": true,
   "nett": true,
   "alias": ["sjakk"],
@@ -19,17 +19,17 @@
       "navn": "Knightly",
       "undertittel": "Chess",
       "kort": "Real chess – against a friend or against the phone.",
-      "beskrivelse": "Free chess in your browser. Play against the phone at four levels or against a friend on the same phone – with castling, en passant, a chess clock and undo.",
+      "beskrivelse": "Free chess in your browser. Play against the phone at four levels or against a friend on the same phone – and solve the daily chess puzzle: mate in 1, 2 or 3.",
       "slug": "knightly",
-      "sok": ["chess", "chess online", "chess against computer", "chess for two", "play chess", "chess game", "knightly"]
+      "sok": ["chess", "chess online", "chess against computer", "chess for two", "play chess", "chess game", "knightly", "daily chess puzzle", "chess puzzle", "chess puzzles", "mate in two"]
     },
     "da": {
       "navn": "Skakhesten",
       "undertittel": "Skak",
       "kort": "Rigtig skak – mod en ven eller mod mobilen.",
-      "beskrivelse": "Gratis skak på dansk. Spil mod mobilen på fire niveauer eller mod en ven på samme mobil – med rokade, en passant, skakur og fortryd.",
+      "beskrivelse": "Gratis skak på dansk. Spil mod mobilen på fire niveauer eller mod en ven på samme mobil – og løs dagens skakopgave: mat i 1, 2 eller 3.",
       "slug": "skakhesten",
-      "sok": ["skak", "chess", "skak online", "skak mod computer", "skak for to", "spil skak"]
+      "sok": ["skak", "chess", "skak online", "skak mod computer", "skak for to", "spil skak", "dagens skakopgave", "skakopgave", "skakopgaver", "mat i to"]
     }
   }
 }

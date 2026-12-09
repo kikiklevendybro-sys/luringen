@@ -97,7 +97,35 @@
       return m[Math.floor(rng(fro)() * m.length)];
     }
 
-    return { rng, NIVAER, niva, lagKode, gyldig, vurder, alleKoder, mulige, hint };
+    // «Dagens kode»: the same code for everyone on a date, on middels (level 2). The level's codes
+    // without the six of a single colour (1290 left), shuffled once with a fixed seed; a date takes
+    // its place in that list counted from 2026-12-10, round and round (a repeat after 1290 days).
+    // The list never changes, so neither does a day that was played. dato: "YYYY-MM-DD".
+    const DAG_NIVA = 2;
+    const DAG_START = Date.UTC(2026, 11, 10) / 86400000;
+    let dagListe = null;
+    function dagKoder() {
+      if (!dagListe) {
+        const liste = alleKoder(DAG_NIVA).filter((k) => new Set(k).size > 1);
+        const tilf = rng(20261210);
+        for (let i = liste.length - 1; i > 0; i--) {
+          const j = Math.floor(tilf() * (i + 1));
+          const x = liste[i];
+          liste[i] = liste[j];
+          liste[j] = x;
+        }
+        dagListe = liste;
+      }
+      return dagListe;
+    }
+    function dagKode(dato) {
+      const nr = Math.floor(Date.UTC(Number(dato.slice(0, 4)), Number(dato.slice(5, 7)) - 1, Number(dato.slice(8, 10))) / 86400000);
+      const liste = dagKoder();
+      const i = (((nr - DAG_START) % liste.length) + liste.length) % liste.length;
+      return liste[i].slice();
+    }
+
+    return { rng, NIVAER, niva, lagKode, gyldig, vurder, alleKoder, mulige, hint, DAG_NIVA, dagKode };
   })();
 
   if (typeof window === "undefined" || !window.Rusj) {
@@ -158,9 +186,114 @@
   const mot = (sp) => sp.modus === "mobil";
   const runde = (sp) => sp.runder[sp.runde];
   const N = (sp) => M.niva(sp.niva);
-  const iGang = (S) => !!(S.spill && S.spill.fase !== "slutt");
+
+  // ---------- «Dagens kode» and the ordinary game side by side ----------
+  // S.spill is the game on screen; S.parkert the other one (as in Slangen and Bobla). Today's code is
+  // a game with modus "dag", `dagens` (the date) and `dagNr`: one round against the lock on middels,
+  // its code from M.dagKode(sp.dagens) – the day it was started, never the clock, so a game started
+  // before midnight keeps its own day's code and is logged on that day. One counted game a day:
+  // cracked or not, once it is over the home screen shows the result and «Del» instead of a new try.
+  const erDag = (sp) => !!(sp && sp.modus === "dag");
+  function deler(S) {
+    let fri = null;
+    let dag = null;
+    for (const sp of [S.spill, S.parkert])
+      if (sp) {
+        if (erDag(sp)) dag = dag || sp;
+        else fri = fri || sp;
+      }
+    return { fri, dag };
+  }
+  // Puts the ordinary game (dag false) or today's code (dag true) on screen; the other one waits.
+  function byttSpor(S, dag) {
+    const d = deler(S);
+    S.spill = dag ? d.dag : d.fri;
+    S.parkert = dag ? d.fri : d.dag;
+  }
+  const dagensSpill = (S) => {
+    const sp = deler(S).dag;
+    return sp && sp.dagens === R.dag().tekst ? sp : null;
+  };
+  // The ordinary game is under way (the one «Fortsett» on home goes back to).
+  const iGang = (S) => {
+    const sp = deler(S).fri;
+    return !!(sp && sp.fase !== "slutt");
+  };
+  const dagStartet = (sp) => !!(sp && sp.fase !== "slutt" && sp.runder[0].gjett.length > 0);
+  const tomLogg = () => ({ dager: {}, rekke: 0, beste: 0, sistNr: 0, rekord: 0 });
+  // Days in a row with today's code cracked; a day skipped (or a code that held) starts it over.
+  const dagRekke = (S) => (S.daglig.sistNr >= R.dag().nr - 1 ? S.daglig.rekke || 0 : 0);
+  let nyttDagsresultat = false; // the day's result was just made: celebrate when it shows
+
+  // Today's code, new: always middels against the lock, whatever the setup says.
+  function nyDag(S) {
+    const d = R.dag();
+    byttSpor(S, true);
+    S.spill = {
+      modus: "dag",
+      niva: M.DAG_NIVA,
+      fro: Math.imul(d.nr, 2654435761) >>> 0, // the hint: the same for everyone with the same guesses
+      runder: [{ lager: 1, gjetter: 0, kode: M.dagKode(d.tekst), gjett: [], hint: HINT, ferdig: false, lost: false }],
+      runde: 0,
+      rad: new Array(M.niva(M.DAG_NIVA).lengde).fill(null),
+      valgt: 0,
+      fase: "gjett",
+      start: Date.now(),
+      dagens: d.tekst,
+      dagNr: d.nr,
+    };
+    las = false;
+    R.statistikk("start", { modus: "dag", niva: M.DAG_NIVA });
+  }
+
+  // Today's code: the game under way (or a new one) – or the day's result once it is over.
+  function apneDagens(S) {
+    const d = R.dag();
+    if (S.daglig.dager[d.tekst]) return "dagens";
+    const sp = dagensSpill(S);
+    byttSpor(S, true);
+    if (!sp || sp.fase === "slutt") nyDag(S);
+    return "spill";
+  }
+
+  // The day's game is over (cracked, or out of guesses): the log, the streak, the daily best and the
+  // front page. The ordinary records are never touched.
+  function ferdigDag(S, sp) {
+    if (!erDag(sp) || sp.fase === "slutt") return;
+    const r = sp.runder[0];
+    const d = S.daglig;
+    sp.fase = "slutt";
+    const res = { teller: false };
+    if (!d.dager[sp.dagens]) {
+      // A code that held ends the streak; a cracked one adds to it.
+      d.rekke = r.lost ? (d.sistNr === sp.dagNr - 1 ? d.rekke : 0) + 1 : 0;
+      d.sistNr = Math.max(d.sistNr || 0, sp.dagNr);
+      d.beste = Math.max(d.beste || 0, d.rekke);
+      const gml = d.rekord || 0;
+      // svar: the lock's answer to each guess as right place × 10 + right colour (the share's rows).
+      d.dager[sp.dagens] = { lost: r.lost, forsok: r.gjett.length, svar: r.gjett.map((g) => g.svart * 10 + g.hvit) };
+      if (r.lost) d.rekord = gml ? Math.min(gml, r.gjett.length) : r.gjett.length;
+      const dager = Object.keys(d.dager).sort();
+      for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete d.dager[k];
+      Object.assign(res, { teller: true, gml, nyRekord: r.lost && gml > 0 && r.gjett.length < gml });
+      nyttDagsresultat = true;
+      if (r.lost) R.merke("klassiker-lasesmeden");
+      if (sp.dagens === R.dag().tekst) R.dagligFerdig({ vunnet: r.lost, rekke: d.rekke, res: resTekst(d.dager[sp.dagens]) });
+    }
+    sp.resultat = res;
+    R.statistikk("ferdig", { modus: "dag", niva: sp.niva, forsok: r.gjett.length, lost: !!r.lost });
+    R.lagre();
+  }
+
+  // The front page shows how far today's game has come until it is over (rusj/DAGLIG.md).
+  function meldIGang(S) {
+    const sp = dagensSpill(S);
+    if (!sp || sp.fase === "slutt" || !sp.runder[0].gjett.length || S.daglig.dager[sp.dagens]) return;
+    R.dagligIGang({ tekst: R.t("{n} forsøk", { n: sp.runder[0].gjett.length }) });
+  }
 
   function nyttSpill(S) {
+    byttSpor(S, false); // a new game replaces only the ordinary one (today's code waits beside it)
     const o = S.oppsett;
     const fro = R.nyttFro();
     const sp = {
@@ -192,6 +325,7 @@
   function nesteSkjerm(S) {
     const sp = S.spill;
     if (!sp) return "hjem";
+    if (erDag(sp)) return sp.fase === "slutt" ? "dagens" : "spill";
     if (sp.modus === "nett") return sp.fase === "lag" ? "lag" : sp.fase === "slutt" ? "slutt" : "spill";
     if (sp.fase === "slutt") return "slutt";
     if (sp.fase === "mellom") return "mellom";
@@ -322,6 +456,7 @@
     R.lyd.tone(v.svart ? 700 : 520, 0, 0.09, "sine", 0.08);
     for (let k = 0; k < v.svart + v.hvit; k++) R.lyd.tone(880 + k * 90, 0.08 + k * 0.07, 0.06, "sine", 0.05);
     R.si(`${svarTekst(v.svart, v.hvit)}. ${R.t("{n} forsøk igjen.", { n: N(sp).forsok - r.gjett.length })}`);
+    if (erDag(sp)) meldIGang(S);
     R.vis();
   }
 
@@ -341,11 +476,13 @@
     R.vis();
   }
 
-  // A round is over: against the phone that is the game; two players go on to the next code.
+  // A round is over: against the phone that is the game; two players go on to the next code. Today's
+  // code is logged at once (a reload while the lock opens loses nothing), then its result shows.
   function ferdigRunde(S) {
     const sp = S.spill;
     const r = runde(sp);
     las = true;
+    if (erDag(sp)) ferdigDag(S, sp);
     R.vis();
     const fortsatt = R.vakt();
     const brett = R.$(".ls-las");
@@ -354,7 +491,8 @@
       () => {
         if (!fortsatt()) return;
         las = false;
-        if (!mot(sp) && sp.runde === 0) {
+        if (erDag(sp)) return R.gaTil("dagens");
+        if (sp.modus === "to" && sp.runde === 0) {
           sp.runde = 1;
           sp.fase = "mellom";
           return R.gaTil("mellom");
@@ -423,9 +561,15 @@
   // ---------- Screens ----------
 
   function gyldigSpill(sp) {
-    if (!sp || typeof sp !== "object" || !["mobil", "to"].includes(sp.modus) || !NIVAER.includes(sp.niva)) return false;
+    if (!sp || typeof sp !== "object" || !["mobil", "to", "dag"].includes(sp.modus) || !NIVAER.includes(sp.niva)) return false;
     const n = M.niva(sp.niva);
-    if (!Array.isArray(sp.runder) || sp.runder.length !== (sp.modus === "mobil" ? 1 : 2)) return false;
+    if (!Array.isArray(sp.runder) || sp.runder.length !== (sp.modus === "to" ? 2 : 1)) return false;
+    if (erDag(sp)) {
+      // Today's code: middels, a date and its day number. The code comes from the date, never the save.
+      if (typeof sp.dagens !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sp.dagens) || !Number.isInteger(sp.dagNr) || sp.niva !== M.DAG_NIVA || !sp.runder[0] || typeof sp.runder[0] !== "object") return false;
+      Object.assign(sp.runder[0], { lager: 1, gjetter: 0, kode: M.dagKode(sp.dagens) });
+      if (["lag", "mellom"].includes(sp.fase)) sp.fase = "gjett";
+    }
     for (const r of sp.runder) {
       if (!r || ![0, 1].includes(r.gjetter) || ![0, 1].includes(r.lager) || !Array.isArray(r.gjett)) return false;
       if (r.kode != null && !M.gyldig(sp.niva, r.kode)) return false;
@@ -650,6 +794,86 @@
     sluttId = setTimeout(() => fortsatt() && R.S.spill === sp && R.S.skjerm === "spill" && R.gaTil("slutt"), R.rolig() ? 600 : 1500);
   }
 
+  // ---------- «Dagens kode»: dates, the countdown, sharing ----------
+
+  // On the front page (at most 14 characters): «5/10» or «X/10».
+  const resTekst = (e) => `${e.lost ? e.forsok : "X"}/${M.niva(M.DAG_NIVA).forsok}`;
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «torsdag 10. desember»
+  const ukedag = (tekst) => {
+    const d = ukedagNavn(tekst);
+    return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
+  };
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  // The day as a little calendar page (the button on home).
+  const kalender = (tekst) => `<span class="ls-kal" aria-hidden="true"><small>${esc(maned(tekst).slice(0, 3))}</small><b>${Number(tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next day's code (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const tid = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((p) => (tid[p.type] = Number(p.value)));
+    let igjen = 86400 - ((tid.hour % 24) * 3600 + tid.minute * 60 + tid.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="ls-nedtelling">${esc(R.t("Ny kode om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".ls-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.vis(); // a new day: home offers the new code, the result screen says it is ready
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // One guess as the lock answered it: 🟢 right place, 🟡 right colour in the wrong place, ⚫ neither.
+  const svarRad = (v, L) => {
+    const s = Math.floor(v / 10);
+    const h = v % 10;
+    return "🟢".repeat(s) + "🟡".repeat(h) + "⚫".repeat(Math.max(0, L - s - h));
+  };
+  // The share: the date, the guesses used and the lock's answers – never a peg, never the code.
+  function dagDeling(S, dato) {
+    const e = S.daglig.dager[dato];
+    if (!e) return null;
+    const n = M.niva(M.DAG_NIVA);
+    const rekke = dato === R.dag().tekst ? dagRekke(S) : 0;
+    const res = resTekst(e);
+    const rader = e.svar.map((v) => svarRad(v, n.lengde));
+    const dager = rekke > 1 ? R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }) : "";
+    const tekst = `🔐 ${NAVN()} · ${R.t("Dagens kode")} ${kortDato(dato)} · ${res}\n\n${rader.join("\n")}${dager ? `\n\n🔥 ${dager}` : ""}\n\n${R.t("Klarer du å knekke dagens kode på færre forsøk?")}`;
+    // The card has room for eight lines: the result, then the rows – two to a line when they don't fit.
+    let linjer = rader;
+    if (rader.length > (dager ? 6 : 7)) {
+      linjer = [];
+      for (let i = 0; i < rader.length; i += 2) linjer.push(rader.slice(i, i + 2).join("  "));
+    }
+    return {
+      tittel: R.t("{navn} – dagens kode", { navn: NAVN() }),
+      tekst,
+      url: ADRESSE + "#utfordring",
+      kort: { tittel: R.t("Dagens kode {dato}", { dato: kortDato(dato) }), linjer: [res, ...linjer, ...(dager ? [`🔥 ${dager}`] : [])] },
+    };
+  }
+
   const NETT = {
     min: 2,
     maks: 2,
@@ -805,13 +1029,16 @@
   R.start({
     id: "lasesmeden",
     versjon: 1,
-    pagar: (S) => iGang(S),
+    // In progress: the ordinary game, or today's code once it has a guess.
+    pagar: (S) => iGang(S) || dagStartet(dagensSpill(S)),
     nett: NETT,
 
     tilstand: () => ({
       oppsett: { modus: "mobil", niva: 2, starter: 0 },
       rekord: {},
       spill: null,
+      parkert: null, // the other game while one is on screen (ordinary or today's code)
+      daglig: tomLogg(), // today's code: { dager: { "2026-12-10": { lost, forsok, svar } }, rekke, beste, sistNr, rekord }
     }),
 
     lastet(S) {
@@ -831,11 +1058,57 @@
           r.sist = Math.max(0, Math.floor(Number(r.sist) || 0));
         }
       }
-      if (S.spill && !gyldigSpill(S.spill)) S.spill = null;
+      // The log of today's code (a save from before it has none).
+      const d = S.daglig;
+      if (!d || typeof d !== "object" || !d.dager || typeof d.dager !== "object" || Array.isArray(d.dager)) S.daglig = tomLogg();
+      else {
+        const tall = (v) => Math.max(0, Math.floor(Number(v) || 0));
+        const maks = M.niva(M.DAG_NIVA).forsok;
+        let best = 0;
+        for (const k of Object.keys(d.dager)) {
+          const e = d.dager[k];
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !e || typeof e !== "object" || !(Number.isInteger(e.forsok) && e.forsok >= 0 && e.forsok <= maks)) delete d.dager[k];
+          else {
+            e.lost = !!e.lost && e.forsok > 0;
+            e.svar = (Array.isArray(e.svar) ? e.svar : []).filter((v) => Number.isInteger(v) && v >= 0 && v <= 40 && v % 10 <= 4).slice(0, maks);
+            if (e.lost) best = best ? Math.min(best, e.forsok) : e.forsok;
+          }
+        }
+        d.rekke = tall(d.rekke);
+        d.beste = Math.max(d.rekke, tall(d.beste));
+        d.sistNr = tall(d.sistNr);
+        const r = tall(d.rekord);
+        d.rekord = best && (!r || best < r) ? best : r;
+      }
+      const idag = R.dag().tekst;
+      const paSkjerm = S.spill;
+      for (const k of ["spill", "parkert"]) {
+        if (S[k] && !gyldigSpill(S[k])) S[k] = null;
+        // Only today's code is kept (an earlier day's result is in the log already).
+        if (S[k] && erDag(S[k]) && S[k].dagens !== idag) S[k] = null;
+      }
+      // At most one game of each kind; the one on screen first.
+      if (S.spill && S.parkert && erDag(S.spill) === erDag(S.parkert)) S.parkert = null;
+      if (!S.spill) {
+        const { fri, dag } = deler(S);
+        byttSpor(S, !fri && !!dag);
+      }
       const sp = S.spill;
-      if (!sp && ["spill", "lag", "gi", "mellom", "slutt"].includes(S.skjerm)) S.skjerm = "hjem";
-      if (sp && sp.fase !== "slutt" && S.skjerm === "slutt") S.skjerm = "hjem";
-      if (sp && sp.fase === "slutt" && ["spill", "lag", "gi", "mellom"].includes(S.skjerm)) S.skjerm = "slutt";
+      const logget = S.daglig.dager[idag];
+      const spillSkjerm = ["spill", "lag", "gi", "mellom", "slutt"];
+      if (spillSkjerm.includes(S.skjerm) && (!sp || sp !== paSkjerm)) S.skjerm = "hjem"; // the game on screen is gone
+      if (erDag(sp) && spillSkjerm.includes(S.skjerm)) S.skjerm = sp.fase === "slutt" ? (logget ? "dagens" : "hjem") : "spill";
+      if (sp && !erDag(sp) && sp.fase !== "slutt" && S.skjerm === "slutt") S.skjerm = "hjem";
+      if (sp && !erDag(sp) && sp.fase === "slutt" && ["spill", "lag", "gi", "mellom"].includes(S.skjerm)) S.skjerm = "slutt";
+      if (S.skjerm === "dagens" && !logget) S.skjerm = "hjem";
+      // The front page reads the daily from the kit's own key: say it again on every load.
+      if (logget) R.dagligFerdig({ vunnet: logget.lost, rekke: S.daglig.rekke, res: resTekst(logget) });
+    },
+
+    // rusj.no/lasesmeden/#dagens (the front page's «Dagens») opens today's code – or its result.
+    vedHash(S, hash) {
+      if (hash !== "dagens") return null;
+      return apneDagens(S);
     },
 
     regler: {
@@ -851,6 +1124,7 @@
         R.t("Bytt ut én eller to knapper om gangen, så ser du hva som gjorde forskjellen."),
         R.t("Hintet fyller raden med en kode som passer med alt låsen har sagt så langt."),
         R.t("Med tastatur: tallene 1–8 legger en knapp, piltastene velger plass, Backspace tar den bort og Enter sjekker."),
+        R.t("Dagens kode: én kode om dagen på middels, den samme for alle. Du får ett forsøk – del prikkene, aldri koden."),
       ],
     },
 
@@ -858,18 +1132,42 @@
       hjem: {
         tilbake: "portal",
         vis(S) {
-          const sp = S.spill;
+          const sp = deler(S).fri;
           const pagar = iGang(S);
+          const fortsettTekst = pagar ? R.t("Fortsett · {hvem}", { hvem: hvemTekst(sp) }) : "";
+          const startTekst = S.oppsett.modus === "mobil" ? R.t("Knekk koden · {niva}", { niva: NIVANAVN_LITEN[S.oppsett.niva] }) : R.t("Start spill");
+          const ekstra = R.nett ? R.nett.knapp() : "";
+          const d = R.dag();
+          const logget = S.daglig.dager[d.tekst];
+          const rk = dagRekke(S);
+          const paRad = (n) => R.t("{dager} på rad", { dager: R.flertall(n, "dag", "dager") });
+          let knapper;
+          if (!logget) {
+            // Today's code is the big button until it is played (a running game keeps «Fortsett» on top).
+            const dag = dagensSpill(S);
+            const startet = dagStartet(dag);
+            const under = startet
+              ? R.t("{n} av {alle} forsøk", { n: dag.runder[0].gjett.length, alle: N(dag).forsok })
+              : `${ukedag(d.tekst)} · ${rk > 0 ? `🔥 ${paRad(rk)}` : R.t("ett forsøk")}`;
+            const dagKnapp = (pagar ? R.ui.knapp2 : R.ui.knapp)("", "dagens", {
+              variant: pagar ? "" : "stor",
+              tekstHtml: `${kalender(d.tekst)}<span class="ls-dagknapp"><b>${esc(startet ? R.t("Fortsett dagens kode") : R.t("Dagens kode"))}</b><small>${esc(under)}</small></span>`,
+            });
+            knapper = pagar ? R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: dagKnapp + ekstra }) : dagKnapp + R.ui.knapp2(startTekst, "nytt") + ekstra;
+          } else {
+            // Done today: the result, «Del» and the time to the next code – no new try.
+            const res = logget.lost ? R.t("knekt på {n} forsøk", { n: logget.forsok }) : R.t("ikke knekt");
+            knapper =
+              R.ui.startKnapper({ pagar, fortsettTekst, startTekst, ekstraHtml: ekstra }) +
+              `<div class="ls-dagferdig"><p class="ls-daglinje">✓ ${esc(R.t("Dagens kode: {res}", { res }))}${rk > 1 ? ` · 🔥 ${esc(paRad(rk))}` : ""}</p>` +
+              R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), R.ui.lenke(R.t("Del"), "del-dag")) +
+              nedtellingHtml() +
+              `</div>`;
+          }
           return (
             R.ui.spillhjem({
               slagordHtml: `${esc(R.t("Én hemmelig kode. Ti forsøk."))}<br><em>${esc(R.t("Prikkene sier hvor nær du er."))}</em>`,
-              knapperHtml:
-                R.ui.startKnapper({
-                  pagar,
-                  fortsettTekst: pagar ? R.t("Fortsett · {hvem}", { hvem: hvemTekst(sp) }) : "",
-                  startTekst: S.oppsett.modus === "mobil" ? R.t("Knekk koden · {niva}", { niva: NIVANAVN_LITEN[S.oppsett.niva] }) : R.t("Start spill"),
-                  ekstraHtml: R.nett ? R.nett.knapp() : "",
-                }) + R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "oppsett"), R.ui.lenke(R.t("Slik spiller du"), "regler")),
+              knapperHtml: knapper + R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "oppsett"), R.ui.lenke(R.t("Slik spiller du"), "regler")),
               merker: [
                 ["1–2", R.t("spillere")],
                 ["8", R.t("farger og former")],
@@ -877,6 +1175,9 @@
               ],
             }) + rekordLinje(S)
           );
+        },
+        inn(S) {
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
         },
       },
 
@@ -974,9 +1275,13 @@
           const igjen = n.forsok - r.gjett.length;
           const slutt = r.ferdig;
           const fylt = sp.rad.every((f) => f != null);
-          const hvem = mot(sp) ? "" : `<p class="ls-hvem">${esc(R.t("{navn} knekker koden", { navn: R.navn(r.gjetter) }))}</p>`;
+          const hvem = erDag(sp)
+            ? `<p class="ls-hvem ls-daghvem">${esc(R.t("Dagens kode – den samme for alle i dag"))}</p>`
+            : mot(sp)
+              ? ""
+              : `<p class="ls-hvem">${esc(R.t("{navn} knekker koden", { navn: R.navn(r.gjetter) }))}</p>`;
           return `
-            <h1 class="vh" id="skjerm-tittel">${esc(R.t("Knekk koden"))}</h1>
+            <h1 class="vh" id="skjerm-tittel">${esc(erDag(sp) ? R.t("Dagens kode") : R.t("Knekk koden"))}</h1>
             <div class="ls-spill" style="--n:${n.lengde}">
               <div class="ls-topp">
                 ${hvem}
@@ -1088,16 +1393,84 @@
           setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
         },
       },
+
+      // The day's result, from the log: the same after a reload or #dagens. The guesses are shown
+      // while the day's game is still on this phone.
+      dagens: {
+        tittel: R.t("Dagens kode"),
+        tilbake: "hjem",
+        vis(S) {
+          const d = R.dag();
+          const e = S.daglig.dager[d.tekst];
+          const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+          if (!e)
+            return `
+            <h1 id="skjerm-tittel">${esc(R.t("Dagens kode"))}</h1>
+            <p class="ingress">${esc(R.t("En ny kode er klar!"))}</p>
+            ${R.ui.dokk(R.ui.knapp(R.t("Dagens kode"), "dagens"), R.ui.lenkerad(R.ui.lenke(R.t("Til Låsesmeden"), "tilbake"), alle))}`;
+          const sp = dagensSpill(S);
+          const res = sp && sp.fase === "slutt" && sp.resultat && sp.resultat.teller ? sp.resultat : null;
+          const rekke = dagRekke(S);
+          const n = M.niva(M.DAG_NIVA);
+          const kode = M.dagKode(d.tekst);
+          const linjer = [R.t("Alle får den samme koden i dag.")];
+          if (res && res.nyRekord) linjer.push(R.t("Forrige rekord på dagens kode: {n} forsøk.", { n: res.gml }));
+          else if (e.lost && S.daglig.rekord && S.daglig.rekord < e.forsok) linjer.push(R.t("Din rekord på dagens kode: {n} forsøk.", { n: S.daglig.rekord }));
+          if (!e.lost) linjer.push(R.t("Ingen fare – i morgen venter en ny kode."));
+          const historikk = sp && sp.fase === "slutt" ? `<ol class="ls-historikk ls-kort" aria-label="${esc(R.t("Forsøkene dine"))}">${historikkHtml(sp)}</ol>` : "";
+          return `
+            ${R.ui.banner({
+              etikett: `${R.t("Dagens kode")} · ${langDato(d.tekst)}`,
+              tittel: e.lost ? (res && res.nyRekord ? R.t("Ny rekord på dagens kode!") : R.t("Koden er knekt!")) : R.t("Låsen holdt"),
+              tekst: e.lost ? R.t("{n} av {alle} forsøk", { n: e.forsok, alle: n.forsok }) : "",
+              klasse: "aksent",
+              stemning: e.lost ? "jubel" : "lei",
+            })}
+            <div class="ls-fasit"><p class="etikett">${esc(R.t("Koden var"))}</p><span class="ls-knapper">${kode.map((f) => knapp(f)).join("")}</span><span class="vh">${esc(kodeNavn(kode))}</span></div>
+            <p class="hjelp ls-dagtekst">${esc(linjer.join(" "))}</p>
+            <div class="ls-dagboks">
+              ${rekke ? `<p class="ls-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+              ${nedtellingHtml()}
+            </div>
+            ${historikk}
+            ${R.ui.flereSpill({ antall: 1 })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Del resultatet"), "del-dag"), R.ui.lenkerad(R.ui.lenke(R.t("Til Låsesmeden"), "tilbake"), alle))}`;
+        },
+        inn(S) {
+          startNedtelling();
+          if (!nyttDagsresultat) return;
+          nyttDagsresultat = false;
+          const e = S.daglig.dager[R.dag().tekst];
+          if (e && e.lost) {
+            R.lyd.fanfare();
+            R.vibrer([40, 60, 120]);
+            R.konfetti();
+          } else {
+            R.lyd.pling();
+          }
+          const fortsatt = R.vakt();
+          setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
+        },
+      },
     },
 
     handlinger: (H = {
+      dagens: (el, e, S) => R.gaTil(apneDagens(S)),
+      "del-dag"(el, e, S) {
+        const d = dagDeling(S, R.dag().tekst);
+        if (d) R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+      },
       async nytt(el, e, S) {
+        byttSpor(S, false);
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(iGang(S), S.oppsett.modus === "mobil")) || !fortsatt()) return;
         nyttSpill(S);
         R.gaTil(nesteSkjerm(S));
       },
-      fortsett: (el, e, S) => R.gaTil(nesteSkjerm(S)),
+      fortsett(el, e, S) {
+        byttSpor(S, false);
+        R.gaTil(nesteSkjerm(S));
+      },
       oppsett: () => R.gaTil("oppsett"),
       modus(el, e, S) {
         S.oppsett.modus = el.dataset.v === "to" ? "to" : "mobil";
@@ -1113,6 +1486,7 @@
         R.vis();
       },
       async start(el, e, S) {
+        byttSpor(S, false);
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(iGang(S), S.oppsett.modus === "mobil")) || !fortsatt()) return;
         nyttSpill(S);

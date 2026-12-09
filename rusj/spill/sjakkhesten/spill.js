@@ -922,10 +922,41 @@
     return { evaluer, tenk, velg, kjor, nullstill, valgFor, NIVA, VERDI, MATT };
   })();
 
+  // ---------- Today's puzzle: the list and the days ----------
+  // data/oppgaver.json «dagens» (made by scripts/sjakkoppgaver.mjs from our own engine games): one
+  // puzzle per day, "<board> <side> <moves in UCI>" – the player's moves and the phone's answers,
+  // the mate last. FROZEN: entry i is the puzzle of day i from 10 December 2026. Never reorder or
+  // change an entry; new ones only go at the end, in whole weeks. Day i is entry i for the first
+  // SYKLUS days; after that the days go round the first SYKLUS entries again (whole weeks, so every
+  // weekday keeps its kind of puzzle). Entries past SYKLUS are never served by this rule, so adding
+  // them can never move a day already played; to use them, map them in for future dates only.
+  // test/sjakkoppgaver.test.mjs checks every puzzle with a solver and locks the first days.
+  const Oppgaver = (() => {
+    const DAG_START = Math.floor(Date.UTC(2026, 11, 10) / 86400000); // R.dag().nr of 10.12.2026
+    const SYKLUS = 420;
+    // Mate in n by weekday (0 = Monday, rusj/DAGLIG.md): easy early in the week, mate in 3 at the weekend.
+    const PLAN = [1, 1, 2, 2, 2, 3, 3];
+    function indeks(nr, lengde) {
+      const i = nr - DAG_START;
+      const n = Math.min(SYKLUS, lengde);
+      return ((i % n) + n) % n;
+    }
+    // "<board> <side> <moves>" → { fen, side, trekk, n } (null if it is not one).
+    function les(tekst) {
+      const deler = String(tekst || "")
+        .trim()
+        .split(/\s+/);
+      const trekk = deler.slice(2);
+      if (deler.length < 3 || !/^[wb]$/.test(deler[1]) || trekk.length % 2 !== 1 || !trekk.every((t) => /^[a-h][1-8][a-h][1-8][nbrq]?$/.test(t))) return null;
+      return { fen: `${deler[0]} ${deler[1]} - - 0 1`, side: deler[1] === "b" ? 1 : 0, trekk, n: (trekk.length + 1) / 2 };
+    }
+    return { DAG_START, SYKLUS, PLAN, indeks, les };
+  })();
+
   const R = window.Rusj;
   if (!R) {
-    // Loaded without the kit (unit tests in node): only the rules and the engine.
-    window.Sjakkhesten = { Sjakk, Motor };
+    // Loaded without the kit (unit tests in node): only the rules, the engine and the puzzle days.
+    window.Sjakkhesten = { Sjakk, Motor, Oppgaver };
     return;
   }
 
@@ -1351,7 +1382,7 @@
     const bunn = o.bunn;
     const sist = p.trekk.length ? p.trekk[p.trekk.length - 1] : 0;
     const sjakkRute = Sjakk.iSjakk(p.pos) ? p.pos.konge[p.pos.side] : -1;
-    const fare = o.interaktiv && hjelpVises(S, p) ? iFare(p.pos, sp.meg) : new Set();
+    const fare = o.interaktiv && !o.oppgave && hjelpVises(S, p) ? iFare(p.pos, sp.meg) : new Set();
     const mal = new Map();
     if (o.interaktiv && valgt >= 0) for (const m of p.lovlige) if (Sjakk.fra(m) === valgt) mal.set(Sjakk.til(m), m);
     const fokus = valgt >= 0 ? valgt : sist ? Sjakk.til(sist) : bunn === HVIT ? 4 : 116;
@@ -1376,6 +1407,10 @@
         if (fare.has(s)) etikett += ", " + R.t("i fare");
         if (o.interaktiv && hint && hint.fra === s) etikett += ", " + R.t("tips: flytt denne");
         if (o.interaktiv && hint && hint.til === s) etikett += ", " + R.t("tips: flytt hit");
+        if (o.merk && o.merk[s]) {
+          k.push(o.merk[s][0]);
+          etikett += ", " + o.merk[s][1];
+        }
         const koord = (rr === 0 ? `<span class="sh-koord fil" aria-hidden="true">${"abcdefgh"[fil]}</span>` : "") + (ff === 0 ? `<span class="sh-koord rad" aria-hidden="true">${rad + 1}</span>` : "");
         const innhold = koord + (brikke ? brikkeSvg(brikke) : "");
         ruter.push(
@@ -1441,7 +1476,7 @@
 
   // ---------- Board size: the whole board and the tools fit on the screen ----------
   function tilpass() {
-    const brett = R.$(".skjerm-spill .sh-brett");
+    const brett = R.$(":is(.skjerm-spill, .skjerm-oppgave) .sh-brett");
     if (!brett) return;
     const ramme = brett.parentElement;
     let b = Math.floor(Math.min(ramme.clientWidth, 760) / 8) * 8;
@@ -1495,16 +1530,27 @@
   // ---------- Drag and drop (taps work too) ----------
   let dra = null;
   let draSlutt = 0;
+  const RUTE = ":is(.skjerm-spill, .skjerm-oppgave) .sh-rute"; // the boards you can move on (sprak-ok)
   function rutePa(x, y) {
     const el = document.elementFromPoint(x, y);
-    return el && el.closest ? el.closest(".skjerm-spill .sh-rute[data-v]") : null;
+    return el && el.closest ? el.closest(RUTE + "[data-v]") : null;
+  }
+  // The board the player may move on now: the game, or today's puzzle. { p, kan, utfor } or null.
+  function brettNa(S) {
+    if (!S) return null;
+    if (S.skjerm === "spill" && S.spill) {
+      const p = hentParti(S);
+      return { p, kan: kanFlytte(S, p), utfor };
+    }
+    if (S.skjerm === "oppgave" && S.oppgave && oppgaveParti(S)) return { p: oppgaveParti(S), kan: kanOppgave(S), utfor: utforOppgave };
+    return null;
   }
   document.addEventListener("pointerdown", (e) => {
     const S = R.S;
-    const ruteEl = e.target.closest && e.target.closest(".skjerm-spill .sh-rute[data-v]");
-    if (!ruteEl || !S || S.skjerm !== "spill" || !S.spill || e.button > 0) return;
-    const p = hentParti(S);
-    if (!kanFlytte(S, p)) return;
+    const ruteEl = e.target.closest && e.target.closest(RUTE + "[data-v]");
+    const b = ruteEl && e.button <= 0 ? brettNa(S) : null;
+    if (!b || !b.kan) return;
+    const p = b.p;
     const s = Sjakk.rute(ruteEl.dataset.v);
     const brikke = p.pos.b[s];
     if (!brikke || brikke >> 3 !== p.pos.side) return;
@@ -1520,7 +1566,7 @@
         valgt = dra.s;
         R.vis();
       }
-      const kilde = R.$(`.skjerm-spill .sh-rute[data-v="${Sjakk.navn(dra.s)}"]`);
+      const kilde = R.$(`${RUTE}[data-v="${Sjakk.navn(dra.s)}"]`);
       const svg = kilde && kilde.querySelector(".sh-brikke");
       if (!svg) {
         dra = null;
@@ -1537,7 +1583,7 @@
     }
     dra.el.style.transform = `translate(${e.clientX - dra.str / 2}px, ${e.clientY - dra.str * 0.75}px)`;
     const over = rutePa(e.clientX, e.clientY);
-    R.$$(".skjerm-spill .sh-rute.over").forEach((x) => x !== over && x.classList.remove("over"));
+    R.$$(RUTE + ".over").forEach((x) => x !== over && x.classList.remove("over"));
     if (over && over.classList.contains("mal")) over.classList.add("over");
   });
   function slippDra(e, avbryt) {
@@ -1549,12 +1595,12 @@
     if (d.el) d.el.remove();
     const S = R.S;
     const over = !avbryt && e ? rutePa(e.clientX, e.clientY) : null;
-    if (over && S && S.spill) {
-      const p = hentParti(S);
+    const b = over ? brettNa(S) : null;
+    if (b) {
       const til = Sjakk.rute(over.dataset.v);
-      const trekk = p.lovlige.filter((m) => Sjakk.fra(m) === d.s && Sjakk.til(m) === til);
-      if (trekk.length && kanFlytte(S, p)) {
-        utfor(S, trekk, true);
+      const trekk = b.p.lovlige.filter((m) => Sjakk.fra(m) === d.s && Sjakk.til(m) === til);
+      if (trekk.length && b.kan) {
+        b.utfor(S, trekk, true);
         return;
       }
     }
@@ -1563,6 +1609,14 @@
   document.addEventListener("pointerup", (e) => slippDra(e, false));
   document.addEventListener("pointercancel", (e) => slippDra(e, true));
 
+  // The promotion sheet: which piece the pawn becomes.
+  const forfremHtml = (farge) => `
+        <h2 id="ark-tittel">${esc(R.t("Hva skal bonden bli?"))}</h2>
+        <div class="sh-forfrem">${[DRONNING, TAARN, LOPER, SPRINGER]
+          .map((t) => `<button class="sh-forfrem-valg" data-h="forfrem" data-v="${t}">${brikkeSvg(t | (farge << 3), "sh-forfrem-brikke")}<span>${esc(BRIKKENAVN[t][0].toUpperCase() + BRIKKENAVN[t].slice(1))}</span></button>`)
+          .join("")}</div>
+        <button class="lenke" data-h="lukk-ark">${esc(R.t("Avbryt"))}</button>`;
+
   // One move (or four, when a pawn promotes: ask which piece first).
   function utfor(S, trekk, draget) {
     if (trekk.length > 1) {
@@ -1570,12 +1624,7 @@
       ventendeDratt = !!draget;
       const farge = hentParti(S).pos.side;
       if (draget) R.vis();
-      R.ark(`
-        <h2 id="ark-tittel">${esc(R.t("Hva skal bonden bli?"))}</h2>
-        <div class="sh-forfrem">${[DRONNING, TAARN, LOPER, SPRINGER]
-          .map((t) => `<button class="sh-forfrem-valg" data-h="forfrem" data-v="${t}">${brikkeSvg(t | (farge << 3), "sh-forfrem-brikke")}<span>${esc(BRIKKENAVN[t][0].toUpperCase() + BRIKKENAVN[t].slice(1))}</span></button>`)
-          .join("")}</div>
-        <button class="lenke" data-h="lukk-ark">${esc(R.t("Avbryt"))}</button>`);
+      R.ark(forfremHtml(farge));
       return;
     }
     if (paNett(S.spill)) return void R.nett.send({ m: Sjakk.uci(trekk[0]) });
@@ -1690,6 +1739,371 @@
 
   const SPRINGER_IKON = `<svg class="sh-knappebrikke" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><use href="#sh-12"/></svg>`;
 
+  // ---------- Today's puzzle («Dagens sjakkoppgave») ----------
+  // The same puzzle for everyone on the same day (R.dag(), Oppgaver above). One counted try: the
+  // player makes the moves, the phone answers with the defence in the list, and the first wrong
+  // move ends the try. Solo only – never on the net, never two on one phone; the game in progress
+  // (S.spill) waits untouched beside it.
+  // S.oppgave: the day's try { dato, nr, kode (the puzzle), trekk (UCI so far, the phone's answers
+  //   too), feil (the wrong move, or null), ferdig, lost }
+  // S.daglig: { dager: { "2026-12-10": { n, riktige, lost } }, rekke, beste, sistNr }
+
+  const D = window.RUSJ_DATA || {};
+  const OPPGAVER = D.oppgaver && Array.isArray(D.oppgaver.dagens) ? D.oppgaver.dagens : [];
+  const SPILLNAVN = (window.RUSJ_SPILL && window.RUSJ_SPILL.navn) || "Sjakkhesten";
+  const ADRESSE = (document.querySelector('link[rel="canonical"]') || { href: "https://rusj.no/sjakkhesten/" }).href;
+  const tomLogg = () => ({ dager: {}, rekke: 0, beste: 0, sistNr: 0 });
+  const kodeFor = (nr) => (OPPGAVER.length ? OPPGAVER[Oppgaver.indeks(nr, OPPGAVER.length)] : null);
+  const dagensOppgave = (S) => (S.oppgave && S.oppgave.dato === R.dag().tekst ? S.oppgave : null);
+  // Days in a row with today's puzzle solved; a day not solved (or skipped) starts it over.
+  const dagRekke = (S) => (S.daglig.sistNr >= R.dag().nr - 1 ? S.daglig.rekke || 0 : 0);
+  // The result as a row: ✓ for every right move, ✗ for the wrong one (never the moves themselves).
+  const radFor = (riktige, lost) => "✓".repeat(riktige) + (lost ? "" : "✗");
+  const riktigeI = (op) => Math.ceil(op.trekk.length / 2); // the player's moves so far (all right)
+  const matt = (n) => (n === 1 ? R.t("matt i 1") : n === 2 ? R.t("matt i 2") : R.t("matt i 3"));
+
+  let oppgaveP = null; // the puzzle as rules object, rebuilt from S.oppgave when needed
+  let oppgaveFor = "";
+  let svarId = null; // the phone's answer, waiting to be played
+  const oppgaveNokkel = (op) => op.dato + ":" + op.kode + ":" + op.trekk.join(",");
+  function oppgaveParti(S) {
+    const op = S.oppgave;
+    const n = oppgaveNokkel(op);
+    if (oppgaveP && oppgaveFor === n) return oppgaveP;
+    const o = Oppgaver.les(op.kode);
+    oppgaveP = o && Sjakk.lastParti(o.fen, op.trekk);
+    oppgaveFor = n;
+    return oppgaveP;
+  }
+
+  function nyOppgave(S) {
+    const d = R.dag();
+    const kode = kodeFor(d.nr);
+    S.oppgave = { dato: d.tekst, nr: d.nr, kode, trekk: [], feil: null, ferdig: false, lost: false };
+    oppgaveP = null;
+    valgt = -1;
+    animer = null;
+    const o = Oppgaver.les(kode);
+    R.statistikk("start", { modus: "dagens", matt: o ? o.n : 0 });
+  }
+
+  // Today's puzzle: the try under way (or a new one) – or the day's result once it is done.
+  function apneDagens(S) {
+    const d = R.dag();
+    if (!OPPGAVER.length) return "hjem";
+    if (S.daglig.dager[d.tekst]) return "dagens";
+    if (!dagensOppgave(S) || S.oppgave.ferdig) nyOppgave(S);
+    return "oppgave";
+  }
+
+  const kanOppgave = (S) => {
+    const op = S.oppgave;
+    return !!op && !op.ferdig && op.trekk.length % 2 === 0 && S.skjerm === "oppgave";
+  };
+
+  // The day's result goes in the log (once), to the front page (when it is still that day) and the
+  // anonymous numbers. A try that crossed midnight counts for its own day, never the new one.
+  function ferdigOppgave(S, lost) {
+    const op = S.oppgave;
+    if (!op || op.ferdig) return;
+    clearTimeout(svarId);
+    op.ferdig = true;
+    op.lost = lost;
+    const o = Oppgaver.les(op.kode);
+    const riktige = riktigeI(op);
+    const d = S.daglig;
+    if (!d.dager[op.dato]) {
+      d.rekke = lost ? (d.sistNr === op.nr - 1 ? d.rekke : 0) + 1 : 0;
+      d.sistNr = Math.max(d.sistNr || 0, op.nr);
+      d.beste = Math.max(d.beste || 0, d.rekke);
+      d.dager[op.dato] = { n: o.n, riktige, lost };
+      const dager = Object.keys(d.dager).sort();
+      for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete d.dager[k];
+      if (op.dato === R.dag().tekst) R.dagligFerdig({ vunnet: lost, rekke: d.rekke, res: radFor(riktige, lost) });
+      nyttResultat = true;
+    }
+    R.statistikk("ferdig", { modus: "dagens", matt: o.n, lost, trekk: riktige });
+    R.lagre();
+  }
+
+  // A move on the puzzle board: the one in the list goes on, any other ends the try.
+  function oppgaveTrekk(S, m, dratt) {
+    const op = S.oppgave;
+    if (!kanOppgave(S)) return;
+    const p = oppgaveParti(S);
+    const o = Oppgaver.les(op.kode);
+    const uci = Sjakk.uci(m);
+    valgt = -1;
+    ventendeForfremming = null;
+    if (uci !== o.trekk[op.trekk.length]) {
+      op.feil = uci;
+      ferdigOppgave(S, false);
+      lyd.tap();
+      R.vibrer([60, 50, 60]);
+      R.vis();
+      R.si(`${R.t("Ikke det beste trekket.")} ${R.t("Riktig var {trekk}.", { trekk: lesbar(Sjakk.san(p.pos, Sjakk.fraUci(p, o.trekk[op.trekk.length]), p.lovlige)) })}`);
+      return;
+    }
+    flyttOppgave(S, p, m, dratt);
+    if (op.trekk.length === o.trekk.length) {
+      ferdigOppgave(S, true);
+      R.vis();
+      R.si(`${R.t("Sjakkmatt!")} ${R.t("Godt jobba!")}`);
+      return;
+    }
+    if (op.dato === R.dag().tekst) R.dagligIGang({ tekst: radFor(riktigeI(op), true) });
+    R.vis();
+    R.si(R.t("Riktig!"));
+    svarOm(S);
+  }
+
+  // Play a move of the puzzle's line on the board (the player's or the phone's).
+  function flyttOppgave(S, p, m, dratt) {
+    const op = S.oppgave;
+    const fra = Sjakk.fra(m), til = Sjakk.til(m);
+    const slag = !!p.pos.b[til] || Sjakk.art(m) === Sjakk.EP;
+    const rokade = Sjakk.art(m) === Sjakk.ROKADE;
+    Sjakk.spill(p, m);
+    op.trekk.push(Sjakk.uci(m));
+    oppgaveFor = oppgaveNokkel(op);
+    const tarn = rokade ? ((til & 7) === 6 ? [til + 1, til - 1] : [til - 2, til + 1]) : null;
+    animer = dratt ? (tarn ? { fra: tarn[0], til: tarn[1], rokade: null } : null) : { fra, til, rokade: tarn };
+    const sjakk = Sjakk.iSjakk(p.pos);
+    if (sjakk) lyd.sjakk();
+    else if (slag) lyd.slag();
+    else if (rokade) lyd.rokade();
+    else lyd.flytt();
+    R.vibrer(sjakk ? [18, 40, 18] : 10);
+  }
+
+  // The phone answers a moment after a right move (also after a reload or coming back).
+  function svarOm(S) {
+    clearTimeout(svarId);
+    const op = S.oppgave;
+    if (!op || op.ferdig || op.trekk.length % 2 === 0 || S.skjerm !== "oppgave") return;
+    const fortsatt = R.vakt();
+    svarId = setTimeout(() => {
+      svarId = null;
+      const S2 = R.S;
+      if (!fortsatt() || S2.oppgave !== op || op.ferdig || op.trekk.length % 2 === 0) return;
+      const p = oppgaveParti(S2);
+      const o = Oppgaver.les(op.kode);
+      const m = Sjakk.fraUci(p, o.trekk[op.trekk.length]);
+      if (!m) return;
+      flyttOppgave(S2, p, m, false);
+      R.vis();
+      R.si(`${FARGENAVN[o.side ^ 1]}: ${lesbar(p.san[p.san.length - 1])}`);
+    }, R.rolig() ? 350 : 800);
+  }
+
+  // One move from the puzzle board (or four, when a pawn promotes: ask which piece first).
+  function utforOppgave(S, trekk, draget) {
+    if (trekk.length > 1) {
+      ventendeForfremming = trekk;
+      ventendeDratt = !!draget;
+      if (draget) R.vis();
+      R.ark(forfremHtml(oppgaveParti(S).pos.side));
+      return;
+    }
+    oppgaveTrekk(S, trekk[0], draget);
+  }
+
+  // A tap on the puzzle board: pick a piece, then a square (as in the game).
+  function oppgaveRute(el, S) {
+    const op = S.oppgave;
+    if (!op || op.ferdig || performance.now() - draSlutt < 150) return;
+    const p = oppgaveParti(S);
+    if (!kanOppgave(S)) return R.toast(R.t("Vent litt – mobilen svarer"));
+    const s = Sjakk.rute(el.dataset.v);
+    const brikke = p.pos.b[s];
+    if (valgt >= 0) {
+      const trekk = p.lovlige.filter((m) => Sjakk.fra(m) === valgt && Sjakk.til(m) === s);
+      if (trekk.length) return utforOppgave(S, trekk, false);
+    }
+    if (brikke && brikke >> 3 === p.pos.side) {
+      valgt = valgt === s ? -1 : s;
+      if (valgt >= 0 && !p.lovlige.some((m) => Sjakk.fra(m) === s)) {
+        R.toast(Sjakk.iSjakk(p.pos) ? R.t("Kongen står i sjakk – den må reddes først") : R.t("{brikke} kan ikke flytte nå", { brikke: BESTEMT[brikke & 7] }));
+        valgt = -1;
+      } else R.lyd.klikk();
+      R.vis();
+      return;
+    }
+    if (valgt >= 0 || brikke) {
+      valgt = -1;
+      R.vis();
+    }
+  }
+
+  // The line in short notation: «1. Dxh7+ Kxh7 2. Th3#» (black to move: «1. … Dh4#»).
+  function losningTekst(o) {
+    const p = Sjakk.lastParti(o.fen, o.trekk);
+    if (!p) return "";
+    const hel = Sjakk.lesFen(o.fen).hel;
+    const deler = [];
+    p.san.forEach((san, i) => {
+      const halv = i + o.side; // half-moves from white's move of the first full move
+      const nr = hel + Math.floor(halv / 2);
+      if (halv % 2 === 0) deler.push(`${nr}.`);
+      else if (i === 0) deler.push(`${nr}…`);
+      deler.push(visSan(san));
+    });
+    return deler.join(" ");
+  }
+
+  // The squares of the wrong move (red) and of the right one (mint), after a wrong move.
+  function feilMerker(S, p, o) {
+    const op = S.oppgave;
+    if (!op || !op.ferdig || op.lost) return null;
+    const merk = {};
+    const riktig = Sjakk.fraUci(p, o.trekk[op.trekk.length]);
+    if (op.feil && op.feil.length >= 4) {
+      merk[Sjakk.rute(op.feil.slice(0, 2))] = ["feil", R.t("feil trekk")];
+      merk[Sjakk.rute(op.feil.slice(2, 4))] = ["feil", R.t("feil trekk")];
+    }
+    if (riktig) {
+      merk[Sjakk.fra(riktig)] = ["hint", R.t("riktig trekk: flytt denne")];
+      merk[Sjakk.til(riktig)] = ["hint", R.t("riktig trekk: hit")];
+    }
+    return merk;
+  }
+
+  // ---------- Dates and the countdown (the day's result) ----------
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «torsdag 10. desember»
+  const storForbokstav = (t) => t.charAt(0).toLocaleUpperCase(R.lokale) + t.slice(1);
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  // Today's date as a little calendar page (the puzzle's button on home).
+  const kalender = (d) => `<span class="sh-kal" aria-hidden="true"><small>${esc(maned(d.tekst).slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next puzzle (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const deler = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((x) => (deler[x.type] = Number(x.value)));
+    let igjen = 86400 - ((deler.hour % 24) * 3600 + deler.minute * 60 + deler.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="sh-nedtelling">${esc(R.t("Ny oppgave om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".sh-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.vis();
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // The result to show: the try just finished (its own day), else today's from the log.
+  function visResultat(S) {
+    const op = S.oppgave;
+    if (op && op.ferdig && S.daglig.dager[op.dato]) return { dato: op.dato, e: S.daglig.dager[op.dato], kode: op.kode };
+    const d = R.dag();
+    const e = S.daglig.dager[d.tekst];
+    return e ? { dato: d.tekst, e, kode: kodeFor(d.nr) } : null;
+  }
+
+  // Home, until today's puzzle is done: its button (with today's date) – the main one unless a game
+  // is under way – and the game one tap away. "" once it is done (then dagensLinje).
+  function dagensKnapper(S, aktiv, fortsettTekst, nett, regler) {
+    const d = R.dag();
+    if (!OPPGAVER.length || S.daglig.dager[d.tekst]) return "";
+    const o = Oppgaver.les(kodeFor(d.nr));
+    const op = dagensOppgave(S);
+    const pa = !!(op && !op.ferdig && op.trekk.length);
+    const r = dagRekke(S);
+    const under = `${storForbokstav(ukedagNavn(d.tekst))} · ${matt(o.n)}${r > 0 ? ` · 🔥 ${R.flertall(r, "dag", "dager")}` : ""}`;
+    const tekstHtml = `${kalender(d)}<span class="sh-dagknapp"><b>${esc(pa ? R.t("Fortsett dagens sjakkoppgave") : R.t("Dagens sjakkoppgave"))}</b><small>${esc(under)}</small></span>`;
+    if (aktiv) return R.ui.knapp(fortsettTekst, "fortsett") + R.ui.knapp2("", "dagens", { tekstHtml }) + nett + R.ui.lenkerad(R.ui.lenke(R.t("Nytt spill"), "nytt"), regler);
+    return R.ui.knapp("", "dagens", { variant: "stor", tekstHtml }) + R.ui.knapp2(R.t("Start spill"), "nytt", { ikon: SPRINGER_IKON }) + nett + regler;
+  }
+
+  // Home, once today's puzzle is done: the result, the way to it and to share it, and the countdown.
+  function dagensLinje(S) {
+    const e = S.daglig.dager[R.dag().tekst];
+    if (!e) return "";
+    const r = dagRekke(S);
+    return (
+      `<p class="sh-daglinje">${esc(R.t("Dagens sjakkoppgave: {res}", { res: `${radFor(e.riktige, e.lost)} ${e.lost ? R.t("løst") : R.t("ikke løst")}` }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
+      R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), R.ui.lenke(R.t("Del"), "del-dag")) +
+      nedtellingHtml()
+    );
+  }
+
+  // Loading a save: the log of the days (a save from before it has none), today's try (only a valid
+  // one of today: an unfinished try from another day is gone), the screens, and the front page told
+  // again (it reads the kit's own key).
+  function lastetDagens(S) {
+    const d = S.daglig;
+    const tall = (v) => Math.max(0, Math.floor(Number(v) || 0));
+    if (!d || typeof d !== "object" || !d.dager || typeof d.dager !== "object" || Array.isArray(d.dager)) S.daglig = tomLogg();
+    else {
+      for (const k of Object.keys(d.dager)) {
+        const e = d.dager[k];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !e || typeof e !== "object" || ![1, 2, 3].includes(e.n)) delete d.dager[k];
+        else {
+          e.lost = !!e.lost;
+          e.riktige = e.lost ? e.n : Math.min(e.n - 1, tall(e.riktige));
+        }
+      }
+      d.rekke = tall(d.rekke);
+      d.beste = Math.max(d.rekke, tall(d.beste));
+      d.sistNr = tall(d.sistNr);
+    }
+    const idag = R.dag().tekst;
+    const op = S.oppgave;
+    const o = op && typeof op === "object" && typeof op.kode === "string" ? Oppgaver.les(op.kode) : null;
+    if (!(o && op.dato === idag && Number.isInteger(op.nr) && Array.isArray(op.trekk) && op.trekk.length <= o.trekk.length && op.trekk.every((t, i) => t === o.trekk[i]) && Sjakk.lastParti(o.fen, op.trekk))) S.oppgave = null;
+    else {
+      op.feil = typeof op.feil === "string" && /^[a-h][1-8][a-h][1-8][nbrq]?$/.test(op.feil) ? op.feil : null;
+      op.lost = op.trekk.length === o.trekk.length;
+      op.ferdig = op.lost || !!op.ferdig || !!op.feil;
+      // (A finished try went to the log in the same step; never lose it.)
+      if (op.ferdig && !S.daglig.dager[op.dato]) S.daglig.dager[op.dato] = { n: o.n, riktige: riktigeI(op), lost: op.lost };
+    }
+    if (S.skjerm === "oppgave" && !S.oppgave) S.skjerm = "hjem";
+    if (S.skjerm === "dagens" && !visResultat(S)) S.skjerm = "hjem";
+    const e = S.daglig.dager[idag];
+    if (e) R.dagligFerdig({ vunnet: e.lost, rekke: S.daglig.rekke, res: radFor(e.riktige, e.lost) });
+    oppgaveP = null;
+  }
+
+  let nyttResultat = false; // the day's result was just made: celebrate when it shows
+
+  // The share: the date, mate in n and the ✓/✗ row – never the position or the moves.
+  function dagDeling(S, dato) {
+    const e = S.daglig.dager[dato];
+    if (!e) return null;
+    const rekke = dato === R.dag().tekst ? dagRekke(S) : 0;
+    const rad = radFor(e.riktige, e.lost);
+    const hva = e.lost ? R.t("Løst!") : R.t("{n} av {av} trekk riktig", { n: e.riktige, av: e.n });
+    const dager = rekke > 1 ? R.t("{n} dager på rad", { n: rekke }) : "";
+    const kort = e.lost ? R.t("løst") : hva; // (in the running text without its «!»)
+    const tekst = `♞ ${SPILLNAVN} · ${R.t("Dagens sjakkoppgave")} ${kortDato(dato)} · ${storForbokstav(matt(e.n))} · ${rad} ${kort}${dager ? ` · 🔥 ${dager}` : ""}. ${R.t("Klarer du den?")}`;
+    const linjer = [rad, `${storForbokstav(matt(e.n))} · ${hva}`];
+    if (dager) linjer.push(`🔥 ${dager}`);
+    return { tittel: R.t("{navn} – dagens sjakkoppgave", { navn: SPILLNAVN }), tekst, url: ADRESSE + "#utfordring", kort: { tittel: R.t("Dagens sjakkoppgave {dato}", { dato: kortDato(dato) }), linjer } };
+  }
+
+  // For the unit tests (test/sjakkoppgaver.test.mjs), as in Bobla.
+  window.Sjakkhesten = { Sjakk, Motor, Oppgaver, dagens: { oppgaveParti, oppgaveTrekk, dagDeling, visResultat, losningTekst } };
+
   // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
   // Moves: { m: "e2e4" } (UCI, «e7e8q» for a promotion) from the seat whose colour is to move, if
   // the rules allow it; { gi: 1 } resigns. No clock, no undo, no hints. Anything else is ignored on
@@ -1766,6 +2180,8 @@
       spill: null,
       rekord: {},
       stilling: { seire: [0, 0], remis: 0 },
+      oppgave: null, // today's puzzle: the day's try (see «Today's puzzle» above)
+      daglig: tomLogg(), // the days' results: { dager: { "2026-12-10": { n, riktige, lost } }, rekke, beste, sistNr }
     }),
 
     lastet(S) {
@@ -1797,7 +2213,12 @@
       if (!S.spill && ["spill", "slutt"].includes(S.skjerm)) S.skjerm = "hjem";
       if (S.spill && S.skjerm === "slutt" && !S.spill.ferdig) S.skjerm = "spill";
       if (S.spill && S.skjerm === "spill" && S.spill.ferdig) S.skjerm = "slutt";
+      lastetDagens(S);
     },
+
+    // rusj.no/sjakkhesten/#dagens (the front page's «Dagens»): today's puzzle – or its result.
+    // (Never in the middle of a match on the net: that stays where it is.)
+    vedHash: (S, hash) => (hash === "dagens" && !R.paNett() ? apneDagens(S) : null),
 
     regler: {
       intro: R.t("Sjakk for to på samme mobil – eller mot mobilen på fire nivåer. Den som setter kongen matt, vinner."),
@@ -1813,6 +2234,7 @@
         R.t("Remis (uavgjort): patt, samme stilling tre ganger, 50 trekk uten slag eller bondetrekk, eller for få brikker igjen."),
         R.t("Mot mobilen på nybegynner og lett viser røde ringer brikkene dine som kan bli slått, og «Tips» foreslår et trekk."),
         R.t("Trykket feil? «Angre» tar tilbake trekket."),
+        R.t("Dagens sjakkoppgave er den samme for alle i hele landet: mandag og tirsdag matt i 1, onsdag til fredag matt i 2, i helgene matt i 3. Du har ett forsøk – et feil trekk avslutter oppgaven."),
       ],
     },
 
@@ -1823,25 +2245,26 @@
           const sp = S.spill;
           const aktiv = pagar(S);
           const rek = NIVAER.map((n) => [n, rekordHtml(S, n)]).filter(([, h]) => h);
+          const fortsettTekst = aktiv ? R.t("Fortsett · trekk {n}", { n: Math.floor(sp.trekk.length / 2) + 1 }) : "";
+          const nett = R.nett ? R.nett.knapp() : "";
+          const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
           return (
             R.ui.spillhjem({
               slagordHtml: `${esc(R.t("Tenk et trekk fram."))}<br><em>${esc(R.t("Sett kongen sjakkmatt!"))}</em>`,
-              knapperHtml: R.ui.startKnapper({
-                pagar: aktiv,
-                fortsettTekst: aktiv ? R.t("Fortsett · trekk {n}", { n: Math.floor(sp.trekk.length / 2) + 1 }) : "",
-                ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
-              }),
+              knapperHtml: dagensKnapper(S, aktiv, fortsettTekst, nett, regler) || R.ui.startKnapper({ pagar: aktiv, fortsettTekst, ekstraHtml: nett + regler }) + dagensLinje(S),
               merker: [
                 ["1–2", R.t("spillere")],
                 ["4", R.t("nivåer")],
+                ["1", R.t("oppgave hver dag")],
                 ["0", R.t("reklame")],
               ],
             }) + (rek.length ? `<section class="sh-rekorder" aria-label="${esc(R.t("Mot mobilen"))}"><p class="etikett">${esc(R.t("Mot mobilen"))}</p><ul>${rek.map(([n, h]) => `<li><b class="sh-niva">${esc(NIVANAVN[n])}</b>${h}</li>`).join("")}</ul></section>` : "")
           );
         },
-        inn() {
+        inn(S) {
           leggInnSymboler();
           R.slippVaken();
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
         },
       },
 
@@ -1950,6 +2373,121 @@
           valgt = -1;
           dra = null;
           R.$$(".sh-svever").forEach((el) => el.remove());
+        },
+      },
+
+      // Today's puzzle on the board: «Hvit trekker – matt i 2», the slots for the player's moves, the
+      // board from the side to move, and one line that says what happens.
+      oppgave: {
+        tittel: R.t("Dagens oppgave"),
+        tilbake: "hjem",
+        vis(S) {
+          const op = S.oppgave;
+          const o = Oppgaver.les(op.kode);
+          const p = oppgaveParti(S);
+          const riktige = riktigeI(op);
+          const svarer = !op.ferdig && op.trekk.length % 2 === 1;
+          const hode = o.side === SVART ? R.t("Svart trekker – {matt}", { matt: matt(o.n) }) : R.t("Hvit trekker – {matt}", { matt: matt(o.n) });
+          // One slot per move of the player: ✓ found, ✗ the wrong one, empty still to come.
+          const plass = Array.from({ length: o.n }, (_, i) => (i < riktige ? ["ok", "✓"] : i === riktige && op.ferdig && !op.lost ? ["feil", "✗"] : ["", ""]));
+          const riktigSan = () => {
+            const m = Sjakk.fraUci(p, o.trekk[op.trekk.length]);
+            return m ? visSan(Sjakk.san(p.pos, m, p.lovlige)) : "";
+          };
+          let status;
+          if (op.ferdig && op.lost) status = `<b>${esc(R.t("Sjakkmatt!"))}</b> ${esc(R.t("Godt jobba!"))}`;
+          else if (op.ferdig && op.feil) status = `<b class="feil">${esc(R.t("Ikke det beste trekket."))}</b> ${esc(R.t("Riktig var {trekk}.", { trekk: riktigSan() }))}`;
+          else if (op.ferdig) status = esc(R.t("Riktig var {trekk}.", { trekk: riktigSan() }));
+          else if (svarer) status = `<b>${esc(R.t("Riktig!"))}</b> <span class="sh-tenker">${esc(o.side === SVART ? R.t("Hvit svarer") : R.t("Svart svarer"))}<i>.</i><i>.</i><i>.</i></span>`;
+          else if (op.trekk.length) status = esc(`${o.side === SVART ? R.t("Hvit svarte {trekk}.", { trekk: visSan(p.san[p.san.length - 1]) }) : R.t("Svart svarte {trekk}.", { trekk: visSan(p.san[p.san.length - 1]) })} ${R.t("Finn neste trekk!")}`);
+          else status = esc(o.n === 1 ? R.t("Finn trekket som setter matt.") : R.t("Finn det første trekket. Mobilen svarer med det beste forsvaret."));
+          const merk = feilMerker(S, p, o);
+          return `
+            <span class="sh-luft" aria-hidden="true"></span>
+            <div class="sh-oppgavehode">
+              <span class="sh-farge${o.side ? " svart" : ""}"><i aria-hidden="true"></i></span>
+              <h1 id="skjerm-tittel">${esc(hode)}</h1>
+              <span class="sh-plasser" role="img" aria-label="${esc(R.t("{n} av {av} trekk funnet", { n: riktige, av: o.n }))}">${plass.map(([k, t]) => `<i class="${k}">${t}</i>`).join("")}</span>
+            </div>
+            <div class="sh-brettramme">${brettHtml(S, p, { bunn: o.side, interaktiv: !op.ferdig, oppgave: true, merk, stempel: op.ferdig && op.lost ? { tekst: R.t("Sjakkmatt!"), klasse: "aksent" } : null })}</div>
+            <p class="sh-oppgavestatus" aria-live="polite">${status}</p>
+            <span class="sh-luft under" aria-hidden="true"></span>
+            ${R.ui.dokk(
+              op.ferdig
+                ? R.ui.knapp(R.t("Se resultatet"), "resultat")
+                : R.ui.lenkerad(`<button class="lenke" data-h="oppgave-slutt"${svarer ? " disabled" : ""}>${esc(R.t("Avslutt"))}</button>`),
+            )}`;
+        },
+        etter(S, rot) {
+          tilpass();
+          spillAnimasjon(rot);
+        },
+        inn(S) {
+          if (!S.oppgave || !oppgaveParti(S)) return R.gaTil("hjem");
+          leggInnSymboler();
+          valgt = -1;
+          R.holdVaken();
+          svarOm(S);
+          // The board is sized while the screen slides in (a few px taller then): once more after.
+          const fortsatt = R.vakt();
+          setTimeout(() => fortsatt() && tilpass(), 450);
+        },
+        ut() {
+          clearTimeout(svarId);
+          svarId = null;
+          valgt = -1;
+          dra = null;
+          R.$$(".sh-svever").forEach((el) => el.remove());
+        },
+      },
+
+      // The day's result, from the log: the ✓/✗ row, the mate on a small board and the solution.
+      dagens: {
+        tittel: R.t("Dagens oppgave"),
+        tilbake: "hjem",
+        vis(S) {
+          const r = visResultat(S);
+          const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+          const til = R.ui.lenke(R.t("Til {spill}", { spill: SPILLNAVN }), "tilbake");
+          if (!r)
+            return `
+            <h1 id="skjerm-tittel">${esc(R.t("Dagens sjakkoppgave"))}</h1>
+            <p class="ingress">${esc(R.t("En ny oppgave er klar!"))}</p>
+            ${R.ui.dokk(R.ui.knapp(R.t("Dagens sjakkoppgave"), "dagens"), R.ui.lenkerad(til, alle))}`;
+          const { dato, e } = r;
+          const o = Oppgaver.les(r.kode);
+          const gammel = dato !== R.dag().tekst; // the try crossed midnight: a new puzzle is ready
+          const rekke = gammel ? 0 : dagRekke(S);
+          const rad = radFor(e.riktige, e.lost);
+          const tittel = e.lost ? R.t("Løst!") : R.t("Ikke i dag");
+          const tekst = e.lost ? (e.n === 1 ? R.t("Du fant matten.") : R.t("Du fant alle trekkene – og satte matt.")) : R.t("{n} av {av} trekk riktig. Slik blir det matt:", { n: e.riktige, av: e.n });
+          const slutt = Sjakk.lastParti(o.fen, o.trekk);
+          return `
+            ${R.ui.banner({ etikett: `${R.t("Dagens sjakkoppgave")} · ${langDato(dato)}`, tittel, tekst, klasse: e.lost ? "aksent" : "", stemning: e.lost ? "jubel" : "" })}
+            <p class="sh-dagrad" role="img" aria-label="${esc(R.t("{n} av {av} trekk riktig", { n: e.riktige, av: e.n }))}">${Array.from(rad, (x) => `<i class="${x === "✓" ? "ok" : "feil"}">${x}</i>`).join("")}</p>
+            <div class="sh-sluttbrett">${brettHtml(S, slutt, { bunn: o.side, interaktiv: false, liten: true, oppgave: true })}</div>
+            <p class="sh-losning"><span class="etikett">${esc(R.t("Løsningen"))}</span> <span>${esc(losningTekst(o))}</span></p>
+            <div class="sh-dagboks">
+              ${rekke ? `<p class="sh-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+              ${gammel ? `<p class="sh-nedtelling"><b>${esc(R.t("En ny oppgave er klar!"))}</b></p>` : nedtellingHtml()}
+            </div>
+            ${R.ui.flereSpill({ antall: 1 })}
+            ${R.ui.dokk(gammel ? R.ui.knapp(R.t("Dagens sjakkoppgave"), "dagens") : R.ui.knapp(R.t("Del resultatet"), "del-dag"), R.ui.lenkerad(til, alle))}`;
+        },
+        inn(S) {
+          leggInnSymboler();
+          R.slippVaken();
+          const r = visResultat(S);
+          if (r && r.dato === R.dag().tekst) startNedtelling();
+          if (!nyttResultat || !r) return;
+          nyttResultat = false;
+          if (r.e.lost) {
+            R.lyd.fanfare();
+            R.vibrer([40, 60, 120]);
+            R.konfetti();
+          } else R.lyd.pling();
+          const fortsatt = R.vakt();
+          setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
         },
       },
 
@@ -2062,6 +2600,7 @@
         R.gaTil("spill");
       },
       rute(el, e, S) {
+        if (S.skjerm === "oppgave") return oppgaveRute(el, S);
         const sp = S.spill;
         if (!sp || sp.ferdig || performance.now() - draSlutt < 150) return;
         const p = hentParti(S);
@@ -2097,6 +2636,11 @@
         const dratt = ventendeDratt;
         ventendeForfremming = null;
         R.lukkArk();
+        if (S.skjerm === "oppgave") {
+          const q = S.oppgave && oppgaveParti(S);
+          if (trekk && q && q.lovlige.includes(trekk)) oppgaveTrekk(S, trekk, dratt);
+          return;
+        }
         const p = S.spill && hentParti(S);
         if (trekk && p && p.lovlige.includes(trekk) && kanFlytte(S, p)) {
           if (paNett(S.spill)) return void R.nett.send({ m: Sjakk.uci(trekk) });
@@ -2167,6 +2711,26 @@
         startKlokke(S);
         R.vis();
         startTenking(S);
+      },
+      // Today's puzzle: the try under way (or a new one), or the day's result once it is done.
+      dagens: (el, e, S) => R.gaTil(apneDagens(S)),
+      resultat: (el, e, S) => R.gaTil(visResultat(S) ? "dagens" : "hjem"),
+      "del-dag"(el, e, S) {
+        const r = visResultat(S);
+        const d = r && dagDeling(S, r.dato);
+        if (d) R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+      },
+      // Give up today's puzzle: the solution shows, and the day counts as not solved.
+      async "oppgave-slutt"(el, e, S) {
+        const op = S.oppgave;
+        if (!kanOppgave(S)) return;
+        const fortsatt = R.vakt();
+        const ja = await R.bekreft(R.t("Gi opp dagens oppgave?"), R.t("Du får se løsningen, og oppgaven teller som ikke løst i dag."), R.t("Gi opp"), R.t("Spill videre"));
+        if (!ja || !fortsatt() || S.oppgave !== op || !kanOppgave(S)) return;
+        valgt = -1;
+        ferdigOppgave(S, false);
+        lyd.tap();
+        R.vis();
       },
       async avslutt(el, e, S) {
         const sp = S.spill;

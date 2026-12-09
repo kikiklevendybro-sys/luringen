@@ -181,6 +181,18 @@
       return topp > 0 ? sp.poeng.map((p, i) => (p === topp ? i : -1)).filter((i) => i >= 0) : [];
     },
   };
+  // The cards a room deals from. Every phone deals a room's cards itself, so they must all use the
+  // same ones, also a phone with a stored page from before a wave of new cards. NETT_BOLGER: the
+  // number of [questions, answers] after each wave (all packs in a row; the grown-up pack is the
+  // last, so a wave only adds numbers at the end). A room deals from the cards of its wave
+  // (oppsett.bolge; a room without one is the first wave). NETT_BOLGE, the wave this page hosts with,
+  // stays 0 until the rooms Worker turns pages from before the kit's wave check away.
+  M.NETT_BOLGER = [
+    [150, 375], // the first edition
+    [220, 545], // wave 4 (December 2026): the grown-up pack grows
+  ];
+  M.NETT_BOLGE = 0;
+  M.nettBolge = (o) => (o && Number.isInteger(o.bolge) && o.bolge >= 0 && o.bolge < M.NETT_BOLGER.length ? o.bolge : 0);
   window.RusjDommer = M;
 
   const R = window.Rusj;
@@ -421,7 +433,8 @@
   const NETT = {
     min: 3,
     maks: 10,
-    oppsett: (S) => ({ pakker: S.oppsett.pakker.slice(), maal: S.oppsett.maal }),
+    bolge: M.NETT_BOLGER.length - 1, // the newest wave this page has (the kit turns later rooms away)
+    oppsett: (S) => ({ pakker: S.oppsett.pakker.slice(), maal: S.oppsett.maal, bolge: M.NETT_BOLGE }),
     // The packs (the adult one says 18+) and the goal.
     oppsettTekst: (o) => {
       const x = o || {};
@@ -435,11 +448,12 @@
       const pakker = valgt.length ? valgt : STANDARD.slice();
       const antall = R.klamp(okt.antall || 3, 3, 10);
       const tilfeldig = R.nett.tilfeldig(okt.fro, "kort");
+      const [antSp, antSv] = M.NETT_BOLGER[M.nettBolge(o)];
       const sporsmalene = M.stokk(
-        SP.map((_, i) => i).filter((i) => pakker.includes(SP[i].p)),
+        SP.map((_, i) => i).filter((i) => i < antSp && pakker.includes(SP[i].p)),
         tilfeldig,
       );
-      const sp = M.nyttSpill({ pakker, maal: o.maal }, antall, tilfeldig, svarIder(pakker), sporsmalene[0]);
+      const sp = M.nyttSpill({ pakker, maal: o.maal }, antall, tilfeldig, svarIder(pakker).filter((i) => i < antSv), sporsmalene[0]);
       // The judge moves on one seat per match. Everyone chooses at once: the round starts at «velg».
       Object.assign(sp, { nett: true, ute: [], sporsmalene, spNr: 0, dommer: (okt.kamp - 1) % antall, fase: "velg", melding: "" });
       S.spill = sp;

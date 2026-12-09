@@ -239,6 +239,16 @@ A match on the net runs in a separate state that is never saved, so the game on 
 The protocol, the API and the rules for hidden information: nett/KLIENT.md. Fireren is the simplest
 example; Admiralen shows hidden information; Brikka and Terninga dice.
 
+**Cards that grow, on the net.** Every phone deals a room's cards itself, from its own lists and the
+room's seed. A phone that opens a stored old page (the service worker shows it at once) has shorter
+lists and would deal other cards, with no error. So a game whose online deck grows keeps a list of
+its sizes after each wave of new cards, deals online only from the cards of the room's wave
+(`oppsett.bolge`, none = the first wave), and puts the wave it hosts with in `oppsett`. Its `nett`
+block says the newest wave the page has (`bolge`): the kit shows «Siden er for gammel» on a page that
+gets a room from a later wave. Pages from before this guard (December 2026) have no such check, so a
+game keeps hosting with its old wave (`NETT_BOLGE`) until the rooms Worker turns those pages away.
+Brevduen and Dommeren show how.
+
 ## Other languages (rusj/SPRAK.md)
 
 rusj.no has an English edition under `/en/` and a Danish one under `/da/`, built from the same code.

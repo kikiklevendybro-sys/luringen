@@ -26,6 +26,28 @@
     return kandidater[Math.floor(rng() * kandidater.length)];
   }
   const harAnnen = (t) => /\{a\}/.test(t);
+
+  // The questions are numbered wave by wave: first every pack's questions from the first edition,
+  // then every pack's questions from each later wave. BOLGER has one line per finished wave: the
+  // size of each pack (in pack order) when that wave was done. Packs only grow at their end and a new
+  // wave adds a line here, so no question ever changes its number: a saved evening and this phone's
+  // deck pick questions by number.
+  const BOLGER = [
+    [40, 35, 25], // the first edition
+    [110, 120, 70], // wave 4 (December 2026)
+  ];
+  // [pack, position in the pack] for every question number.
+  function nummerer(lister, bolger) {
+    const ut = [];
+    const fra = lister.map(() => 0);
+    bolger.concat([lister.map((l) => l.length)]).forEach((grense) =>
+      lister.forEach((l, i) => {
+        const til = Math.min(grense[i] == null ? l.length : grense[i], l.length);
+        for (; fra[i] < til; fra[i]++) ut.push([i, fra[i]]);
+      }),
+    );
+    return ut;
+  }
   // The question split around {a}: strings and the player index.
   function deler(tekst, a) {
     const ut = [];
@@ -90,11 +112,10 @@
     return "gi";
   }
 
+  // The unit tests use these; the e2e scenario uses the question numbers too.
+  window.Mistanken = { VANN_HVERT, VALG, BOLGER, nummerer, velgAnnen, harAnnen, deler, ny, pek, velg, videre };
   const R = window.Rusj;
-  if (!R) {
-    window.Mistanken = { VANN_HVERT, VALG, velgAnnen, harAnnen, deler, ny, pek, velg, videre };
-    return;
-  }
+  if (!R) return;
 
   // ---------- The game ----------
 
@@ -102,8 +123,10 @@
   const esc = R.esc;
   const PAKKER = D.pakker;
   const pakke = (id) => PAKKER.find((p) => p.id === id);
-  const ALLE = [];
-  PAKKER.forEach((p) => p.sporsmal.forEach((t) => ALLE.push({ p: p.id, t })));
+  const ALLE = nummerer(
+    PAKKER.map((p) => p.sporsmal),
+    BOLGER,
+  ).map(([i, j]) => ({ p: PAKKER[i].id, t: PAKKER[i].sporsmal[j] }));
   const stokk = R.kortstokk("sporsmal", ALLE.length);
   const MIN = 3;
   const MAKS = 16;

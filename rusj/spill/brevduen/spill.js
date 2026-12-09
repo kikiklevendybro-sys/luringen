@@ -155,9 +155,41 @@
   // The answers still on this phone (for tests: wiped answers are null).
   const igjen = (sp) => (sp.r ? sp.r.svar.filter((t) => t != null).length : 0);
 
+  // The questions are numbered wave by wave: first the first edition's family and grown-up
+  // questions, then each later wave's. BOLGER has one line per finished wave: the size of
+  // [familie, voksen] when that wave was done. The lists only grow at their end and a new wave adds
+  // a line here, so no question ever changes its number: a saved round, a room's order and this
+  // phone's deck pick questions by number.
+  const BOLGER = [
+    [72, 30], // the first edition
+    [200, 100], // wave 4 (December 2026)
+  ];
+  // [list, position in the list] for every question number.
+  function nummerer(lister, bolger) {
+    const ut = [];
+    const fra = lister.map(() => 0);
+    bolger.concat([lister.map((l) => l.length)]).forEach((grense) =>
+      lister.forEach((l, i) => {
+        const til = Math.min(grense[i] == null ? l.length : grense[i], l.length);
+        for (; fra[i] < til; fra[i]++) ut.push([i, fra[i]]);
+      }),
+    );
+    return ut;
+  }
+  // The question numbers a room deals from: those of waves 0…b (the first sum(BOLGER[b]) numbers),
+  // only the family ones without the grown-up pack. Every phone in a room builds the same list, also
+  // one with a page from before a later wave: its own list was just this.
+  function nettNumre(nr, bolger, b, voksen) {
+    const grense = bolger[b].reduce((a, n) => a + n, 0);
+    return nr.map((x, k) => (k < grense && (voksen || x[0] === 0) ? k : -1)).filter((k) => k >= 0);
+  }
+  // The wave of questions this page hosts a room with (oppsett.bolge). It stays 0 until the rooms
+  // Worker turns pages from before the kit's wave check away: they deal from the first wave only.
+  const NETT_BOLGE = 0;
+
   const R = window.Rusj;
   if (!R) {
-    window.Brevduen = { RUNDER, MAKS, POENG_RIKTIG, POENG_LURT, FASER, rens, stokk, ny, nyRunde, skriver, forfatter, byttSporsmal, begynn, jegEr, skriv, avslor, avgjor, angre, neste, igjen };
+    window.Brevduen = { RUNDER, MAKS, POENG_RIKTIG, POENG_LURT, FASER, BOLGER, NETT_BOLGE, nummerer, nettNumre, rens, stokk, ny, nyRunde, skriver, forfatter, byttSporsmal, begynn, jegEr, skriv, avslor, avgjor, angre, neste, igjen };
     return;
   }
 
@@ -166,7 +198,11 @@
   const D = window.RUSJ_DATA;
   const FAMILIE = D.familie;
   const VOKSEN = D.voksen || [];
-  const ALLE = FAMILIE.concat(VOKSEN);
+  const NR = nummerer([FAMILIE, VOKSEN], BOLGER);
+  const ALLE = NR.map(([i, j]) => (i ? VOKSEN : FAMILIE)[j]);
+  // The numbers of the family questions (the only ones without the grown-up pack).
+  const FAMILIE_NR = NR.map((x, k) => (x[0] === 0 ? k : -1)).filter((k) => k >= 0);
+  const erFamilie = (k) => !!NR[k] && NR[k][0] === 0;
   const esc = R.esc;
   const deck = R.kortstokk("sporsmal", ALLE.length);
   const MIN = 3;
@@ -183,9 +219,9 @@
   }
   // The next question from the deck (no repeats until the deck is used up).
   function trekk(voksen, unntatt) {
-    const ok = (i) => (voksen || i < FAMILIE.length) && i !== unntatt;
+    const ok = (i) => (voksen || erFamilie(i)) && i !== unntatt;
     let k = deck.neste(ok);
-    if (k < 0 || !ALLE[k]) k = R.heltall(0, FAMILIE.length - 1);
+    if (k < 0 || !ALLE[k]) k = FAMILIE_NR[R.heltall(0, FAMILIE_NR.length - 1)];
     return k;
   }
 
@@ -363,7 +399,8 @@
   const NETT = {
     min: MIN,
     maks: MAKS_SPILLERE,
-    oppsett: (S) => ({ runder: S.runder, voksen: S.voksen === true }),
+    bolge: BOLGER.length - 1, // the newest wave this page has (the kit turns later rooms away)
+    oppsett: (S) => ({ runder: S.runder, voksen: S.voksen === true, bolge: NETT_BOLGE }),
     oppsettTekst: (o) => {
       const x = o || {};
       return [R.flertall(RUNDER.includes(x.runder) ? x.runder : 3, "runde", "runder"), x.voksen === true ? R.t("Voksen 🍷") : ""].filter(Boolean).join(" · ");
@@ -372,6 +409,8 @@
       const o = okt.oppsett || {};
       const n = R.klamp(okt.antall || MIN, MIN, MAKS_SPILLERE);
       const voksen = o.voksen === true;
+      // A room without a wave was made by a page from before them: the first wave.
+      const bolge = Number.isInteger(o.bolge) && o.bolge >= 0 && o.bolge < BOLGER.length ? o.bolge : 0;
       const sp = Object.assign(ny(n, RUNDER.includes(o.runder) ? o.runder : 3, 0), {
         modus: "nett",
         voksen,
@@ -379,7 +418,7 @@
         forste: (okt.kamp - 1) % n, // the first round's leader: one seat on per match
         steg: 0,
         // The questions the host's setting allows, in the room's order (no repeats in a match).
-        stokk: stokk(range(voksen ? ALLE.length : FAMILIE.length), R.nett.tilfeldig(okt.fro, "sporsmal")),
+        stokk: stokk(nettNumre(NR, BOLGER, bolge, voksen), R.nett.tilfeldig(okt.fro, "sporsmal")),
         pos: 0,
       });
       nettRunde(sp);

@@ -111,6 +111,188 @@
       return topp > 0 ? sp.poeng.map((p, i) => (p === topp ? i : -1)).filter((i) => i >= 0) : [];
     },
   };
+
+  // ---------- «Dagens emoji-gåte»: the day's riddle and the judge ----------
+  // One riddle a day, the same for everyone in the edition, typed in with four tries. A wrong guess
+  // or «Hint» uses a try and shows the next hint: the pack, then the boxes, then the first letters.
+
+  const DAG_FORSOK = 4;
+  const DAG_START = 20797; // 10 December 2026 (days since 1970): the first day of the table
+  M.DAG_FORSOK = DAG_FORSOK;
+  M.DAG_START = DAG_START;
+  // The day's place in the edition's table (data/dagens.json: "<pack id>:<index in the pack>"). The
+  // table was shuffled ONCE at launch from every riddle that existed then and is plain data now: a
+  // fix to a riddle is made in place and the table is never shuffled again. The days run through
+  // the table as it was at launch (DAG_LENGDE, frozen here) and then start over from its top; a day
+  // before the start takes from the end. So appending to the table moves no day, ever: a riddle
+  // added later is only used once a later change maps it in explicitly, for days still to come.
+  const DAG_LENGDE = { nb: 309, en: 310, da: 306 };
+  M.DAG_LENGDE = DAG_LENGDE;
+  M.dagIndeks = (nr, lengde) => (((nr - DAG_START) % lengde) + lengde) % lengde;
+  // The part of a table the days run through (a new edition gets its count above at launch).
+  M.dagLengde = (sprak, tabell) => Math.min(DAG_LENGDE[sprak] || tabell.length, tabell.length);
+  // The day's key in a table, or null.
+  M.dagNokkel = (nr, sprak, tabell) => {
+    const n = M.dagLengde(sprak, tabell);
+    return n ? tabell[M.dagIndeks(nr, n)] || null : null;
+  };
+
+  // As the kit's R.normaliser (this part runs without the kit): lower case, no accents (æ, ø, å
+  // kept), punctuation as spaces, single spaces.
+  M.normaliser = (tekst) =>
+    String(tekst || "")
+      .toLocaleLowerCase("nb")
+      .replace(/[æøå]/g, (c) => ({ æ: "\u0001", ø: "\u0002", å: "\u0003" })[c])
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0001-\u0003]/g, (c) => ({ "\u0001": "æ", "\u0002": "ø", "\u0003": "å" })[c])
+      .replace(/[^a-z0-9æøå ]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  // Same word, give or take an article or an ending (as in Kunstneren): «snømann» and «snømannen»,
+  // «katta» and «katten». Each edition has its own articles and endings.
+  const BOYNING = {
+    nb: [/^(en|ei|et|ett) /, /(ene|ane|en|et|er|ar|a|e)$/],
+    en: [/^(a|an|the) /, /(es|s)$/],
+    da: [/^(en|et|den|det) /, /(erne|ene|en|et|er|e)$/],
+  };
+  const rot = (t, sprak) => {
+    const b = BOYNING[sprak] || BOYNING.nb;
+    return t
+      .replace(b[0], "")
+      .split(" ")
+      .map((o) => (o.length > 4 ? o.replace(b[1], "") : o))
+      .join(" ");
+  };
+  function levenshtein(a, b) {
+    const x = Array.from(a);
+    const y = Array.from(b);
+    let forrige = Array.from({ length: y.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= x.length; i++) {
+      const rad = [i];
+      for (let j = 1; j <= y.length; j++) rad[j] = Math.min(forrige[j] + 1, rad[j - 1] + 1, forrige[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+      forrige = rad;
+    }
+    return forrige[y.length];
+  }
+  M.levenshtein = levenshtein;
+  // Typos allowed, by the length of the answer (letters, no spaces).
+  M.toleranse = (n) => (n <= 4 ? 0 : n <= 8 ? 1 : n < 18 ? 2 : 3);
+  const tett = (t) => t.replace(/ /g, "");
+  // nb and da: æ, ø and å typed as aa, ae and oe, or as plain letters (a keyboard without them).
+  // Both sides are folded the same way: «maanen», «manen» and «månen» all become «manen».
+  const BRETT = { nb: true, da: true };
+  const bretta = (t) => t.replace(/æ/g, "a").replace(/ø/g, "o").replace(/å/g, "a").replace(/aa/g, "a").replace(/ae/g, "a").replace(/oe/g, "o");
+  // The forms of a normalised text that are compared, pair by pair: as written, without article and
+  // endings, and (nb, da) the same two folded.
+  function former(t, sprak) {
+    const r = rot(t, sprak);
+    return BRETT[sprak] ? [t, r, bretta(t), bretta(r)] : [t, r];
+  }
+  // The fewest typos between two texts' forms (without spaces), or Infinity if more than `grense`.
+  function naermest(fa, fb, grense = Infinity) {
+    let d = Infinity;
+    for (let i = 0; i < fa.length && d > 0; i++) if (Math.abs(fa[i].length - fb[i].length) <= Math.min(d - 1, grense)) d = Math.min(d, levenshtein(fa[i], fb[i]));
+    return d <= grense ? d : Infinity;
+  }
+  // The other answers' forms, made once per list and edition.
+  const ANDRE = new WeakMap();
+  function andreFormer(andre, sprak) {
+    const lager = ANDRE.get(andre) || {};
+    ANDRE.set(andre, lager);
+    if (!lager[sprak])
+      lager[sprak] = andre
+        .map((o) => M.normaliser(o))
+        .filter(Boolean)
+        .map((c) => ({ t: tett(c), f: former(c, sprak).map(tett) }));
+    return lager[sprak];
+  }
+  // Is the typed guess the answer? Equal when normalised (also without spaces: «snø mann»), the same
+  // words give or take an article or an ending, æ/ø/å written another way (nb, da), or a small typo.
+  // A typo may not swallow a word: with another number of words only one letter may differ.
+  // `andre`: every answer of the edition. The guess must also be strictly nearer this answer than
+  // any other one – so «Ireland» is never «Iceland», nor «snøhule» «snøkule» (equally near: the
+  // typos as written decide, then no).
+  M.likSvar = function (gjett, svar, sprak, andre) {
+    const a = M.normaliser(gjett);
+    const b = M.normaliser(svar);
+    if (!a || !b) return false;
+    const fa = former(a, sprak);
+    const fb = former(b, sprak);
+    const tol = M.toleranse(tett(b).length);
+    let ok = false;
+    for (let i = 0; i < fa.length && !ok; i++) {
+      const x = tett(fa[i]);
+      const y = tett(fb[i]);
+      if (Math.abs(x.length - y.length) > tol) continue; // more typos than allowed, for sure
+      const d = levenshtein(x, y);
+      ok = d === 0 || d <= Math.min(1, tol) || (d <= tol && fa[i].split(" ").length === fb[i].split(" ").length);
+    }
+    if (!ok || !andre) return ok;
+    const ta = fa.map(tett);
+    const e = naermest(ta, fb.map(tett));
+    const t = levenshtein(tett(a), tett(b));
+    for (const o of andreFormer(andre, sprak)) {
+      if (o.t === tett(b)) continue; // the same answer (another riddle may share it)
+      const eo = naermest(ta, o.f, e);
+      if (eo < e || (eo === e && levenshtein(ta[0], o.t) <= t)) return false;
+    }
+    return true;
+  };
+
+  // The day's round: { dato, nr, nokkel, forsok: ["feil" | "hint" | "riktig" …], ferdig, lost }.
+  M.nyDag = (dato, nr, nokkel) => ({ dato, nr, nokkel, forsok: [], ferdig: false, lost: false });
+  // Hints showing: 0 none, 1 the pack, 2 the boxes, 3 the first letters (one per try used).
+  M.dagHint = (d) => Math.min(3, d.forsok.length);
+  // A typed guess, right or wrong → "riktig", "feil" (tries left) or "slutt" (the last try missed).
+  M.dagGjett = function (d, riktig) {
+    if (d.ferdig || d.forsok.length >= DAG_FORSOK) return null;
+    d.forsok.push(riktig ? "riktig" : "feil");
+    if (riktig) {
+      d.ferdig = true;
+      d.lost = true;
+      return "riktig";
+    }
+    if (d.forsok.length >= DAG_FORSOK) {
+      d.ferdig = true;
+      return "slutt";
+    }
+    return "feil";
+  };
+  // «Hint» uses a try – never the last one, so there is always a guess left.
+  M.dagHintTa = function (d) {
+    if (d.ferdig || d.forsok.length >= DAG_FORSOK - 1) return false;
+    d.forsok.push("hint");
+    return true;
+  };
+  M.dagGiOpp = function (d) {
+    if (d.ferdig) return false;
+    d.ferdig = true;
+    d.lost = false;
+    return true;
+  };
+  // «2/4» when solved on the second try, «X/4» when not.
+  M.dagRes = (d) => `${d.lost ? d.forsok.length : "X"}/${DAG_FORSOK}`;
+  // The tries as a row for the share: ❌ a wrong guess, 💡 a hint, ✅ the right one.
+  M.dagRad = (d) => d.forsok.map((f) => (f === "riktig" ? "✅" : f === "hint" ? "💡" : "❌")).join("");
+  M.tomLogg = () => ({ dager: {}, rekke: 0, sistNr: 0, beste: 0 });
+  // A finished round into the log: { dager: { "2026-12-10": { lost, n, f: "fhr" } }, rekke (days in a
+  // row SOLVED), sistNr (the last solved day), beste }. Only the first round of a day counts.
+  M.loggDag = function (logg, d) {
+    if (!d.ferdig || logg.dager[d.dato]) return false;
+    if (d.lost) {
+      logg.rekke = logg.sistNr === d.nr - 1 ? logg.rekke + 1 : logg.sistNr === d.nr ? logg.rekke : 1;
+      logg.sistNr = Math.max(logg.sistNr || 0, d.nr);
+      logg.beste = Math.max(logg.beste || 0, logg.rekke);
+    } else logg.rekke = 0;
+    logg.dager[d.dato] = { lost: d.lost, n: d.forsok.length, f: d.forsok.map((f) => f.charAt(0)).join("") };
+    const dager = Object.keys(logg.dager).sort();
+    for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete logg.dager[k];
+    return true;
+  };
+  // The streak to show on day nr: it lives until a whole day is missed.
+  M.rekkeNa = (logg, nr) => (logg.sistNr >= nr - 1 ? logg.rekke || 0 : 0);
+
   window.RusjSmilefjes = M;
 
   const R = window.Rusj;
@@ -200,6 +382,206 @@
     R.gaTil("slutt");
   }
 
+  // ---------- «Dagens emoji-gåte» ----------
+
+  // "<pack id>:<index in the pack>" → the riddle's place in ALLE (appending to a pack moves nothing).
+  const NOKKEL = new Map();
+  {
+    let n = 0;
+    D.pakker.forEach((p) => p.kort.forEach((_, i) => NOKKEL.set(`${p.id}:${i}`, n++)));
+  }
+  // The table as it is (never filtered: a day's place must not depend on the other keys).
+  const DAGTABELL = (window.RUSJ_DATA.dagens || {}).gater || [];
+  const dagensNokkel = (nr) => {
+    const k = M.dagNokkel(nr, R.sprak, DAGTABELL);
+    return k && NOKKEL.has(k) ? k : null;
+  };
+  const SVARENE = ALLE.map((k) => k.s); // every answer of the edition, for the judge
+  const dagGate = (d) => ALLE[NOKKEL.get(d.nokkel)];
+  const FORSOK = M.DAG_FORSOK;
+  let utkast = ""; // what is typed in the field right now (never saved)
+  let melding = ""; // the line under the field: what the last try did
+  let feireDag = false; // the day's round was just finished: celebrate when the result shows
+
+  // This edition's address (rusj.no/smilefjeset/, rusj.no/en/chuffed/ …)
+  const ADRESSE = (document.querySelector('link[rel="canonical"]') || { href: "https://rusj.no/smilefjeset/" }).href;
+  const spillNavn = () => (R.app && R.app.navn) || (window.RUSJ_SPILL && window.RUSJ_SPILL.navn) || "Smilefjeset";
+  // Dates in the edition's own words, from the date text alone (word lists, not Intl: browsers
+  // and Node versions write the same date differently).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «torsdag 10. desember»
+  const ukedag = (tekst) => {
+    const d = ukedagNavn(tekst);
+    return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
+  };
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  const kalender = (d) => `<span class="sf-kal" aria-hidden="true"><small>${esc(maned(d.tekst).slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next riddle (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const deler = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((p) => (deler[p.type] = Number(p.value)));
+    let igjen = 86400 - ((deler.hour % 24) * 3600 + deler.minute * 60 + deler.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="sf-nedtelling">${esc(R.t("Ny gåte om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".sf-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.S && R.S.skjerm === "dagens" ? R.gaTil("hjem") : R.vis(); // a new riddle is ready
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // Today's round in progress (null when there is none, or it belongs to another day).
+  const dagIGang = (S) => (S.dag && !S.dag.ferdig && S.dag.dato === R.dag().tekst ? S.dag : null);
+  const rekkeNa = (S) => M.rekkeNa(S.daglig, R.dag().nr);
+  const resTekst = (e) => `${e.lost ? e.n : "X"}/${FORSOK}`; // a log entry as «2/4» or «X/4»
+  // The round for today, made from the date at the moment it is asked for: an unfinished round from
+  // yesterday is never carried into today.
+  function sikreDag(S) {
+    const d = R.dag();
+    if (S.dag && S.dag.dato === d.tekst) return S.dag;
+    const nokkel = dagensNokkel(d.nr);
+    if (!nokkel) return null;
+    S.dag = M.nyDag(d.tekst, d.nr, nokkel);
+    utkast = "";
+    melding = "";
+    return S.dag;
+  }
+  // Where #dagens and the home button go: today's round, or its result.
+  function apneDag(S) {
+    const idag = R.dag().tekst;
+    if (S.daglig.dager[idag]) return S.dag && S.dag.dato === idag && S.dag.ferdig ? "dagens" : "hjem";
+    const d = sikreDag(S);
+    if (!d) return "hjem";
+    return d.ferdig ? "dagens" : "dag";
+  }
+  // The front page hears how far today's round has come (rusj/DAGLIG.md).
+  function meldDag(S) {
+    const d = S.dag;
+    if (!d || d.dato !== R.dag().tekst) return;
+    const e = S.daglig.dager[d.dato];
+    if (e) R.dagligFerdig({ vunnet: e.lost, rekke: e.lost ? rekkeNa(S) : 0, res: resTekst(e) });
+    else if (d.forsok.length) R.dagligIGang({ tekst: `${d.forsok.length}/${FORSOK}` });
+  }
+  // The round is over: into the log (the first time only), the front page, the result.
+  function dagFerdig(S) {
+    const d = S.dag;
+    utkast = "";
+    melding = "";
+    if (M.loggDag(S.daglig, d)) {
+      R.statistikk("ferdig", { modus: "dagens", lost: d.lost, forsok: d.forsok.length });
+      meldDag(S);
+      feireDag = true;
+    }
+    R.gaTil("dagens");
+  }
+  const hintMelding = (d) => {
+    const k = dagGate(d);
+    const n = M.dagHint(d);
+    if (n === 1) return R.t("Hint: pakken er {pakke}.", { pakke: pakke(k.p).navn });
+    if (n === 2) {
+      const t = M.telling(k.s);
+      return R.t("Hint: {ord} · {bokstaver}.", { ord: R.flertall(t.ord, "ord", "ord"), bokstaver: R.flertall(t.bokstaver, "bokstav", "bokstaver") });
+    }
+    return R.t("Hint: begynner med {bokstaver}.", { bokstaver: M.forbokstaver(k.s).join(" ") });
+  };
+  function dagGjett(S, tekst) {
+    const d = S.dag;
+    if (!d || d.ferdig || S.skjerm !== "dag") return false;
+    const gjett = R.kutt(String(tekst || "").trim(), 60);
+    if (!gjett) return false;
+    if (!d.forsok.length) R.statistikk("start", { modus: "dagens" });
+    const svar = M.dagGjett(d, M.likSvar(gjett, dagGate(d).s, R.sprak, SVARENE));
+    if (!svar) return false;
+    if (svar === "riktig") {
+      R.lyd.riktig();
+      R.vibrer([20, 30, 60]);
+      dagFerdig(S);
+      return true;
+    }
+    R.lyd.feil();
+    R.vibrer(120);
+    if (svar === "slutt") {
+      dagFerdig(S);
+      return true;
+    }
+    utkast = "";
+    melding = `${R.t("Ikke helt!")} ${hintMelding(d)}`;
+    meldDag(S);
+    R.vis();
+    const kort = R.$("#skjerm .storkort");
+    if (kort && !R.rolig()) {
+      kort.classList.remove("risting");
+      void kort.offsetWidth;
+      kort.classList.add("risting");
+    }
+    R.si(melding);
+    return true;
+  }
+
+  // The share: the date, the tries and the streak – never the emojis, the answer or a guess.
+  function dagDeling(S) {
+    const d = S.dag;
+    if (!d || !d.ferdig) return null;
+    const rekke = d.lost && d.dato === R.dag().tekst ? rekkeNa(S) : 0;
+    const res = M.dagRes(d);
+    const rad = M.dagRad(d);
+    const dager = rekke > 1 ? R.t("{n} dager på rad", { n: rekke }) : "";
+    const tekst = `😄 ${spillNavn()} · ${R.t("Dagens emoji-gåte")} ${kortDato(d.dato)} · ${res} ${rad}${dager ? ` · 🔥 ${dager}` : ""}. ${R.t("Klarer du dagens emoji-gåte?")}`;
+    const linjer = [res, rad];
+    if (dager) linjer.push(`🔥 ${dager}`);
+    return { tittel: R.t("{spill} – dagens emoji-gåte", { spill: spillNavn() }), tekst, url: ADRESSE + "#utfordring", kort: { tittel: R.t("Dagens emoji-gåte {dato}", { dato: kortDato(d.dato) }), linjer } };
+  }
+
+  // The tries as a row of four: ✅ ❌ 💡 and the ones left.
+  function forsokRad(d, klasse) {
+    const navn = { riktig: R.t("riktig"), feil: R.t("feil svar"), hint: R.t("hint") };
+    const celler = Array.from({ length: FORSOK }, (_, i) => {
+      const f = d.forsok[i];
+      const ikon = f === "riktig" ? "✅" : f === "hint" ? "💡" : f === "feil" ? "❌" : "";
+      return `<li class="${f || "tom"}"><span aria-hidden="true">${ikon}</span><span class="vh">${esc(R.t("Forsøk {n}: {hva}", { n: i + 1, hva: f ? navn[f] : R.t("ikke brukt") }))}</span></li>`;
+    }).join("");
+    return `<ol class="sf-forsok${klasse ? " " + klasse : ""}" aria-label="${esc(R.t("Forsøkene dine"))}">${celler}</ol>`;
+  }
+
+  function dagKort(S) {
+    const d = S.dag;
+    const k = dagGate(d);
+    const p = pakke(k.p);
+    const hint = M.dagHint(d);
+    return R.ui.storkort({
+      etikett: hint >= 1 ? `${p.ikon} ${p.navn}` : `❓ ${R.t("Ukjent pakke")}`,
+      nr: R.t("Forsøk {n} av {av}", { n: Math.min(d.forsok.length + 1, FORSOK), av: FORSOK }),
+      tekstHtml: `<span class="sf-emoji" role="img" aria-label="${esc(R.t("Emojiene: {emoji}", { emoji: k.e }))}">${esc(k.e)}</span>${hint >= 2 ? hintHtml(k, hint - 1) : ""}`,
+      lengde: 20,
+      klasse: "sf-kort sf-dagkort",
+      fot: d.forsok.length === FORSOK - 1 ? R.t("Siste forsøk!") : null,
+    });
+  }
+
+  // For the unit tests (test/smilefjeset-dagens.test.mjs).
+  M.spill = { sikreDag, apneDag, dagGjett, dagDeling, dagensNokkel, dagGate };
+
   // ---------- Start ----------
 
   R.start({
@@ -213,6 +595,8 @@
       spill: null,
       sist: null,
       rekord: {},
+      dag: null, // today's emoji riddle: { dato, nr, nokkel, forsok, ferdig, lost } (see M.nyDag)
+      daglig: M.tomLogg(), // the days played: { dager: { "2026-12-10": { lost, n, f } }, rekke, sistNr, beste }
     }),
 
     lastet(S) {
@@ -248,6 +632,58 @@
       }
       if (!(S.sist && MODUSER.includes(S.sist.modus) && Number.isInteger(S.sist.av))) S.sist = null;
       if (!S.spill && ["kort", "slutt"].includes(S.skjerm)) S.skjerm = "hjem";
+      // The daily: the log, then the round (yesterday's unfinished round is gone after midnight).
+      const DATO = /^\d{4}-\d{2}-\d{2}$/;
+      const l = S.daglig;
+      if (!l || typeof l !== "object" || !l.dager || typeof l.dager !== "object" || Array.isArray(l.dager)) S.daglig = M.tomLogg();
+      else {
+        for (const f of ["rekke", "sistNr", "beste"]) if (!Number.isInteger(l[f]) || l[f] < 0) l[f] = 0;
+        for (const k of Object.keys(l.dager)) {
+          const e = l.dager[k];
+          if (!DATO.test(k) || !e || typeof e !== "object" || typeof e.lost !== "boolean" || !(Number.isInteger(e.n) && e.n >= 0 && e.n <= FORSOK)) delete l.dager[k];
+        }
+      }
+      const d = S.dag;
+      const dagOk =
+        !!d &&
+        typeof d === "object" &&
+        typeof d.dato === "string" &&
+        DATO.test(d.dato) &&
+        Number.isInteger(d.nr) &&
+        NOKKEL.has(d.nokkel) &&
+        Array.isArray(d.forsok) &&
+        d.forsok.length <= FORSOK &&
+        d.forsok.every((f, i) => f === "feil" || f === "hint" || (f === "riktig" && i === d.forsok.length - 1)) &&
+        typeof d.ferdig === "boolean" &&
+        typeof d.lost === "boolean" &&
+        d.lost === (d.forsok[d.forsok.length - 1] === "riktig") &&
+        (d.ferdig || (!d.lost && d.forsok.length < FORSOK));
+      if (!dagOk || (!d.ferdig && d.dato !== R.dag().tekst)) S.dag = null;
+      if (S.skjerm === "dag" && !(S.dag && !S.dag.ferdig)) S.skjerm = S.dag && S.dag.ferdig ? "dagens" : "hjem";
+      if (S.skjerm === "dagens" && !(S.dag && S.dag.ferdig)) S.skjerm = "hjem";
+      // The front page hears it again on every load (the kit keeps it idempotent).
+      meldDag(S);
+    },
+
+    // rusj.no/smilefjeset/#dagens (the front page's «Dagens»): today's riddle, or its result.
+    vedHash(S, hash) {
+      if (hash !== "dagens") return null;
+      return apneDag(S);
+    },
+
+    // The answer field of today's riddle: the draft stays on this page only (never saved).
+    felt: {
+      "dag-gjett"(S, el) {
+        utkast = R.kutt(el.value, 60);
+        const knapp = R.$("#sf-send");
+        if (knapp) knapp.disabled = !el.value.trim();
+      },
+    },
+    skjema: {
+      "dag-gjett"(S, form) {
+        const felt = form.querySelector("#sf-felt");
+        if (!dagGjett(S, felt ? felt.value : utkast) && felt) felt.focus();
+      },
     },
 
     regler: {
@@ -263,6 +699,7 @@
         R.t("Ord som ligner, teller: «snømann» og «snømannen» er like bra."),
         R.t("Trykket feil? «Angre» tar poenget tilbake."),
         R.t("Sveip kortet til siden for å bytte gåte."),
+        R.t("Dagens emoji-gåte: én ny gåte hver dag, den samme for alle. Du skriver svaret og har fire forsøk – et feil svar eller et hint gir neste hint. Når du deler, røper du ikke svaret."),
       ],
     },
 
@@ -274,13 +711,40 @@
           const sist = s ? (s.modus === "alene" ? R.t("Sist: {riktig} av {av} alene", { riktig: s.riktig, av: s.av }) : R.t("Sist: {gater} med gjengen", { gater: R.flertall(s.av, "gåte", "gåter") })) : "";
           const rekord = [10, 20].filter((n) => S.rekord[n] != null).map((n) => R.t("{riktig} av {av}", { riktig: S.rekord[n], av: n }));
           const linjer = [sist, rekord.length ? R.t("Rekord alene: {rekorder}", { rekorder: rekord.join(" · ") }) : ""].filter(Boolean);
+          const sistHtml = linjer.length ? `<p class="sf-sist">${linjer.map((l) => esc(l)).join("<br>")}</p>` : "";
+          const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const fortsettTekst = pagar(S) ? R.t("Fortsett · {kort}", { kort: tittel(S).toLocaleLowerCase(R.lokale) }) : "";
+          // Today's riddle is the big main button until it is done (a game in progress keeps
+          // «Fortsett» on top); then its result, the streak and the time to the next one.
+          const d = R.dag();
+          const idag = S.daglig.dager[d.tekst];
+          const r = rekkeNa(S);
+          let knapper;
+          if (idag) {
+            knapper = R.ui.startKnapper({
+              pagar: pagar(S),
+              fortsettTekst,
+              ekstraHtml:
+                `<p class="sf-daglinje">✓ ${esc(R.t("Dagens emoji-gåte: {res}", { res: resTekst(idag) }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
+                R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), S.dag && S.dag.dato === d.tekst && S.dag.ferdig ? R.ui.lenke(R.t("Del"), "dag-del") : "", regler) +
+                nedtellingHtml() +
+                sistHtml,
+            });
+          } else if (DAGTABELL.length) {
+            const dag = dagIGang(S);
+            const pa = !!(dag && dag.forsok.length);
+            const under = pa
+              ? R.t("{n} av {av} forsøk brukt", { n: dag.forsok.length, av: FORSOK })
+              : `${ukedag(d.tekst)} · ${r > 0 ? `🔥 ${R.t("{dager} på rad", { dager: R.flertall(r, "dag", "dager") })}` : R.t("{n} forsøk", { n: FORSOK })}`;
+            const navn = pa ? R.t("Fortsett dagens emoji-gåte") : R.t("Dagens emoji-gåte");
+            const knapp = `${kalender(d)}<span class="sf-dagknapp"><b>${esc(navn)}</b><small>${esc(under)}</small></span>`;
+            knapper = pagar(S)
+              ? R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: R.ui.knapp2("", "dagens", { tekstHtml: knapp }) + regler + sistHtml })
+              : R.ui.knapp("", "dagens", { variant: "stor", tekstHtml: knapp }) + R.ui.knapp2(R.t("Start spill"), "nytt") + regler + sistHtml;
+          } else knapper = R.ui.startKnapper({ pagar: pagar(S), fortsettTekst, ekstraHtml: regler + sistHtml });
           return R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Se emojiene."))}<br><em>${esc(R.t("Gjett hva de betyr."))}</em>`,
-            knapperHtml: R.ui.startKnapper({
-              pagar: pagar(S),
-              fortsettTekst: pagar(S) ? R.t("Fortsett · {kort}", { kort: tittel(S).toLocaleLowerCase(R.lokale) }) : "",
-              ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler") + (linjer.length ? `<p class="sf-sist">${linjer.map((l) => esc(l)).join("<br>")}</p>` : ""),
-            }),
+            knapperHtml: knapper,
             merker: [
               ["1–20", R.t("spillere")],
               [String(ALLE.length), R.t("gåter")],
@@ -288,7 +752,10 @@
             ],
           });
         },
-        inn: () => R.slippVaken(),
+        inn(S) {
+          R.slippVaken();
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
+        },
       },
 
       oppsett: {
@@ -363,6 +830,82 @@
         },
         inn() {
           R.holdVaken();
+        },
+      },
+
+      // Today's riddle: the card, the tries, and the field to type the answer in.
+      dag: {
+        tittel: R.t("Dagens emoji-gåte"),
+        tilbake: "hjem",
+        vis(S) {
+          const d = S.dag;
+          const brukt = d.forsok.length;
+          const kanHint = brukt < FORSOK - 1;
+          const linje = melding || (brukt ? R.t("{n} forsøk igjen.", { n: FORSOK - brukt }) : R.t("Fire forsøk. Et feil svar eller et hint gir neste hint."));
+          return `
+            <h1 class="vh" id="skjerm-tittel">${esc(R.t("Dagens emoji-gåte, forsøk {n} av {av}", { n: brukt + 1, av: FORSOK }))}</h1>
+            ${dagKort(S)}
+            ${forsokRad(d)}
+            ${R.ui.dokk(`<form class="sf-gjett" data-skjema="dag-gjett" autocomplete="off">
+              <label class="vh" for="sf-felt">${esc(R.t("Hva betyr emojiene?"))}</label>
+              <div class="sf-gjettrad">
+                <input class="tekstfelt" id="sf-felt" data-felt="dag-gjett" maxlength="60" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${esc(R.t("Skriv svaret …"))}" value="${esc(utkast)}">
+                <button class="knapp" type="submit" id="sf-send"${utkast.trim() ? "" : " disabled"}>${esc(R.t("Gjett"))}</button>
+              </div>
+              <p class="hjelp sf-dagmelding" id="sf-melding" aria-live="polite">${esc(linje)}</p>
+              ${R.ui.lenkerad(kanHint ? R.ui.lenke(R.t("💡 Hint (bruker et forsøk)"), "dag-hint") : "", R.ui.lenke(R.t("Gi opp"), "dag-giopp"))}
+            </form>`)}`;
+        },
+      },
+
+      // The day's result: the emojis and the answer, the tries, the streak, the next one.
+      dagens: {
+        tittel: R.t("Dagens emoji-gåte"),
+        tilbake: "hjem",
+        vis(S) {
+          const d = S.dag;
+          const k = dagGate(d);
+          const n = d.forsok.length;
+          const idag = d.dato === R.dag().tekst;
+          const rekke = d.lost && idag ? rekkeNa(S) : 0;
+          const tittel = d.lost ? (n === 1 ? R.t("Første forsøk!") : R.t("Løst på {n}. forsøk!", { n })) : R.t("Denne satt langt inne!");
+          const tekst = d.lost
+            ? n === 1
+              ? R.t("Rett i blinken – uten ett eneste hint.")
+              : d.forsok.includes("hint")
+                ? R.t("Godt jobba! Hintene hjalp deg i mål.")
+                : R.t("Godt jobba! Du leser emojier som en bok.")
+            : R.t("Her er svaret. I morgen kommer en ny gåte.");
+          const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+          return `
+            ${R.ui.banner({ klasse: "aksent", etikett: `${R.t("Dagens emoji-gåte")} · ${langDato(d.dato)}`, tittel, tekst, stemning: d.lost ? (n <= 2 ? "jubel" : "") : "" })}
+            ${R.ui.storkort({
+              etikett: `${pakke(k.p).ikon} ${pakke(k.p).navn}`,
+              tekstHtml: `<span class="sf-emoji" role="img" aria-label="${esc(R.t("Emojiene: {emoji}", { emoji: k.e }))}">${esc(k.e)}</span><span class="sf-svar"><span class="vh">${esc(R.t("Svaret:"))} </span>${esc(k.s)}</span>`,
+              lengde: 20,
+              klasse: "sf-kort sf-vist",
+              kompakt: true,
+            })}
+            ${forsokRad(d, "sf-forsok-slutt")}
+            <div class="sf-dagboks">
+              ${rekke ? `<p class="sf-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+              ${idag ? nedtellingHtml() : ""}
+            </div>
+            ${R.ui.flereSpill({ antall: 1 })}
+            ${R.ui.dokk(R.ui.knapp(R.t("Del resultatet"), "dag-del", { ikon: "📣" }), R.ui.lenkerad(R.ui.lenke(R.t("Til Smilefjeset"), "tilbake"), alle))}`;
+        },
+        inn(S) {
+          if (S.dag && S.dag.dato === R.dag().tekst) startNedtelling();
+          if (!feireDag) return;
+          feireDag = false;
+          const d = S.dag;
+          if (d && d.lost && d.forsok.length <= 2) {
+            R.lyd.fanfare();
+            R.konfetti();
+            const fortsatt = R.vakt();
+            setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
+          } else if (d && d.lost) R.lyd.riktig();
+          else R.lyd.pling();
         },
       },
 
@@ -555,6 +1098,36 @@
           .map((r) => `${R.navn(r.i)}: ${R.flertall(r.poeng, "poeng", "poeng")}`);
         const linjer = [vinnerTekst(v), ...topp];
         R.del(R.app.navn, [R.t("{spill} – emoji-gåter med gjengen 😄", { spill: R.app.navn }), ...linjer].join("\n"), adresse, { kort: { tittel: R.app.navn, linjer } });
+      },
+      // Today's riddle (made from the date right now), or its result.
+      dagens(el, e, S) {
+        const skjerm = apneDag(S);
+        if (skjerm === "hjem") return R.vis();
+        R.gaTil(skjerm);
+      },
+      "dag-hint"(el, e, S) {
+        const d = S.dag;
+        if (!d || d.ferdig || S.skjerm !== "dag") return;
+        if (!d.forsok.length) R.statistikk("start", { modus: "dagens" });
+        if (!M.dagHintTa(d)) return;
+        melding = hintMelding(d);
+        R.lyd.pop();
+        meldDag(S);
+        R.vis();
+        R.si(melding);
+      },
+      async "dag-giopp"(el, e, S) {
+        const d = S.dag;
+        if (!d || d.ferdig) return;
+        const fortsatt = R.vakt();
+        const ja = await R.bekreft(R.t("Gi opp dagens gåte?"), R.t("Du får se svaret, og dagens gåte teller som ikke løst."), R.t("Gi opp"), R.t("Prøv videre"));
+        if (!ja || !fortsatt() || S.dag !== d || !M.dagGiOpp(d)) return;
+        if (!d.forsok.length) R.statistikk("start", { modus: "dagens" });
+        dagFerdig(S);
+      },
+      "dag-del"(el, e, S) {
+        const x = dagDeling(S);
+        if (x) R.del(x.tittel, x.tekst, x.url, { kort: x.kort });
       },
       igjen(el, e, S) {
         S.spill = null;

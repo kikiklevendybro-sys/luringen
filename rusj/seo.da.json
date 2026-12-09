@@ -183,7 +183,7 @@
       "motMobilen": true,
       "tittel": "Skak online – mod computeren eller en ven",
       "frase": "Skak",
-      "beskrivelse": "Spil skak gratis på dansk: mod computeren på fire niveauer eller to på samme mobil – med alle regler, skakur og fortryd-knap. Uden konto."
+      "beskrivelse": "Spil skak gratis på dansk: mod computeren på fire niveauer eller to på samme mobil – og løs dagens skakopgave, mat i 1, 2 eller 3. Uden konto."
     },
     "stigespillet": {
       "tittel": "Stigespil online – gratis for børn på én mobil",
@@ -665,7 +665,7 @@
     "skilpadda": {
       "tittel": "Mahjong-kabale på dansk – gratis, med dagens bræt",
       "frase": "Mahjong-kabale",
-      "beskrivelse": "Spil mahjong-kabale gratis: find to ens, frie brikker, og ryd brættet. Fem bræt med den klassiske skildpadde, hint, fortryd og dagens bræt. Uden reklamer.",
+      "beskrivelse": "Spil mahjong-kabale gratis: find to ens, frie brikker, og ryd brættet. 15 bræt med den klassiske skildpadde, hint, fortryd og dagens bræt. Uden reklamer.",
       "sok": [
         "mahjong gratis",
         "mahjong kabale",
@@ -841,9 +841,9 @@
       ]
     },
     "murbrekkeren": {
-      "tittel": "Brick breaker – tolv baner, gratis i browseren",
+      "tittel": "Brick breaker – 40 baner, gratis i browseren",
       "frase": "Brick breaker",
-      "beskrivelse": "Spil brick breaker gratis på dansk: styr battet, lad bolden springe, og smadr muren. Tolv baner med hårde klodser, stål og kapsler – uden reklamer.",
+      "beskrivelse": "Spil brick breaker gratis på dansk: styr battet, lad bolden springe, og smadr muren. 40 baner med hårde klodser, stål og kapsler – uden reklamer.",
       "sok": [
         "brick breaker gratis",
         "murbrækker spil",
@@ -854,7 +854,7 @@
     "blekkspruten": {
       "tittel": "Nonogram på dansk – gratis med dagens nonogram",
       "frase": "Nonogram",
-      "beskrivelse": "Spil gratis nonogram på dansk: følg tallene, udfyld felterne, og se billedet komme frem. Dagens nonogram, 29 billeder og tilfældige gitre op til 12 × 12.",
+      "beskrivelse": "Spil gratis nonogram på dansk: følg tallene, udfyld felterne, og se billedet komme frem. Dagens nonogram, 80 billeder og tilfældige gitre op til 12 × 12.",
       "sok": [
         "nonogram online",
         "billedlogik",
@@ -1135,7 +1135,7 @@
     "steinfjeset": {
       "tittel": "Lad være med at grine – hold masken! Gratis leg",
       "frase": "Lad være med at grine",
-      "beskrivelse": "Gratis lad-være-med-at-grine-leg på mobilen: klovnen får en fjollet opgave, stenansigtet skal holde masken. 88 opgaver til børn, familie og fest."
+      "beskrivelse": "Gratis lad-være-med-at-grine-leg på mobilen: klovnen får en fjollet opgave, stenansigtet skal holde masken. 250 opgaver til børn, familie og fest."
     },
     "leppeleseren": {
       "tittel": "Læbelæsning – festlegen med høretelefoner og musik",
@@ -1151,7 +1151,7 @@
     "kameleonen": {
       "tittel": "Følelsesskiftet – improleg, hvor følelsen skifter",
       "frase": "Følelsesskiftet",
-      "beskrivelse": "Improleg på dansk: to spiller en scene, og mobilen bipper og skifter følelse – vred, forelsket, robot, opera. 70 scener og 36 følelser, gratis for 3–12.",
+      "beskrivelse": "Improleg på dansk: to spiller en scene, og mobilen bipper og skifter følelse – vred, forelsket, robot, opera. 150 scener og 36 følelser, gratis for 3–12.",
       "sok": [
         "følelsesskift",
         "improvisationsleg",

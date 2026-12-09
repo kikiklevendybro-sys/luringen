@@ -56,16 +56,19 @@ export default async function (t) {
   await t.vent("document.querySelector('.bd-brev') && document.querySelector('[data-h=\"begynn\"]')");
   let st = await s();
   t.sjekk(st.spill.runder === 3 && st._aktiv === true && st.spill.fase === "sporsmal" && st.spill.voksen === false, "Spillet startet ikke med 3 runder og spørsmålet");
-  t.sjekk(st.spill.r.k < (await t.js("RUSJ_DATA.familie.length")), "Et voksenspørsmål kom uten voksenpakken");
+  // (Questions are numbered wave by wave – spill.js, BOLGER – so check the family pack by the text.)
+  const iFamilie = async () => (await t.js(`RUSJ_DATA.familie.includes(document.querySelector(".bd-brev-tekst").textContent.trim())`)) === true;
+  t.sjekk(await iFamilie(), "Et voksenspørsmål kom uten voksenpakken");
   t.sjekk((await t.js(`Rusj._statKo.map((x) => x.h)`)).includes("start"), "Statistikken fikk ikke «start»");
   await enH1("spørsmålet");
   t.sjekk(await t.friForDokk(".bd-brev"), "Brevet havner bak knappene");
   await t.bilde("sporsmal");
   const k0 = st.spill.r.k;
+  const forrige = (await t.tekst(".bd-brev-tekst")).trim();
   await pause();
   await t.klikk('[data-h="bytt"]');
   st = await s();
-  t.sjekk(st.spill.r.k !== k0 && (await t.tekst(".bd-brev-tekst")).trim() === (await t.js(`RUSJ_DATA.familie[${st.spill.r.k}]`)), "«Nytt spørsmål» ga ikke et nytt spørsmål");
+  t.sjekk(st.spill.r.k !== k0 && (await t.tekst(".bd-brev-tekst")).trim() !== forrige && (await iFamilie()), "«Nytt spørsmål» ga ikke et nytt spørsmål");
 
   // ---------- Writing: the phone goes round ----------
   await pause();

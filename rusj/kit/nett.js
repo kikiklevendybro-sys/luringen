@@ -252,6 +252,10 @@
     // would deal for too few, or not know its own seat. It does not play: a reload brings the new
     // page, and the session just saved takes it back into the same seat.
     if (Number.isInteger(m.maks) && Number.isInteger(DEF.maks) && m.maks > DEF.maks) return visFeil("utdatert");
+    // The same for cards: the host names the wave of new cards its room deals from (oppsett.bolge,
+    // see «Cards that grow» in KIT.md). A page that does not have that wave would deal other cards.
+    const bolge = m.oppsett && m.oppsett.bolge;
+    if (Number.isInteger(bolge) && bolge > (Number.isInteger(DEF.bolge) ? DEF.bolge : 0)) return visFeil("utdatert");
     N.borteVist = new Set(m.seter.map((s, i) => (s.borte ? i : -1)).filter((i) => i >= 0));
     glemFrakoblet();
     if (!N.rom.startet) {
