@@ -65,6 +65,12 @@ export const SPILL = {
   sladrehanken: [2, 20],
 };
 
+// Games that have got more seats, with the cap they had before. A page from before says nothing
+// about the seats it can play («maks» in lag/bli, rusj/kit/nett.js); such a page – or one that says
+// fewer than the room gives – is an old page: the room it makes gets the old cap, and it never
+// sits in a room with more (src/rom.js). Rooms made before rooms knew this keep the old cap too.
+export const GAMMEL_MAKS = { golfballen: 4 };
+
 // Games where a player who leaves on purpose is skipped and the others play on (party games with
 // many seats). The room then adds a move `{ "$": "borte" }` from that seat to the list, so every
 // phone takes the seat out at the same place in the match; when fewer than the game's minimum (and

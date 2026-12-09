@@ -12,13 +12,22 @@
 //
 // Deletion: an alarm deletes everything 24 hours after the last activity; a finished match is
 // deleted at once when no phone is left in it; a code nobody opened goes after 10 minutes.
-import { SPILL, FORTSETT, FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS } from "./oppsett.js";
+import { SPILL, GAMMEL_MAKS, FORTSETT, FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS } from "./oppsett.js";
 import { lesMelding, rensNavn, erFro, kjentSpill, gyldigOppsett, gyldigTrekk, gyldigReaksjon, nyttToken, erToken } from "./protokoll.js";
 
 // Storage: the key "rom" (the room) and one key per move, "t:0000" … "t:1999".
 const ROM = "rom";
 const TREKK = "t:";
 const trekkNokkel = (n) => TREKK + String(n).padStart(4, "0");
+
+// The seats a room gives. For a game that has got more seats (GAMMEL_MAKS): the cap the room was
+// made with (r.maks) – the old one when an old page made it, or when it was made before rooms
+// stored it. Every other game: SPILL, as always. The cap never changes once the room is made, and
+// every phone learns it from «rom» (maks).
+const harGammel = (spill) => Object.prototype.hasOwnProperty.call(GAMMEL_MAKS, spill);
+const takFor = (r) => (harGammel(r.spill) ? Math.min(Number.isInteger(r.maks) ? r.maks : GAMMEL_MAKS[r.spill], SPILL[r.spill][1]) : SPILL[r.spill][1]);
+// A page that cannot play `tak` seats: it says fewer, or nothing (a page from before «maks»).
+const kanIkke = (m, tak) => !(Number.isInteger(m.maks) && m.maks >= tak);
 
 // Close codes the phones understand (rusj/kit/nett.js does not reconnect after these).
 export const LUKK = { forlatt: 1000, fort: 4008, erstattet: 4000, slettet: 4001, full: 4003, ukjent: 4004 };
@@ -120,7 +129,8 @@ export class Rom {
   // Everything a phone needs to draw the room and replay the match. Its own token only to itself.
   tilstand(ws) {
     const r = this.rom;
-    const [min, maks] = SPILL[r.spill];
+    const [min] = SPILL[r.spill];
+    const maks = takFor(r);
     const du = this.seteFor(ws);
     return {
       h: "rom",
@@ -218,7 +228,9 @@ export class Rom {
     if (r.spill) return this.send(ws, { h: "feil", kode: "opptatt" });
     if (!kjentSpill(m.spill) || !gyldigOppsett(m.oppsett) || !erFro(m.fro)) return this.send(ws, { h: "feil", kode: "ugyldig" });
     const token = nyttToken();
-    this.rom = { v: 1, spill: m.spill, oppsett: m.oppsett, fro: m.fro, kamp: 1, seter: [{ token, navn: rensNavn(m.navn) }], startet: false, ferdig: false, n: 0, laget: r.laget, sist: r.sist };
+    // A game that has got more seats: an old page's room gets the old cap.
+    const tak = harGammel(m.spill) ? { maks: kanIkke(m, SPILL[m.spill][1]) ? GAMMEL_MAKS[m.spill] : SPILL[m.spill][1] } : {};
+    this.rom = { v: 1, spill: m.spill, oppsett: m.oppsett, fro: m.fro, kamp: 1, seter: [{ token, navn: rensNavn(m.navn) }], startet: false, ferdig: false, n: 0, laget: r.laget, sist: r.sist, ...tak };
     this.logg = [];
     ws.serializeAttachment({ token });
     await this.lagre();
@@ -229,7 +241,7 @@ export class Rom {
   // and the match has not started. A full or started room says no.
   async bli(ws, m) {
     const r = this.rom;
-    const [, maks] = SPILL[r.spill];
+    const maks = takFor(r);
     const egen = erToken(m.token) ? r.seter.findIndex((s) => s.token === m.token) : -1;
     if (egen >= 0) {
       // Another socket that still holds the seat (an old tab, a connection that died quietly) goes.
@@ -242,6 +254,8 @@ export class Rom {
     }
     if (r.seter.length >= maks) return this.avvis(ws, "full");
     if (r.startet) return this.avvis(ws, "startet");
+    // An old page into a room with more seats than it can play: «full», which every page shows.
+    if (harGammel(r.spill) && maks > GAMMEL_MAKS[r.spill] && kanIkke(m, maks)) return this.avvis(ws, "full");
     const token = nyttToken();
     r.seter.push({ token, navn: rensNavn(m.navn) });
     ws.serializeAttachment({ token });

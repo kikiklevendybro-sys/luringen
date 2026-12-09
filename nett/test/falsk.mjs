@@ -235,7 +235,7 @@ export async function romMedVert(spill = "fireren", o = {}) {
   const r = nyttRom(o.naa);
   assert201(await r.rom.reserver());
   const vert = await koble(r);
-  await vert.send({ h: "lag", spill, oppsett: o.oppsett || { mal: 3 }, fro: o.fro ?? 12345, navn: o.navn ?? "Testspiller A" });
+  await vert.send({ h: "lag", spill, oppsett: o.oppsett || { mal: 3 }, fro: o.fro ?? 12345, navn: o.navn ?? "Testspiller A", ...(o.maks !== undefined ? { maks: o.maks } : {}) });
   return { ...r, vert };
 }
 

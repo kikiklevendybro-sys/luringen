@@ -43,14 +43,20 @@ platform without waking the room; the client sends it every 25 s.
 
 | `h` | Fields | When |
 |---|---|---|
-| `lag` | `spill`, `oppsett` (object ≤ 512 B), `fro` (uint32), `navn` | first message of the host, on a code it just got from `POST /rom` |
-| `bli` | `navn`, `token` (optional) | join a free seat, or take one's own seat back with its token |
+| `lag` | `spill`, `oppsett` (object ≤ 512 B), `fro` (uint32), `navn`, `maks` | first message of the host, on a code it just got from `POST /rom` |
+| `bli` | `navn`, `token` (optional), `maks` | join a free seat, or take one's own seat back with its token |
 | `start` | – | the host (seat 0) starts before every seat is taken (≥ the game's minimum) |
 | `trekk` | `n` (the place the move should get), `t` (any JSON ≤ 1 KB) | a move |
 | `reaksjon` | `e` (0–5) | one of the six preset emoji |
 | `ferdig` | – | the phone's rules say the match is over |
 | `ny` | `fro` | «Ny kamp», after `ferdig` |
 | `forlat` | – | leave on purpose |
+
+`maks` (since the guard for old pages): the most seats this page can play, its `nett.maks`. Only a
+game that has got more seats (`GAMMEL_MAKS` in `src/oppsett.js`) looks at it: a page that leaves it
+out (a page from before) or says fewer than the room gives is an old page – its room gets the old
+cap, and a room with more seats answers it `full`. A seat taken back with its token is never
+checked. The room's `maks` in `rom` is that room's cap, fixed when the room is made.
 
 ### Room → phone
 

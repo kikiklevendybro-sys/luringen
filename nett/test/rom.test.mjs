@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nyttRom, vekk, koble, romMedVert, NAA } from "./falsk.mjs";
 import { LUKK } from "../src/rom.js";
-import { FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS, SPILL, FORTSETT } from "../src/oppsett.js";
+import { FART, FART_STENG, MAKS_KOBLINGER, MAKS_TREKK, LEVETID_MS, RESERVERT_MS, SPILL, FORTSETT, GAMMEL_MAKS } from "../src/oppsett.js";
 
 const TIME = 60 * 60 * 1000;
 
@@ -84,15 +84,16 @@ test("Yatzy: the host starts when two of six are in; earlier and by others is re
   assert.equal(b.av("start").length, 1);
 });
 
-// New pages say how many seats they can play (maks) in «lag» and «bli». The room does not use it
-// yet: with it or without, everything is the same – seats, start, what every phone gets.
-test("«lag» and «bli» with the page's maks: the room works exactly as without", async () => {
+// New pages say how many seats they can play (maks) in «lag» and «bli». Only a game that has got
+// more seats (GAMMEL_MAKS) looks at it: for the others, with it or without, everything is the
+// same – seats, start, what every phone gets.
+test("«lag» and «bli» with the page's maks: a game that has not got more seats works exactly as without", async () => {
   const utenToken = (m) => JSON.parse(JSON.stringify(m), (k, v) => (k === "token" ? undefined : v));
   const spill = async (maks) => {
     const r = nyttRom();
     await r.rom.reserver();
     const vert = await koble(r);
-    await vert.send({ h: "lag", spill: "golfballen", oppsett: { var: "seks" }, fro: 77, navn: "Testspiller A", ...(maks ? { maks } : {}) });
+    await vert.send({ h: "lag", spill: "lykkegrisen", oppsett: { var: "seks" }, fro: 77, navn: "Testspiller A", ...(maks ? { maks } : {}) });
     const ut = [vert];
     for (const navn of ["Testspiller B", "Testspiller C", "Testspiller D", "Testspiller E"]) {
       const p = await koble(r);
@@ -104,8 +105,94 @@ test("«lag» and «bli» with the page's maks: the room works exactly as withou
   const med = await spill(8);
   const uten = await spill(null);
   for (let i = 0; i < 5; i++) assert.deepEqual(med.ut[i].mottatt.map(utenToken), uten.ut[i].mottatt.map(utenToken), `phone ${i}`);
-  assert.equal((await med.r.ctx.storage.get("rom")).seter.length, Math.min(5, SPILL.golfballen[1]));
-  assert.equal(med.ut[4].siste.h, SPILL.golfballen[1] === 4 ? "feil" : "rom");
+  assert.equal((await med.r.ctx.storage.get("rom")).seter.length, 5);
+  assert.equal(med.ut[4].siste.h, "rom");
+});
+
+// ---------- Old pages in a game that has got more seats (GAMMEL_MAKS: Golfballen 4 → 8) ----------
+
+// A phone with Golfballen's page: `maks` what it says (undefined: a page from before, saying nothing).
+async function golfInn(r, maks, navn) {
+  const p = await koble(r);
+  await p.send({ h: "bli", navn, ...(maks !== undefined ? { maks } : {}) });
+  return p;
+}
+
+test("Golfballen: a room an old page makes (no maks, or fewer than eight) gets the old cap of four – every phone is told, it starts by itself at four", async () => {
+  assert.deepEqual(GAMMEL_MAKS, { golfballen: 4 });
+  for (const maks of [undefined, 4, 6]) {
+    const r = await romMedVert("golfballen", { maks });
+    assert.equal(r.vert.siste.maks, 4, String(maks));
+    assert.equal((await r.ctx.storage.get("rom")).maks, 4);
+    // Old and new pages both come in, up to four; the room starts; the fifth is told «full».
+    const inne = [r.vert, await golfInn(r, undefined, "Testspiller B"), await golfInn(r, 8, "Testspiller C"), await golfInn(r, undefined, "Testspiller D")];
+    assert.deepEqual(inne.slice(1).map((p) => [p.av("rom")[0].du, p.av("rom")[0].maks]), [[1, 4], [2, 4], [3, 4]]);
+    assert.ok(inne.every((p) => p.av("start").length === 1), "starts by itself at four");
+    const femte = await golfInn(r, 8, "Testspiller E");
+    assert.deepEqual(femte.siste, { h: "feil", kode: "full" });
+  }
+});
+
+test("Golfballen: a new page's room has eight seats; an old page (no maks, or fewer than eight) is told «full» and never sits in it; new pages fill it", async () => {
+  const r = await romMedVert("golfballen", { maks: 8 });
+  assert.equal(r.vert.siste.maks, 8);
+  const b = await golfInn(r, 8, "Testspiller B");
+  for (const maks of [undefined, 4, 7, "8", null]) {
+    const gammel = await golfInn(r, maks, "Testspiller X");
+    assert.deepEqual(gammel.siste, { h: "feil", kode: "full" }, String(maks));
+    assert.equal(gammel.apen, false);
+    assert.equal(gammel.klient.lukket.kode, LUKK.full);
+  }
+  assert.equal((await r.ctx.storage.get("rom")).seter.length, 2, "no old page took a seat");
+  assert.equal(r.vert.av("seter").length, 1, "the others were told nothing");
+  const inne = [r.vert, b];
+  for (const navn of ["C", "D", "E", "F", "G", "H"]) inne.push(await golfInn(r, 8, "Testspiller " + navn));
+  assert.ok(inne.every((p) => p.av("start").length === 1), "starts by itself at eight");
+  assert.equal(inne[7].av("rom")[0].du, 7);
+});
+
+test("Golfballen: taking a seat back with its token works as before – for an old page in a four-room and a new page in an eight-room alike", async () => {
+  const fire = await romMedVert("golfballen");
+  const gammel = await golfInn(fire, undefined, "Testspiller B");
+  const token = gammel.av("rom")[0].token;
+  await gammel.lukk();
+  const tilbake = await koble(fire);
+  await tilbake.send({ h: "bli", token });
+  assert.equal(tilbake.siste.du, 1);
+  assert.equal(tilbake.siste.maks, 4);
+  const atte = await romMedVert("golfballen", { maks: 8 });
+  const ny = await golfInn(atte, 8, "Testspiller B");
+  const t2 = ny.av("rom")[0].token;
+  const igjen = await koble(atte);
+  await igjen.send({ h: "bli", token: t2 }); // (no maks: a token is the seat itself)
+  assert.equal(igjen.siste.du, 1);
+  assert.equal(igjen.siste.maks, 8);
+  assert.equal(ny.apen, false, "the old socket of the seat went");
+});
+
+test("Golfballen: a room made before rooms knew (nothing stored about its cap) keeps the old cap of four", async () => {
+  const r = await romMedVert("golfballen", { maks: 8 });
+  delete r.rom.rom.maks; // as a room saved before this version
+  await r.rom.lagre();
+  r.rom.rom = undefined; // read back from storage, as after a sleep
+  const inne = [r.vert];
+  for (const navn of ["B", "C", "D"]) inne.push(await golfInn(r, 8, "Testspiller " + navn));
+  assert.deepEqual(inne.slice(1).map((p) => p.av("rom")[0].maks), [4, 4, 4]);
+  assert.ok(inne.every((p) => p.av("start").length === 1));
+  assert.deepEqual((await golfInn(r, 8, "Testspiller E")).siste, { h: "feil", kode: "full" });
+});
+
+test("other games: maks is not looked at – no cap stored, the same seats with an old page, a new page or a page that says fewer", async () => {
+  for (const spill of ["lykkegrisen", "terninga", "fireren"]) {
+    for (const maks of [undefined, 2, 99]) {
+      const r = await romMedVert(spill, { maks });
+      assert.equal(r.vert.siste.maks, SPILL[spill][1], `${spill} ${maks}`);
+      assert.equal("maks" in (await r.ctx.storage.get("rom")), false);
+      const p = await koble(r);
+      await p.send({ h: "bli", navn: "Testspiller B", ...(maks !== undefined ? { maks } : {}) });
+      assert.equal(p.av("rom")[0].du, 1, `${spill} ${maks}`);
+    }
+  }
 });
 
 test("a full room says no to a new phone, and closes its socket", async () => {
@@ -131,12 +218,13 @@ test("a started Yatzy room with free seats says «startet» to a new phone", asy
 
 test("seats per game: chess, Fireren and Admiralen 2, Ludo 4, Yatzy 6", async () => {
   assert.deepEqual(SPILL, { sjakkhesten: [2, 2], fireren: [2, 2], admiralen: [2, 2], brikka: [2, 4], terninga: [2, 6], reversi: [2, 2], bonden: [2, 2], molla: [2, 2], samannen: [2, 2], snekkeren: [2, 2], dam: [2, 2], stigespillet: [2, 4], lykkegrisen: [2, 8], gradigper: [2, 8], tavla: [2, 2], hopperen: [2, 6], dobbelsekseren: [2, 4], lasesmeden: [2, 2], meyer: [2, 10], elefanten: [2, 4], tidsmaskinen: [2, 10], tieren: [2, 8], vriatter: [2, 4], narren: [2, 4], samleren: [2, 4], golfballen: [2, 8], pusen: [2, 4], brevduen: [3, 12], skronemakeren: [3, 10], hviskeren: [3, 10], sauen: [3, 12], spionen: [3, 12], varulven: [4, 12], nissen: [3, 12], dommeren: [3, 10], detektiven: [2, 20], tankeleseren: [2, 20], kodeknekkeren: [2, 20], flinkisen: [2, 10], lurendreieren: [2, 8], hjerteknuseren: [2, 4], makkeren: [2, 4], fiskeren: [2, 4], bedreviteren: [2, 12], edderkoppen: [2, 8], skjaera: [2, 8], bingoballen: [3, 20], ballongen: [2, 6], pekefingeren: [3, 20], vinglepetter: [2, 20], sladrehanken: [2, 20] });
+  // (New pages: they say how many seats they can play.)
   for (const [spill, [, maks]] of Object.entries(SPILL)) {
-    const r = await romMedVert(spill);
+    const r = await romMedVert(spill, { maks });
     const inne = [r.vert];
     for (let i = 1; i < maks; i++) {
       const p = await koble(r);
-      await p.send({ h: "bli", navn: `Testspiller ${i}` });
+      await p.send({ h: "bli", navn: `Testspiller ${i}`, maks });
       assert.equal(p.av("rom")[0].du, i, spill);
       inne.push(p);
     }
