@@ -475,11 +475,12 @@
       "motMobilen": true,
       "tittel": "Sjakk på nett – mot datamaskinen eller en venn",
       "frase": "Sjakk",
-      "beskrivelse": "Spill sjakk gratis på norsk: mot datamaskinen på tre nivåer, eller to på samme mobil – med alle regler, sjakklokke og angreknapp. Uten konto.",
+      "beskrivelse": "Spill sjakk gratis på norsk: mot datamaskinen på fire nivåer eller to på samme mobil – og løs dagens sjakkoppgave, matt i 1, 2 eller 3. Uten konto.",
       "sok": [
         "sjakk mot datamaskin",
         "sjakk mot pc",
-        "sjakk for to"
+        "sjakk for to",
+        "dagens sjakkoppgave"
       ]
     },
     "fireren": {

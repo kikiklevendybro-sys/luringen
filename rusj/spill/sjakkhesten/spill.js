@@ -2216,7 +2216,8 @@
     },
 
     // rusj.no/sjakkhesten/#dagens (the front page's «Dagens»): today's puzzle – or its result.
-    vedHash: (S, hash) => (hash === "dagens" ? apneDagens(S) : null),
+    // (Never in the middle of a match on the net: that stays where it is.)
+    vedHash: (S, hash) => (hash === "dagens" && !R.paNett() ? apneDagens(S) : null),
 
     regler: {
       intro: R.t("Sjakk for to på samme mobil – eller mot mobilen på fire nivåer. Den som setter kongen matt, vinner."),
@@ -2441,7 +2442,7 @@
 
       // The day's result, from the log: the ✓/✗ row, the mate on a small board and the solution.
       dagens: {
-        tittel: R.t("Dagens sjakkoppgave"),
+        tittel: R.t("Dagens oppgave"),
         tilbake: "hjem",
         vis(S) {
           const r = visResultat(S);
