@@ -247,6 +247,10 @@
       return visFeil("borte");
     }
     lagreOkt();
+    // More seats in the room than this page knows of: the page is an old copy (from the cache) and
+    // would deal for too few, or not know its own seat. It does not play: a reload brings the new
+    // page, and the session just saved takes it back into the same seat.
+    if (Number.isInteger(m.maks) && Number.isInteger(DEF.maks) && m.maks > DEF.maks) return visFeil("utdatert");
     N.borteVist = new Set(m.seter.map((s, i) => (s.borte ? i : -1)).filter((i) => i >= 0));
     glemFrakoblet();
     if (!N.rom.startet) {
@@ -731,6 +735,7 @@
     erstattet: [R.t("Kampen er åpnet et annet sted"), R.t("Den samme plassen ble åpnet i en annen fane eller på en annen mobil. Fortsett der.")],
     frakoblet: [R.t("Du er ikke på nett"), R.t("Å spille med en venn på nett trenger internett. Alt annet i spillet virker uten.")],
     nett: [R.t("Fikk ikke kontakt"), R.t("Vi fikk ikke kontakt med rusj sin tjener. Sjekk nettet og prøv igjen om litt.")],
+    utdatert: [R.t("Siden er for gammel"), R.t("Denne siden er for gammel for rommet. Last siden inn på nytt.")],
   };
 
   function visNett() {
@@ -809,13 +814,14 @@
     }
     const [tittel, tekst] = FEIL[N.feil] || FEIL.nett;
     const igjen = N.feil === "nett" || N.feil === "frakoblet";
+    const hoved = N.feil === "utdatert" ? R.ui.knapp(R.t("Last inn på nytt"), "nett-last") : igjen ? R.ui.knapp(R.t("Prøv igjen"), "nett-igjen") : "";
     return `
       <div class="nett-midt">
         ${R.ui.figur(null, { stemning: "lei" })}
         <h1 id="skjerm-tittel">${esc(tittel)}</h1>
         <p class="ingress">${esc(tekst)}</p>
       </div>
-      ${R.ui.dokk(igjen ? R.ui.knapp(R.t("Prøv igjen"), "nett-igjen") : "", R.ui.lenkerad(R.ui.lenke(R.t("Til {spill}", { spill: spillNavn() }), "nett-ut")))}`;
+      ${R.ui.dokk(hoved, R.ui.lenkerad(R.ui.lenke(R.t("Til {spill}", { spill: spillNavn() }), "nett-ut")))}`;
   }
 
   // ---------- Wrapping Rusj.start ----------
@@ -940,6 +946,8 @@
         glemOkt();
         ut();
       },
+      // The page is too old for the room: load it anew (the session brings it back into its seat).
+      "nett-last": () => location.reload(),
       "nett-igjen": () => {
         N.forsok = 0;
         N.slutt = false;

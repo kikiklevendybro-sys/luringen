@@ -71,6 +71,116 @@ test("the games with \"nett\": true are exactly the rooms' games, with the same 
   }
 });
 
+// A phone with the whole kit and a fake line (WebSocket): what the room says goes to the kit
+// itself, as on a real page.
+function medSokkel(id, sprak) {
+  const lager = new Map();
+  const sokler = [];
+  class FalskWs {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.sendt = [];
+      this.lukket = false;
+      sokler.push(this);
+    }
+    send(m) {
+      this.sendt.push(m);
+    }
+    close() {
+      this.lukket = true;
+    }
+  }
+  let lastet = 0;
+  const location = { protocol: "https:", origin: "https://rusj.no", pathname: `/${id}/`, hash: "", search: "", href: `https://rusj.no/${id}/`, reload: () => lastet++ };
+  const window = { RUSJ_SPILL: { id, navn: id }, RUSJ_DATA: spillData(id), RUSJ_NETT: ADR, ...(sprak ? { RUSJ_SPRAK: sprak, RUSJ_TEKST: JSON.parse(readFileSync(join(ROT, "rusj/kit", `tekst.${sprak}.json`), "utf8")), RUSJ_TEKST_SPILL: JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${sprak}.json`), "utf8")) } : {}), RusjGjengen: { svg: () => "<svg></svg>", logo: () => "<svg></svg>", alle: ["luringen"] }, matchMedia: () => ({ matches: false }), addEventListener() {}, location };
+  window.self = window;
+  window.top = window;
+  const kontekst = {
+    window,
+    localStorage: { getItem: (k) => (lager.has(k) ? lager.get(k) : null), setItem: (k, v) => lager.set(k, String(v)), removeItem: (k) => lager.delete(k) },
+    navigator: { onLine: true },
+    document: { addEventListener() {}, documentElement: { setAttribute() {}, removeAttribute() {} }, querySelector: () => null, querySelectorAll: () => [] },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    location,
+    history: { pushState() {}, replaceState() {}, state: null },
+    console,
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    performance,
+    WebSocket: FalskWs,
+    fetch: async () => ({ ok: true, json: async () => ({ kode: "ABC234" }) }),
+  };
+  vm.createContext(kontekst);
+  vm.runInContext(readFileSync(join(ROT, "rusj/kit/rusj.js"), "utf8"), kontekst);
+  const R = window.Rusj;
+  let def = null;
+  R.start = (d) => (def = d);
+  R._nettBytt = () => R.S;
+  R.paNett = () => true;
+  vm.runInContext(readFileSync(join(ROT, "rusj/kit/nett.js"), "utf8"), kontekst);
+  Object.assign(R, { gaTil: (s) => (R.S.skjerm = s), vis() {}, ark() {}, lukkArk() {}, toast() {}, si() {}, vibrer() {}, statistikk() {} });
+  R.S = { skjerm: "hjem" };
+  vm.runInContext(readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8"), kontekst);
+  R.S = Object.assign({ skjerm: "hjem" }, def.tilstand());
+  return { R, def, sokler, lastet: () => lastet, lager };
+}
+
+test("a page older than its room (more seats than it knows) does not play: «This page is too old for the room», and a button that reloads", async () => {
+  // A room as the rooms give it, with maks seats, this phone in seat `du`.
+  const rom = (id, maks, du, startet) => ({ h: "rom", spill: id, oppsett: {}, fro: 7, kamp: 1, min: 2, maks, startet, ferdig: false, seter: Array.from({ length: du + 1 }, (_, i) => ({ navn: "Testspiller " + "ABCDEFGH"[i] })), logg: [], du, token: "plass" + du });
+  const inn = async (id, maks, du, startet = false, sprak) => {
+    const t = medSokkel(id, sprak);
+    await t.def.handlinger["nett-apne"]();
+    await t.def.handlinger["nett-lag"]();
+    const ws = t.sokler[0];
+    ws.onopen();
+    ws.onmessage({ data: JSON.stringify(rom(id, maks, du, startet)) });
+    return { ...t, ws, html: () => t.def.skjermer.nett.vis(t.R.S) };
+  };
+  // Golfballen's page takes eight: a room of nine is too new for it – in the waiting room and in a
+  // started match alike.
+  for (const startet of [false, true]) {
+    const t = await inn("golfballen", 9, 4, startet);
+    assert.equal(t.R.S.skjerm, "nett");
+    assert.match(t.html(), /Denne siden er for gammel for rommet\. Last siden inn på nytt\./);
+    assert.match(t.html(), /data-h="nett-last"/);
+    assert.doesNotMatch(t.html(), /data-h="nett-igjen"/);
+    assert.ok(t.ws.lukket, "the line is closed");
+    assert.equal(t.R.S.spill && t.R.S.spill.modus === "nett" ? "spilte" : "nei", "nei", "the old page dealt a match");
+    // The session stays: the reload comes back into the same seat.
+    assert.match([...t.lager.values()].join(" "), /plass4/);
+    t.def.handlinger["nett-last"]();
+    assert.equal(t.lastet(), 1);
+  }
+  // In the other editions too.
+  assert.match((await inn("golfballen", 9, 1, false, "en")).html(), /This page is too old for the room\. Reload the page\.[\s\S]*Reload/);
+  assert.match((await inn("golfballen", 9, 1, false, "da")).html(), /Denne side er for gammel til rummet\. Genindlæs siden\.[\s\S]*Genindlæs/);
+  // A room with as many seats as the page takes, or fewer (the rooms not caught up yet): no guard.
+  for (const maks of [8, 4]) {
+    const t = await inn("golfballen", maks, 1);
+    assert.doesNotMatch(t.html(), /for gammel|nett-last/);
+    assert.ok(!t.ws.lukket);
+  }
+  const s = await inn("golfballen", 8, 1, true);
+  assert.equal(s.R.S.skjerm, "spill");
+  assert.equal(s.R.S.spill.n, 2);
+  // Another game: a two-seat room for chess is fine, a three-seat one is not.
+  assert.doesNotMatch((await inn("sjakkhesten", 2, 1)).html(), /for gammel/);
+  assert.match((await inn("sjakkhesten", 3, 1)).html(), /for gammel/);
+});
+
+test("every game's page takes at least the seats its rooms give, so the kit's «page too old» guard never stops a sound game", () => {
+  for (const id of Object.keys(SPILL)) {
+    const { def } = telefon(id, 0);
+    assert.ok(Number.isInteger(def.nett.maks), `${id}: nett.maks`);
+    assert.ok(def.nett.maks >= SPILL[id][1], `${id}: the page takes ${def.nett.maks}, the rooms give ${SPILL[id][1]}`);
+  }
+});
+
 // ---------- A phone in node:vm ----------
 
 // A clock of the test's own: setTimeout/clearTimeout for the phones, and time moves only when the
