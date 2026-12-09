@@ -1,7 +1,8 @@
 /* Tidsmaskinen: the drawn event card, the timeline with its gaps, drag & drop, the rolling year
    and the verdict. The timeline is a rail with dark cards; the new card is paper. */
 
-.skjerm-tur {
+.skjerm-tur,
+.skjerm-dag {
   gap: 14px;
 }
 
@@ -1039,10 +1040,214 @@ html.tm-drar .tm-pluss {
   font: 900 0.9rem/1 var(--font-display);
 }
 
+/* ---------- «Dagens tidslinje» ---------- */
+
+/* The button on home: a little calendar page, the name and one line under it */
+.hjem-knapper :is(.knapp, .knapp-2):has(.tm-dagknapp) {
+  gap: 14px;
+  padding-block: 10px;
+}
+
+.tm-dagknapp {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.tm-dagknapp b {
+  font: 900 1.3rem/1.1 var(--font-display);
+}
+
+.knapp-2 .tm-dagknapp b {
+  font-size: 1.1rem;
+}
+
+.tm-dagknapp small {
+  color: var(--blekk-2);
+  font: 800 0.86rem/1.2 var(--font-display);
+}
+
+.knapp-2 .tm-dagknapp small {
+  color: var(--tekst-2);
+}
+
+.tm-kal {
+  display: grid;
+  flex: none;
+  grid-template-rows: auto 1fr;
+  width: 40px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--papir);
+  box-shadow: 0 3px 0 var(--papir-2);
+  color: var(--blekk);
+  text-align: center;
+}
+
+.tm-kal small {
+  padding: 2px 0 1px;
+  background: var(--rosa-dyp, #d61f69);
+  color: #fff;
+  font: 900 0.6rem/1.1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tm-kal b {
+  display: grid;
+  place-items: center;
+  font: 900 1.2rem/1 var(--font-display);
+}
+
+/* The head of the round: the date, «Kort 3 av 6», a pip per card */
+.tm-hode-dag .tm-kal {
+  width: 46px;
+  height: 50px;
+}
+
+.tm-hode-dag .tm-kal b {
+  font-size: 1.4rem;
+}
+
+.tm-dagpips i.ja {
+  background: var(--mynte);
+  box-shadow: 0 2px 0 var(--mynte-dyp, #1f9d74);
+}
+
+.tm-dagpips i.nei {
+  background: var(--rod);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.tm-dagpips i.na {
+  box-shadow: inset 0 0 0 2px var(--aksent);
+}
+
+/* Home once the day is played: «✓ Dagens tidslinje: 4/6 · 🔥 3 dager på rad», links, countdown */
+.tm-dagferdig {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tm-daglinje {
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--aksent) 60%, var(--strek));
+  color: var(--tekst);
+  font: 800 0.9rem/1.3 var(--font-display);
+  text-align: center;
+}
+
+/* «Ny tidslinje om 05:12:33» – ticks every second */
+.tm-nedtelling {
+  margin: 0;
+  color: var(--tekst-2);
+  font-weight: 700;
+  text-align: center;
+}
+
+.tm-nedtelling b {
+  color: var(--tekst);
+  font: 900 1.3rem/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The result: a ✓ or ✗ per card, the streak and the countdown, then the day's cards */
+.tm-dagrad {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-dagrad li {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--natt);
+  font: 900 1.25rem/1 var(--font-display);
+  animation: tm-opp 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.tm-dagrad li.ja {
+  background: var(--mynte);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+}
+
+.tm-dagrad li.nei {
+  background: var(--rod);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+}
+
+@keyframes tm-opp {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.tm-dagboks {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.tm-dagboks:empty {
+  display: none;
+}
+
+.tm-dagrekke {
+  margin: 0;
+  font: 900 1.3rem/1.1 var(--font-display);
+}
+
+.tm-dagkort li {
+  grid-template-columns: 4.6em minmax(0, 1fr) auto;
+  box-shadow: inset 4px 0 0 var(--kf, var(--strek));
+}
+
+.tm-dagkort i,
+.tm-dagkort em {
+  align-self: center;
+  font: 900 1rem/1 var(--font-display);
+  font-style: normal;
+}
+
+.tm-dagkort i.ja {
+  color: var(--mynte);
+}
+
+.tm-dagkort i.nei {
+  color: var(--rod);
+}
+
+.tm-dagkort em {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--natt-3);
+  color: var(--tekst-2);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* ---------- Short screens ---------- */
 
 @media (max-height: 700px) {
-  .skjerm-tur {
+  .skjerm-tur,
+  .skjerm-dag {
     gap: 10px;
   }
 
@@ -1149,7 +1354,8 @@ html.tm-drar .tm-pluss {
     display: none;
   }
 
-  .skjerm-tur .dokk .knapp.stor {
+  .skjerm-tur .dokk .knapp.stor,
+  .skjerm-dag .dokk .knapp.stor {
     min-height: 62px;
     font-size: 1.36rem;
   }
@@ -1217,7 +1423,8 @@ html[data-spill="tidsmaskinen"] .app:has(.tm-venstre) {
   max-width: 940px;
 }
 
-.skjerm-tur:has(> .tm-venstre) {
+.skjerm-tur:has(> .tm-venstre),
+.skjerm-dag:has(> .tm-venstre) {
   display: grid;
   grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr);
   align-content: start;
@@ -1245,7 +1452,8 @@ html[data-spill="tidsmaskinen"] .app:has(.tm-venstre) {
 @media (prefers-reduced-motion: reduce) {
   .tm-skjult i,
   .tm-flamme,
-  .tm-spokelse {
+  .tm-spokelse,
+  .tm-dagrad li {
     animation: none;
   }
 

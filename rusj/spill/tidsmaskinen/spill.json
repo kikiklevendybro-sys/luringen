@@ -2,33 +2,33 @@
   "id": "tidsmaskinen",
   "navn": "Tidsmaskinen",
   "undertittel": "Tidslinja",
-  "beskrivelse": "Gratis tidslinjespill på norsk: legg hendelsen på riktig plass i tidslinja. Over 400 hendelser fra Norge og verden – oppfinnelser, vitenskap, kultur og sport.",
+  "beskrivelse": "Gratis tidslinjespill på norsk: legg hendelsen på riktig plass i tidslinja. Over 700 hendelser fra Norge og verden – og en ny dagens tidslinje hver dag.",
   "kort": "Når skjedde det? Legg hendelsen på riktig plass i tidslinja.",
   "spillere": [1, 10],
   "alder": 10,
   "minutter": [10, 30],
   "mobiler": "en",
-  "tagger": ["quiz", "familie", "lag"],
+  "tagger": ["quiz", "familie", "lag", "daglig"],
   "rekkefolge": 35,
   "nett": true,
-  "sok": ["tidslinje", "tidslinjespill", "årstall", "historiequiz", "når skjedde det", "timeline"],
+  "sok": ["tidslinje", "tidslinjespill", "årstall", "historiequiz", "når skjedde det", "timeline", "dagens tidslinje", "daglig historiequiz"],
   "alias": ["tidslinja"],
   "i18n": {
     "en": {
       "navn": "Time Traveller",
       "undertittel": "Put history in order",
       "kort": "When did it happen? Put each event in its right place in history.",
-      "beskrivelse": "Free history game: put each event in its right place, oldest to newest. Over 600 events from Britain and the world – inventions, science, culture and sport.",
+      "beskrivelse": "Free history game: put each event in its right place, oldest to newest. Over 600 events from Britain and the world – and a new daily timeline every day.",
       "slug": "time-traveller",
-      "sok": ["timeline", "timeline game", "history game", "history quiz", "when did it happen", "put events in order", "chronology", "Timeline card game"]
+      "sok": ["timeline", "timeline game", "history game", "history quiz", "when did it happen", "put events in order", "chronology", "Timeline card game", "daily timeline", "today's timeline", "daily history quiz"]
     },
     "da": {
       "navn": "Tidsmaskinen",
       "undertittel": "Tidslinjen",
       "kort": "Hvornår skete det? Læg begivenheden på den rigtige plads på tidslinjen.",
-      "beskrivelse": "Gratis tidslinjespil på dansk: læg begivenheden på den rigtige plads på tidslinjen. Over 600 begivenheder fra Danmark og verden – opfindelser, kultur og sport.",
+      "beskrivelse": "Gratis tidslinjespil på dansk: læg begivenheden på den rigtige plads på tidslinjen. Over 600 begivenheder – og en ny dagens tidslinje hver dag.",
       "slug": "tidsmaskinen",
-      "sok": ["tidslinje", "tidslinjespil", "årstal", "historiequiz", "hvornår skete det", "historie", "timeline"]
+      "sok": ["tidslinje", "tidslinjespil", "årstal", "historiequiz", "hvornår skete det", "historie", "timeline", "dagens tidslinje", "daglig historiequiz"]
     }
   }
 }
