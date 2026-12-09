@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kontekst = { window: {}, console };
@@ -139,6 +140,19 @@ test("de spilte dagene (1.11.–16.12.2026) er låst i alle utgaver", () => {
     const fingeravtrykk = createHash("sha256").update(JSON.stringify(dager)).digest("hex").slice(0, 16);
     assert.equal(fingeravtrykk, LAAST[sprak], `${sprak}: en kløver som alt er spilt, er endret eller flyttet`);
   }
+});
+
+// The checker reads every clover the way the game does (engine, letter rules, second answers it can
+// see by machine, duplicates); new clovers must pass it without errors.
+test("scripts/sjekk-firklover.mjs finner ingen feil i noen utgave", () => {
+  const ut = (() => {
+    try {
+      return execFileSync(process.execPath, [join(ROT, "scripts/sjekk-firklover.mjs"), "--stille"], { encoding: "utf8" });
+    } catch (e) {
+      assert.fail(String(e.stdout || e.message));
+    }
+  })();
+  assert.match(ut, /✓ 0 errors/);
 });
 
 // The English and Danish editions have their own clovers (data.en/, data.da/): the same rules.
