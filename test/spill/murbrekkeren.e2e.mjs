@@ -115,8 +115,8 @@ export default async function (t) {
   await t.sov(300);
   await t.bilde("brett-2");
 
-  // Level 5 cleared: the sticker.
-  await sett("st.brett = 5");
+  // Level 5 cleared: the sticker. A player on level 5 has reached it (only a reached level opens the next).
+  await sett("st.brett = 5; Rusj.S.naadd = 5");
   await ryddBrett();
   await t.vent("Rusj.S.spill.status === 'klart'", 3000);
   await t.vent(`(JSON.parse(localStorage.getItem(${JSON.stringify(t.nokkel("merker"))}) || "{}"))["arkade-murbrekkeren"]`, 3000);
