@@ -100,7 +100,7 @@ class Klokke {
     this.naa = til;
   }
 }
-const STEMMER = new Set(["pekefingeren", "vinglepetter", "sladrehanken"]);
+const STEMMER = new Set(["pekefingeren", "vinglepetter", "sladrehanken", "lognhalsen"]);
 
 // The game's data/ as the build gives it (window.RUSJ_DATA: one key per file, Norwegian).
 function spillData(id) {
@@ -8688,7 +8688,7 @@ test("Ballongen: «Ny kamp» – the next seat makes the first word, the seats a
   }
 });
 
-test("the tips that say typed text goes through the room (Ballongen, Brevduen, Flinkisen) say when the room is deleted as the privacy page and the kit do – at the latest a day after the last activity, not after the last move – in nb, en and da", () => {
+test("the tips that say typed text goes through the room (Ballongen, Brevduen, Flinkisen, Løgnhalsen) say when the room is deleted as the privacy page and the kit do – at the latest a day after the last activity, not after the last move – in nb, en and da", () => {
   // (nett/src/rom.js: every save moves the 24 hours on, also when a phone comes back in; and a
   // finished match that everyone has left is deleted at once – so «senest».)
   const NAR = "Rommet slettes senest et døgn etter siste aktivitet.";
@@ -8698,6 +8698,7 @@ test("the tips that say typed text goes through the room (Ballongen, Brevduen, F
     ["ballongen", "På nett går ordet du lager, gjennom rommet til de andre mobilene."],
     ["brevduen", "På nett går svarene gjennom rommet til de andre mobilene."],
     ["flinkisen", "På nett går svarene gjennom rommet til de andre mobilene."],
+    ["lognhalsen", "På nett går påstandene gjennom rommet til de andre mobilene."],
   ]) {
     const tips = `${forst} ${NAR}`;
     const kilde = readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8");
@@ -9818,6 +9819,866 @@ test("Pekefingeren: the adult packs are behind the 18+ question – never into a
   // Every pack at once still fits in a setup.
   const alle = { pakker: p.window.RUSJ_DATA.utsagn.pakker.map((x) => x.id), lengde: 20 };
   assert.ok(new TextEncoder().encode(JSON.stringify(alle)).length < 512);
+});
+
+// ---------- Løgnhalsen: two truths and a lie, a phone each ----------
+
+const LH = ["Jeg har sovet i en hengekøye", "Jeg har spist sneglesuppe", "Jeg har vunnet en sykkel"];
+// The theme pack of every card, by the card's index (as the game builds ALLE).
+const lhPakke = (p) => p.window.RUSJ_DATA.temaer.temaer.flatMap((t) => t.kort.map(() => t.id));
+// The teller types into the three fields (the lie is the third).
+const lhSkriv = (p, tekster) => tekster.forEach((value, i) => p.def.felt["n-utkast"](p.S, { value, dataset: { i: String(i) } }));
+const lhSide = (p) => {
+  const navn = p.def.nett.skjerm(p.S);
+  const skjerm = p.def.skjermer[navn];
+  return [skjerm.vis(p.S), p.def.nett.tur(p.S), typeof skjerm.tittel === "function" ? skjerm.tittel(p.S) : skjerm.tittel];
+};
+
+test("Løgnhalsen: a whole match for four phones – the teller writes, the others vote in secret, the lie and who believed what come when all have voted, the points as on one phone; invalid, late, doubled and foreign moves ignored", () => {
+  const r = medSkjerm(rom("lognhalsen", 4, { runder: 1, temaer: ["mat", "reise"] }));
+  const [a, b, c, d] = r.tlf;
+  const sp = () => a.S.spill;
+  const pakke = lhPakke(a);
+  assert.equal(sp().nett, true);
+  assert.deepEqual([sp().antall, sp().runder, sp().fase, sp().teller, sp().leder, sp().k], [4, 1, "skriv", 0, 0, 0], "match 1: the host tells first");
+  assert.deepEqual(somJson(sp().temaer), ["mat", "reise"]);
+  assert.equal(sp().stokk.length, pakke.filter((x) => x === "mat" || x === "reise").length);
+  assert.ok(sp().stokk.every((k) => ["mat", "reise"].includes(pakke[k])) && new Set(sp().stokk).size === sp().stokk.length, "the host's themes, each card once");
+  assert.ok(["mat", "reise"].includes(pakke[sp().tema]));
+  for (const p of r.tlf) {
+    assert.equal(p.def.nett.skjerm(p.S), "n-skriv");
+    assert.equal(p.def.nett.tur(p.S), 0, "the teller's turn");
+    assert.equal(p.def.skjermer["n-skriv"].tittel(p.S), "Runde 1 av 1");
+  }
+  // Only the teller's phone has the fields; the others see the theme and who writes.
+  assert.match(a.def.skjermer["n-skriv"].vis(a.S), /data-felt="n-utkast"[^>]*maxlength="120"/);
+  const vent = b.def.skjermer["n-skriv"].vis(b.S);
+  assert.doesNotMatch(vent, /data-felt|data-h="n-fortell"|data-h="n-tema"/);
+  assert.match(vent, /Spiller 1 skriver …/);
+
+  // Another theme: only the teller, for this step. The turn stays the same.
+  const t0 = sp().tema;
+  const s0 = sp().steg;
+  r.trekk(1, { tema: s0 });
+  r.trekk(0, { tema: s0 + 1 });
+  r.trekk(0, { tema: "x" });
+  assert.equal(sp().tema, t0);
+  r.trekk(0, { tema: s0 });
+  assert.notEqual(sp().tema, t0);
+  assert.deepEqual([sp().steg, sp().fase, sp().k], [s0 + 1, "skriv", 0]);
+
+  // Moves the rules do not allow now: ignored on every phone, and nothing throws.
+  const s = sp().steg;
+  const for_ = somJson(sp());
+  for (const [sete, t] of [
+    [1, { fortell: s, logn: 0, kort: LH }], // not the teller
+    [0, { fortell: s0, logn: 0, kort: LH }], // for the theme that was swapped away
+    [0, { fortell: s, logn: 3, kort: LH }],
+    [0, { fortell: s, logn: -1, kort: LH }],
+    [0, { fortell: s, logn: 1.5, kort: LH }],
+    [0, { fortell: s, logn: "1", kort: LH }],
+    [0, { fortell: s, kort: LH }],
+    [0, { fortell: s, logn: 0, kort: LH.slice(0, 2) }],
+    [0, { fortell: s, logn: 0, kort: [...LH, "fire"] }],
+    [0, { fortell: s, logn: 0, kort: [LH[0], LH[1], 7] }],
+    [0, { fortell: s, logn: 0, kort: [LH[0], LH[1], null] }],
+    [0, { fortell: s, logn: 0, kort: [LH[0], LH[1], "   "] }], // empty once cleaned
+    [0, { fortell: s, logn: 0, kort: [LH[0], LH[1], "​⁦\u0007"] }],
+    [0, { fortell: s, logn: 0, kort: [LH[0], ` ${LH[0]} `, LH[1]] }], // two alike
+    [0, { fortell: s, logn: 0, kort: "abc" }],
+    [0, { fortell: s, logn: 0, kort: { 0: "a", 1: "b", 2: "c", length: 3 } }],
+    [0, { fortell: s, logn: 0, kort: LH, hoyt: true }], // both
+    [0, { fortell: s, logn: 0, hoyt: 1 }],
+    [0, { fortell: s, logn: 0 }],
+    [0, { fortell: String(s), logn: 0, kort: LH }],
+    [0, { stem: 1, s }], // nothing to vote on yet
+    [1, { stem: 1, s }],
+    [1, { lukk: s }],
+    [0, { lukk: s }],
+    [0, { neste: s }],
+    [0, { slutt: s }],
+    [0, { hopp: s + 1 }],
+    [7, { fortell: s, logn: 0, kort: LH }], // no such seat
+    [-1, { tema: s }],
+    [1.5, { tema: s }],
+    [0, null],
+    [0, "fortell"],
+    [0, 7],
+    [0, []],
+    [0, {}],
+    [0, { tekst: "hei" }],
+  ])
+    r.trekk(sete, t);
+  assert.deepEqual(somJson(sp()), for_);
+
+  // The claims as the teller's phone sent them, the lie at place 1. Every phone cleans the text and
+  // cuts it at 60 signs – also when a modified phone sends more.
+  const lang = "Jeg har " + "veldig ".repeat(12) + "lang hale";
+  r.trekk(0, { fortell: s, logn: 1, kort: [LH[0], `  ${LH[1]}\u0007\n`, lang] });
+  assert.deepEqual([sp().fase, sp().hoyt, sp().logn], ["stem", false, 1]);
+  assert.deepEqual(somJson(sp().kort), [LH[0], LH[1], [...lang].slice(0, 60).join("").trim()]);
+  for (const p of r.tlf) assert.equal(p.def.nett.skjerm(p.S), "n-stem");
+  assert.equal(b.def.nett.tur(b.S), 1, "every voter's turn is their own while they have not voted");
+  assert.equal(c.def.nett.tur(c.S), 2);
+  assert.equal(a.def.nett.tur(a.S), 1, "the teller waits for the first voter missing");
+  const v = sp().steg;
+  r.trekk(0, { fortell: s, logn: 0, kort: LH }); // only once
+  r.trekk(0, { fortell: v, logn: 0, kort: LH });
+  r.trekk(0, { stem: 1, s: v }); // the teller does not vote
+  r.trekk(1, { stem: 3, s: v });
+  r.trekk(1, { stem: -1, s: v });
+  r.trekk(1, { stem: "1", s: v });
+  r.trekk(1, { stem: 0.5, s: v });
+  r.trekk(1, { stem: 1, s: v + 1 });
+  r.trekk(1, { stem: 1, s });
+  r.trekk(1, { stem: 1 });
+  r.trekk(1, { tema: v });
+  r.trekk(1, { stem: 1, s: v }); // right
+  r.trekk(1, { stem: 0, s: v }); // twice: the first one stands
+  r.trekk(2, { stem: 2, s: v }); // fooled
+  assert.deepEqual(somJson(sp().stem), [null, 1, 2, null]);
+  assert.equal(sp().fase, "stem", "nothing is shown before everyone has voted");
+  assert.equal(sp().siste, null);
+  assert.deepEqual(somJson(sp().poeng), [0, 0, 0, 0]);
+  assert.equal(a.def.nett.tur(a.S), 3);
+  // A phone that comes in now (late, or after a reload) is on the same step, on the same screen.
+  const sen = r.sen(3);
+  likt(a, sen);
+  assert.equal(sen.def.nett.skjerm(sen.S), "n-stem");
+  assert.equal(sen.def.skjermer["n-stem"].vis(sen.S), d.def.skjermer["n-stem"].vis(d.S).replace(/^<i class="nett-rolig" hidden><\/i>/, ""), "(only the marker of a redraw differs)");
+  r.trekk(3, { stem: 0, s: v }); // fooled
+  assert.equal(sp().fase, "vist");
+  assert.deepEqual(somJson(sp().poeng), [2, 1, 0, 0], "a right vote 1 point, the teller 1 for each one fooled");
+  assert.deepEqual(somJson([sp().lurt, sp().treff, sp().fortalt]), [[2, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, 0]]);
+  const x = somJson(sp().siste);
+  assert.deepEqual([x.teller, x.logn, x.lurt, x.av, x.pluss, x.riktige, x.stem, x.med], [0, 1, 2, 3, 2, [1], [null, 1, 2, 0], [1, 2, 3]]);
+  assert.ok([0, 2].includes(x.sann), "the story line asks for a true claim");
+  assert.equal(a.def.nett.skjerm(a.S), "n-vist");
+  for (const p of r.tlf) assert.equal(p.def.nett.tur(p.S), 0, "the teller leads on");
+  // The result shows the lie and who believed what – the same list on every phone.
+  const vist = c.def.skjermer["n-vist"].vis(c.S);
+  assert.match(vist, /Lurte 2 av 3!/);
+  assert.match(vist, /Hvem trodde hva\?/);
+  assert.match(vist, /Nummer 2, løgnen: <\/span>Jeg har spist sneglesuppe/);
+  assert.match(vist, /Nummer 2: <\/span><b>Spiller 2<\/b><small>Fant løgnen<\/small>/);
+  assert.match(vist, /Nummer 1: <\/span><b>Spiller 4<\/b><small>Ble lurt<\/small>/);
+  assert.match(vist, /Nummer 3: <\/span><b>Spiller 3<\/b><small>Ble lurt<\/small>/);
+  assert.equal(vist, b.def.skjermer["n-vist"].vis(b.S).replace(/data-h="n-neste"/g, "x"), "(B and C see the same)");
+  assert.match(a.def.skjermer["n-vist"].vis(a.S), /class="knapp [^"]*" data-h="n-neste">Neste: Spiller 2</, "the leader has the button");
+  assert.doesNotMatch(vist, /data-h="n-neste"/, "the others wait for the leader: no way on at once");
+  assert.match(vist, /Spiller 1 går videre når dere er klare\./);
+
+  // After the result: a late vote, an old step, and ending early from someone who does not lead.
+  const s1 = sp().steg;
+  r.trekk(1, { stem: 1, s: v });
+  r.trekk(1, { neste: v });
+  r.trekk(1, { slutt: s1 });
+  r.trekk(0, { lukk: s1 });
+  r.trekk(0, { hopp: s1 });
+  assert.deepEqual([sp().fase, sp().steg, sp().k], ["vist", s1, 0]);
+  r.trekk(2, { neste: s1 }); // any seat still in may go on, so a leader who is away stops nobody
+  r.trekk(0, { neste: s1 }); // … once
+  assert.deepEqual([sp().fase, sp().k, sp().teller, sp().leder], ["skriv", 1, 1, 1]);
+  assert.deepEqual(somJson(sp().stem), [null, null, null, null]);
+
+  // Said out loud: only the lie's number goes; the others vote on 1, 2 and 3.
+  const s2 = sp().steg;
+  r.trekk(1, { fortell: s2, logn: 2, hoyt: true });
+  assert.deepEqual([sp().fase, sp().hoyt, sp().kort, sp().logn], ["stem", true, null, 2]);
+  const v2 = sp().steg;
+  assert.match(c.def.skjermer["n-stem"].vis(c.S), /data-h="n-merk" data-v="2" aria-pressed="false" aria-label="Nummer 3"/);
+  [0, 2, 3].forEach((i) => r.trekk(i, { stem: 2, s: v2 }));
+  assert.deepEqual([somJson(sp().siste.riktige), sp().siste.lurt], [[0, 2, 3], 0]);
+  assert.match(b.def.skjermer["n-vist"].vis(b.S), /Avslørt!/);
+  assert.deepEqual(somJson(sp().poeng), [3, 1, 1, 1]);
+
+  // The rest of the round: each seat tells once, then «Kåringen» comes by itself.
+  for (let n = 0; n < 50 && !sp().ferdig; n++) {
+    const y = sp();
+    if (y.fase === "vist") r.trekk(y.leder, { neste: y.steg });
+    else if (y.fase === "skriv") r.trekk(y.teller, { fortell: y.steg, logn: 0, kort: LH });
+    else for (const i of [0, 1, 2, 3]) if (i !== y.teller) r.trekk(i, { stem: (i + y.k) % 3, s: y.steg });
+  }
+  assert.ok(sp().ferdig && a.def.nett.ferdig(a.S));
+  assert.equal(sp().k, 4, "one round: four turns");
+  assert.deepEqual(somJson(sp().fortalt), [1, 1, 1, 1]);
+  assert.equal(a.def.nett.skjerm(a.S), "slutt");
+  assert.equal(a.def.nett.tur(a.S), null);
+  const etter = somJson(sp());
+  r.trekk(0, { neste: sp().steg }); // after the end
+  r.trekk(2, { fortell: sp().steg, logn: 0, kort: LH });
+  r.trekk(2, { tema: sp().steg });
+  assert.deepEqual(somJson(sp()), etter);
+  const slutt = a.def.skjermer.slutt.vis(a.S);
+  assert.match(slutt, /data-h="nett-ny"/, "«Ny kamp» from the kit");
+  assert.doesNotMatch(slutt, /data-h="igjen"|flere-spill|data-h="del"|data-h="endre"/, "not the one-phone end: no «Spill igjen», no other games, no sharing of the others' nicknames");
+  assert.match(slutt, /Mesterløgner/);
+  likt(a, b);
+  likt(a, c);
+  likt(a, d);
+  likt(a, r.sen(2));
+
+  // «Ny kamp»: the next seat tells first. A room without a setup plays the rounds by the number of
+  // seats (as on one phone) and the themes of the year; nonsense in the setup is not trusted.
+  assert.equal(rom("lognhalsen", 4, {}, 20261115, 2).tlf[0].S.spill.teller, 1);
+  assert.equal(rom("lognhalsen", 4, {}, 20261115, 6).tlf[0].S.spill.teller, 1);
+  const std = rom("lognhalsen", 6, {}).tlf[0].S.spill;
+  assert.deepEqual([std.runder, std.temaer.length, std.temaer.includes("jul")], [1, 15, false]);
+  assert.equal(rom("lognhalsen", 5, {}).tlf[0].S.spill.runder, 2);
+  const rart = rom("lognhalsen", 3, { runder: 9, temaer: ["finnes-ikke", 7, null] }).tlf[0].S.spill;
+  assert.deepEqual([rart.runder, rart.temaer.length], [2, 15]);
+  assert.equal(rom("lognhalsen", 3, { runder: "3", temaer: "mat" }).tlf[0].S.spill.temaer.length, 15);
+  assert.equal(rom("lognhalsen", 3, null).tlf[0].S.spill.runder, 2);
+  const tre = rom("lognhalsen", 3, {}).tlf;
+  assert.deepEqual(somJson(tre[1].S.spill.stokk), somJson(tre[0].S.spill.stokk), "the same seed: the same themes in the same order");
+  assert.notDeepEqual(somJson(rom("lognhalsen", 3, {}, 7).tlf[0].S.spill.stokk), somJson(tre[0].S.spill.stokk));
+});
+
+test("Løgnhalsen: the page of every phone is the same wherever the lie is – no lie on screen, in the markup, in a label or in the title before the result; typed or said out loud", () => {
+  for (const hoyt of [false, true]) {
+    const hva = hoyt ? "out loud" : "typed";
+    // Two rooms with the same seed: the lie is claim 1 in one and claim 3 in the other.
+    const rom1 = rom("lognhalsen", 4, { runder: 1 });
+    const rom2 = rom("lognhalsen", 4, { runder: 1 });
+    const s = rom1.tlf[0].S.spill.steg;
+    const t = (logn) => (hoyt ? { fortell: s, logn, hoyt: true } : { fortell: s, logn, kort: LH });
+    rom1.trekk(0, t(0));
+    rom2.trekk(0, t(2));
+    for (const i of [0, 1, 2, 3]) assert.deepEqual(lhSide(rom1.tlf[i]), lhSide(rom2.tlf[i]), `seat ${i} while the others vote (${hva})`);
+    const v = rom1.tlf[0].S.spill.steg;
+    for (const x of [rom1, rom2]) x.trekk(1, { stem: 1, s: v });
+    for (const i of [0, 1, 2, 3]) assert.deepEqual(lhSide(rom1.tlf[i]), lhSide(rom2.tlf[i]), `seat ${i} when B has voted (${hva})`);
+    const venter = lhSide(rom1.tlf[1])[0];
+    assert.match(venter, /<li class="med">[^]*?Spiller 2<\/b><span>har stemt<\/span>/);
+    assert.match(venter, /<li class="av">[^]*?Spiller 3<\/b><span>tenker …<\/span>/);
+    assert.match(venter, /1 av 3 har stemt/);
+    assert.doesNotMatch(venter, /data-h="n-merk"/, "B has voted: nothing to tap");
+    assert.match(venter, /Du tror løgnen er nummer 2\./, "B's own vote, on B's own phone");
+    for (const p of rom1.tlf) assert.doesNotMatch(lhSide(p)[0], /lh-stempel|Løgn!|class="lh-pastand logn|Fant løgnen/, `seat ${p.meg} (${hva})`);
+    // Out loud the teller holds a card to see the number: its back is filled on the teller's phone
+    // only, and only while it is held.
+    if (hoyt) {
+      assert.match(lhSide(rom1.tlf[0])[0], /data-mappe="n-logn"/);
+      assert.match(rom1.tlf[0].def.hemmelig.innhold(rom1.tlf[0].S, "n-logn").si, /nummer 1\./);
+      assert.match(rom2.tlf[0].def.hemmelig.innhold(rom2.tlf[0].S, "n-logn").si, /nummer 3\./);
+      for (const i of [1, 2, 3]) assert.deepEqual(somJson(rom1.tlf[i].def.hemmelig.innhold(rom1.tlf[i].S, "n-logn")), { html: "" });
+    }
+    // When everyone has voted the two rooms differ, as they should.
+    for (const x of [rom1, rom2]) for (const i of [2, 3]) x.trekk(i, { stem: 0, s: v });
+    assert.notDeepEqual(lhSide(rom1.tlf[1]), lhSide(rom2.tlf[1]));
+    assert.match(lhSide(rom1.tlf[1])[0], /Løgn!/);
+  }
+});
+
+test("Løgnhalsen: nobody is waited for for ever – a teller who leaves before sending passes the turn on, after sending the vote goes on without them (and no points for them); a voter who leaves is not waited for; with two left the match is over for all", () => {
+  const r = medSkjerm(rom("lognhalsen", 6, { runder: 1 }));
+  const sp = () => r.tlf[5].S.spill;
+  const vis = (i) => r.tlf[i].def.skjermer[r.tlf[i].def.nett.skjerm(r.tlf[i].S)].vis(r.tlf[i].S);
+  // Turn 1: seat 0 tells, and leaves before sending: the turn goes on to seat 1.
+  r.borte(0);
+  assert.deepEqual([sp().fase, sp().k, sp().teller, sp().leder, sp().ferdig], ["skriv", 1, 1, 1, false]);
+  r.trekk(0, { fortell: sp().steg, logn: 0, kort: LH }); // from a seat that left: ignored
+  r.trekk(0, { tema: sp().steg });
+  assert.equal(sp().fase, "skriv");
+  // Turn 2: seat 1 sends, two vote – and seat 1 leaves. The lie is known, so the vote goes on.
+  let s = sp().steg;
+  r.trekk(1, { fortell: s, logn: 2, kort: LH });
+  let v = sp().steg;
+  r.trekk(2, { stem: 2, s: v });
+  r.trekk(3, { stem: 0, s: v });
+  r.borte(1);
+  assert.deepEqual([sp().fase, sp().leder, sp().teller], ["stem", 2, 1], "the next seat leads the turn");
+  assert.match(vis(4), /data-h="n-merk"/, "the ones still to vote can");
+  r.trekk(4, { stem: 1, s: v });
+  r.trekk(5, { stem: 1, s: v });
+  assert.equal(sp().fase, "vist");
+  assert.deepEqual(somJson(sp().poeng), [0, 0, 1, 0, 0, 0], "the teller who left gets nothing for the three fooled");
+  assert.deepEqual([sp().siste.lurt, sp().siste.pluss, sp().siste.sann, sp().fortalt[1]], [3, 0, null, 0]);
+  assert.match(vis(3), /Spiller 2 har forlatt kampen og får ingen poeng\./);
+  assert.doesNotMatch(vis(3), /fortell historien bak/, "no story to ask a teller who left for");
+  assert.doesNotMatch(vis(3).split(">Poeng</h2>")[1], /Spiller 1\b|Spiller 2\b/, "seats that left are not in the points");
+  assert.match(vis(2), /data-h="n-neste">Neste: Spiller 3</, "the new leader goes on – to the next seat still in");
+  r.trekk(2, { neste: sp().steg });
+  // Turn 3: seat 2 tells. Seat 3 and 4 vote, seat 5 leaves without voting: not waited for.
+  assert.deepEqual([sp().k, sp().teller], [2, 2]);
+  s = sp().steg;
+  r.trekk(2, { fortell: s, logn: 0, kort: LH });
+  v = sp().steg;
+  r.trekk(3, { stem: 0, s: v });
+  r.trekk(4, { stem: 1, s: v });
+  assert.equal(sp().fase, "stem");
+  r.borte(5);
+  assert.equal(sp().fase, "vist", "everyone still in has voted: the lie is shown");
+  assert.deepEqual(somJson(sp().siste.med), [3, 4]);
+  // A seat that left is not ranked, and leaves nobody waiting.
+  assert.doesNotMatch(vis(3), /Spiller 6/);
+  // The leader leaves on the result: two are left – the match is over for all (as the room says).
+  r.borte(2);
+  assert.ok(sp().ferdig);
+  for (const p of r.tlf) assert.equal(p.def.nett.skjerm(p.S), "slutt");
+  const slutt = vis(3);
+  assert.doesNotMatch(slutt, /Spiller 1\b|Spiller 2\b|Spiller 3\b|Spiller 6\b/, "only the seats still in are ranked");
+  for (const p of r.tlf) likt(p, r.tlf[5]);
+  likt(r.sen(4), r.tlf[5]);
+});
+
+test("Løgnhalsen: the claims and the votes are owed until they are in the room's list – the screen says «sender» and offers nothing to tap, a copy the room turned down goes again by itself and counts once; nothing goes before «Bland og send»; a reload replays without sounds; «Kåringen» once", async () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 3, O);
+  const sp = () => r.tlf[2].S.spill;
+  const a = stemTelefon("lognhalsen", r, 0, { antall: 3, oppsett: O });
+  const b = stemTelefon("lognhalsen", r, 1, { antall: 3, oppsett: O });
+  const c = stemTelefon("lognhalsen", r, 2, { antall: 3, oppsett: O });
+  assert.equal(a.S.skjerm, "n-skriv");
+  assert.match(a.html, /id="lh-n-send" disabled>Bland og send</);
+  // Typing sends nothing, and a field takes 60 signs (the counter says so).
+  lhSkriv(a, [LH[0], "x".repeat(80), ""]);
+  a.R.vis();
+  assert.match(a.html, /id="lh-n-tegn-1" aria-hidden="true">60\/60</);
+  assert.match(a.html, new RegExp(`>${"x".repeat(60)}</textarea>`));
+  assert.match(a.html, /id="lh-n-send" disabled>/, "three claims first");
+  a.trykk("n-fortell");
+  // Two alike (also when only the case differs): nothing goes.
+  lhSkriv(a, [LH[0], LH[0].toUpperCase(), LH[2]]);
+  a.trykk("n-fortell");
+  assert.equal(a.linje.sendt.length, 0);
+  lhSkriv(a, LH);
+  // The others see who writes and the theme – never a word of the draft.
+  for (const p of [b, c]) {
+    p.R.vis();
+    assert.doesNotMatch(p.html, /hengekøye|sneglesuppe|sykkel/);
+    assert.match(p.html, /Spiller 1 skriver …/);
+  }
+  a.trykk("n-fortell");
+  assert.equal(a.linje.sendt.length, 1);
+  const t = a.linje.sendt[0];
+  assert.deepEqual([t.fortell, Object.keys(t).sort().join()], [sp().steg, "fortell,kort,logn"]);
+  assert.deepEqual([...t.kort].sort(), [...LH].sort());
+  assert.equal(t.kort[t.logn], LH[2], "the lie is the one typed third, wherever the shuffle put it");
+  assert.match(a.html, /Sender påstandene dine …/);
+  assert.doesNotMatch(a.html, /data-felt="n-utkast"|data-h="n-fortell"|data-h="n-tema"/);
+  a.trykk("n-fortell"); // again while it is on its way
+  a.trykk("n-tema");
+  assert.equal(a.linje.sendt.length, 1);
+  r.trekk(0, t);
+  for (const p of [a, b, c]) {
+    assert.equal(p.S.skjerm, "n-stem");
+    assert.equal(p.hendt.gaTil.at(-1), "n-stem", "the vote is a new screen");
+  }
+  for (const tekst of LH) assert.ok(b.html.includes(tekst));
+  assert.match(a.html, /De andre stemmer/);
+  assert.doesNotMatch(a.html, /data-h="n-merk"/, "the teller does not vote");
+
+  // A tap on a claim marks it on this phone and sends nothing; the button then names the number.
+  const v = sp().steg;
+  const riktig = t.logn;
+  const feil = (t.logn + 1) % 3;
+  assert.match(b.html, /id="lh-n-stem" disabled>Trykk på løgnen</);
+  b.trykk("n-merk", riktig);
+  assert.match(b.html, new RegExp(`data-h="n-merk" data-v="${riktig}" aria-pressed="true"`));
+  assert.match(b.html, new RegExp(`id="lh-n-stem">Løgnen er nr\\. ${riktig + 1}<`));
+  assert.equal(b.linje.sendt.length, 0);
+  b.trykk("n-merk", 7); // no such claim
+  b.trykk("n-stem");
+  c.trykk("n-merk", feil);
+  c.trykk("n-stem");
+  assert.deepEqual(b.linje.sendt, [{ stem: riktig, s: v }]);
+  assert.deepEqual(c.linje.sendt, [{ stem: feil, s: v }]);
+  for (const p of [b, c]) {
+    assert.match(p.html, /Sender stemmen din …/, "on its way: the phone says so");
+    assert.doesNotMatch(p.html, /data-h="n-merk"|id="lh-n-stem"|Du har stemt\./, "nothing that looks untouched, and not «stemt» yet");
+  }
+  b.trykk("n-stem"); // a second tap while it is on its way
+  b.trykk("n-merk", feil);
+  assert.equal(b.linje.sendt.length, 1);
+  // The room takes B's and turns C's down: C's goes again by itself, once.
+  r.trekk(1, b.linje.sendt[0]);
+  assert.match(b.html, /✓ Du har stemt\./);
+  assert.deepEqual(c.linje.sendt, [{ stem: feil, s: v }, { stem: feil, s: v }]);
+  // (the room's «utdatert» for C's first one: nothing more goes, since no move has been played since)
+  c.linje.paVei = false;
+  c.R.vis();
+  c.etter();
+  c.etter();
+  assert.equal(c.linje.sendt.length, 2);
+  assert.match(c.html, /Sender stemmen din …/);
+  assert.doesNotMatch(c.html, /data-h="n-stem"|data-h="n-merk"/);
+  c.linje.paVei = true;
+  const lyd = a.hendt.lyd;
+  r.trekk(2, c.linje.sendt[1]);
+  r.trekk(2, c.linje.sendt[0]); // had the room taken both, the copy counts for nothing
+  assert.equal(sp().fase, "vist");
+  assert.deepEqual(somJson(sp().siste.stem), [null, riktig, feil]);
+  assert.deepEqual(somJson(sp().poeng), [1, 1, 0]);
+  for (const p of [a, b, c]) {
+    assert.equal(p.S.skjerm, "n-vist");
+    assert.equal(p.hendt.gaTil.at(-1), "n-vist", "the result is a new screen");
+    likt(p, r.tlf[2]);
+  }
+  assert.ok(a.hendt.lyd > lyd && a.hendt.si > 0, "the result has its sound, and is read out");
+  c.etter();
+  c.klokke.tick(60000);
+  assert.equal(c.linje.sendt.length, 2, "the step is over: nothing is owed, now or later");
+
+  // A reload in the middle of it all: the same screen and state, and nothing a live move does.
+  const a2 = stemTelefon("lognhalsen", r, 0, { antall: 3, oppsett: O });
+  assert.equal(a2.S.skjerm, "n-vist");
+  assert.equal(a2.html, a.html.replace(/^<i class="nett-rolig" hidden><\/i>/, ""));
+  likt(a2, a);
+  assert.deepEqual([a2.hendt.lyd, a2.hendt.si, a2.hendt.konfetti, a2.hendt.gaTil.length, a2.linje.sendt.length], [0, 0, 0, 0, 0]);
+
+  // To «Kåringen»: the leader asks first, then every phone goes there – with the fanfare once.
+  await b.trykk("n-slutt"); // not the leader: nothing
+  assert.equal(b.linje.sendt.length, 1);
+  await a.trykk("n-slutt");
+  assert.deepEqual(a.linje.sendt.at(-1), { slutt: sp().steg });
+  const konfetti = c.hendt.konfetti;
+  r.trekk(0, a.linje.sendt.at(-1));
+  for (const p of [a, b, c, a2]) assert.equal(p.S.skjerm, "slutt");
+  assert.equal(c.hendt.konfetti, konfetti + 1);
+  c.R.gaTil("slutt"); // back on the screen
+  assert.equal(c.hendt.konfetti, konfetti + 1, "the party is held once");
+  const c2 = stemTelefon("lognhalsen", r, 2, { antall: 3, oppsett: O });
+  assert.equal(c2.S.skjerm, "slutt");
+  assert.deepEqual([c2.hendt.lyd, c2.hendt.konfetti, c2.hendt.si], [0, 0, 0], "a reload on «Kåringen» is quiet");
+  for (const p of [a, b, c, a2, c2]) assert.deepEqual(p.hendt.statistikk, [], "the game counts nothing itself on the net (the kit counts the match)");
+  for (const p of [a, b, c]) assert.equal(p.lager.size === 0 || ![...p.lager.keys()].some((k) => /lognhalsen/.test(k) && /hengekøye/.test(p.lager.get(k))), true, "no claim is stored on a phone");
+});
+
+test("Løgnhalsen: said out loud on the net – the teller picks only the lie's number, sees it again by holding a card, and only that number goes to the room", () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 3, O);
+  const a = stemTelefon("lognhalsen", r, 0, { antall: 3, oppsett: O });
+  const b = stemTelefon("lognhalsen", r, 1, { antall: 3, oppsett: O });
+  lhSkriv(a, [LH[0], "", ""]);
+  a.trykk("n-modus");
+  assert.match(a.html, /Hvilket nummer blir løgnen\?/);
+  assert.match(a.html, /id="lh-n-send" disabled>Velg et nummer</);
+  a.trykk("n-logn", 5);
+  a.trykk("n-fortell");
+  assert.equal(a.linje.sendt.length, 0);
+  a.trykk("n-logn", 1);
+  assert.match(a.html, /data-h="n-logn" data-v="1" aria-pressed="true"/);
+  assert.match(a.html, /id="lh-n-send">Klar – løgnen er nr\. 2</);
+  // The others see nothing of it.
+  b.R.vis();
+  assert.doesNotMatch(b.html, /n-logn|nr\. 2/);
+  a.trykk("n-fortell");
+  assert.deepEqual(a.linje.sendt, [{ fortell: a.S.spill.steg, logn: 1, hoyt: true }], "only the number – the typed draft stays on the phone");
+  r.trekk(0, a.linje.sendt[0]);
+  assert.match(a.html, /Si dem høyt nå!/);
+  assert.match(a.html, /data-mappe="n-logn"/);
+  assert.doesNotMatch(a.html, /Løgnen din er nummer|nr\. 2/, "the number is behind the card");
+  assert.match(a.def.hemmelig.innhold(a.S, "n-logn").html, /<span class="lh-siffer">2<\/span>/);
+  assert.match(b.html, /Hør på Spiller 1: tre påstander som nummer 1, 2 og 3\./);
+  assert.match(b.html, /data-h="n-merk" data-v="0" aria-pressed="false" aria-label="Nummer 1"/);
+  b.trykk("n-merk", 1);
+  b.trykk("n-stem");
+  assert.deepEqual(b.linje.sendt, [{ stem: 1, s: a.S.spill.steg }]);
+});
+
+test("Løgnhalsen: a teller who does not write stops nobody – «Stå over» from the teller at once, «Hopp over …» from the others only after 90 s on their own screen (a new theme does not start that wait again)", async () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 3, O);
+  const a = stemTelefon("lognhalsen", r, 0, { antall: 3, oppsett: O });
+  const b = stemTelefon("lognhalsen", r, 1, { antall: 3, oppsett: O });
+  const sp = () => a.S.spill;
+  assert.doesNotMatch(b.html, /data-h="n-hopp"/);
+  await b.trykk("n-hopp");
+  assert.equal(b.linje.sendt.length, 0, "not before the wait");
+  b.klokke.tick(60000);
+  a.trykk("n-tema");
+  assert.deepEqual(a.linje.sendt, [{ tema: sp().steg }]);
+  const tema = sp().tema;
+  r.trekk(0, a.linje.sendt[0]);
+  assert.notEqual(sp().tema, tema);
+  assert.equal(b.hendt.gaTil.length, 0, "a new theme is the same screen, drawn again");
+  assert.match(b.html, /^<i class="nett-rolig" hidden><\/i>/);
+  b.klokke.tick(29999);
+  assert.doesNotMatch(b.html, /data-h="n-hopp"/);
+  b.klokke.tick(1);
+  assert.match(b.html, /class="lenke" data-h="n-hopp">Hopp over Spiller 1</, "the screen is drawn again when the wait is over");
+  assert.doesNotMatch(a.html, /Hopp over/);
+  await b.trykk("n-hopp");
+  assert.deepEqual(b.linje.sendt, [{ hopp: sp().steg }]);
+  r.trekk(1, b.linje.sendt[0]);
+  assert.deepEqual([sp().k, sp().teller, sp().fase, sp().fortalt[0], sp().poeng[0]], [1, 1, "skriv", 0, 0], "on to the next teller; nothing counted for the one skipped");
+  // The teller passes: at once (after the question).
+  assert.match(b.html, /class="lenke" data-h="n-hopp">Stå over</);
+  await b.trykk("n-hopp");
+  assert.deepEqual(b.linje.sendt.at(-1), { hopp: sp().steg });
+  r.trekk(1, b.linje.sendt.at(-1));
+  assert.deepEqual([sp().k, sp().teller], [2, 2]);
+});
+
+test("Løgnhalsen: three claims of 60 signs fit in one move even as emoji, quotes and backslashes; a lone half of an emoji never goes; what a phone sends is cleaned as the rules clean it", () => {
+  const r = rom("lognhalsen", 3, {});
+  const a = stemTelefon("lognhalsen", r, 0, { antall: 3, oppsett: {} });
+  const halv = "\ud83d";
+  lhSkriv(a, ["😀".repeat(70), '"\\'.repeat(40), halv + "🙈".repeat(58) + halv + "x"]);
+  a.trykk("n-fortell");
+  const t = a.linje.sendt[0];
+  assert.ok(t, "it went");
+  const bytes = new TextEncoder().encode(JSON.stringify(t)).length;
+  assert.ok(bytes <= 1024, `${bytes} bytes`);
+  for (const x of t.kort) {
+    assert.ok([...x].length <= 60);
+    assert.doesNotMatch(x, /\p{Cs}/u, "no lone surrogate");
+  }
+  // The worst case there is: 60 signs of four bytes each in every claim.
+  const verst = { fortell: 999, logn: 2, kort: ["\u{1F600}".repeat(60), "\u{1F601}".repeat(60), "\u{1F602}".repeat(60)] };
+  assert.ok(new TextEncoder().encode(JSON.stringify(verst)).length <= 1024);
+  // What the rules make of a sent claim is what the phone sent.
+  r.trekk(0, t);
+  assert.deepEqual(somJson(r.tlf[1].S.spill.kort), t.kort);
+
+  // Lone halves go wherever they stand – first, last, two highs, two lows – and whole pairs stay.
+  const b = stemTelefon("lognhalsen", rom("lognhalsen", 3, {}), 0, { antall: 3, oppsett: {} });
+  lhSkriv(b, ["a\ud83db\ud83d", "\ude00c😀\ude00", "\ud83d\ud83d\ude00d\ud83d\ude00\ude00"]);
+  b.trykk("n-fortell");
+  assert.deepEqual([...b.linje.sendt[0].kort].sort(), ["ab", "c😀", "😀d😀"].sort());
+
+  // The field and its counter agree: both count signs, so 60 emoji fit and the counter says 60/60
+  // (maxlength counts the halves of an emoji: it must leave room for 60 of them).
+  const c = stemTelefon("lognhalsen", rom("lognhalsen", 3, {}), 0, { antall: 3, oppsett: {} });
+  lhSkriv(c, ["😀".repeat(30), "😀".repeat(70), ""]);
+  c.R.vis();
+  assert.match(c.html, /id="lh-n-tegn-0" aria-hidden="true">30\/60</);
+  assert.match(c.html, /id="lh-n-tegn-1" aria-hidden="true">60\/60</);
+  assert.ok(c.html.includes(`>${"😀".repeat(60)}</textarea>`));
+  const maks = [...c.html.matchAll(/data-felt="n-utkast"[^>]*maxlength="(\d+)"/g)].map((x) => Number(x[1]));
+  assert.equal(maks.length, 3);
+  assert.ok(maks.every((x) => x >= "😀".repeat(60).length), `maxlength ${maks}`);
+});
+
+test("Løgnhalsen: a claim is text, never markup – on the vote, in the voter's own vote, on the teller's screen, on the result and in the story line", () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 3, O);
+  const [a, b, c] = [0, 1, 2].map((i) => stemTelefon("lognhalsen", r, i, { antall: 3, oppsett: O }));
+  const ond = ['<img src=x onerror="alert(1)">', "<b>fet</b> & <i>", "</textarea><script>x()</script>"];
+  r.trekk(0, { fortell: a.S.spill.steg, logn: 2, kort: ond });
+  const v = a.S.spill.steg;
+  const ren = (html, hva) => {
+    assert.doesNotMatch(html, /<img|<b>fet|<script|<i>|<\/b> &/, `${hva}: markup from a claim`);
+    assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;") || html.includes("&lt;img src=x onerror=\"alert(1)\"&gt;"), `${hva}: the claim is not shown as text`);
+  };
+  ren(b.html, "the vote");
+  ren(a.html, "the teller's screen");
+  assert.match(b.html, /Ingen ser hva du stemmer før fasiten vises\./);
+  b.trykk("n-merk", 0);
+  b.trykk("n-stem");
+  r.trekk(1, b.linje.sendt[0]);
+  ren(b.html, "my own vote");
+  c.trykk("n-merk", 2);
+  c.trykk("n-stem");
+  r.trekk(2, c.linje.sendt[0]);
+  for (const p of [a, b, c]) {
+    assert.equal(p.S.skjerm, "n-vist");
+    ren(p.html, `the result on seat ${p.meg}`);
+    assert.match(p.html, /&lt;b&gt;fet&lt;\/b&gt; &amp; &lt;i&gt;|&lt;\/textarea&gt;&lt;script&gt;x\(\)&lt;\/script&gt;/, "the story line (one of the true claims)");
+  }
+  assert.equal(v + 1, a.S.spill.steg);
+});
+
+test("Løgnhalsen: votes lost with a line stop nobody – with four phones and one vote in, the teller (and the one who voted) may go on after 90 s on their own screen, not before; by the rules a close needs one vote, from the teller or a seat that voted", () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 4, O);
+  const tlf = [0, 1, 2, 3].map((i) => stemTelefon("lognhalsen", r, i, { antall: 4, oppsett: O }));
+  const [a, b, c, d] = tlf;
+  const sp = () => a.S.spill;
+  lhSkriv(a, LH);
+  a.trykk("n-fortell");
+  r.trekk(0, a.linje.sendt[0]);
+  const s = sp().steg;
+  r.trekk(0, { lukk: s }); // nobody has voted
+  assert.equal(sp().fase, "stem");
+  b.trykk("n-merk", 0);
+  b.trykk("n-stem");
+  r.trekk(1, b.linje.sendt[0]);
+  // C and D lost their line before voting: one of three votes is in.
+  r.trekk(2, { lukk: s }); // has not voted
+  r.trekk(3, { lukk: s });
+  assert.equal(sp().fase, "stem");
+  // At 20 s: one vote is not enough for the early way (two of three).
+  for (const p of tlf) p.klokke.tick(20000);
+  for (const p of tlf) assert.doesNotMatch(p.html, /data-h="n-lukk"/, `seat ${p.meg} at 20 s`);
+  a.trykk("n-lukk");
+  b.trykk("n-lukk");
+  assert.deepEqual([a.linje.sendt.length, b.linje.sendt.length], [1, 1], "a tap sends nothing");
+  for (const p of tlf) p.klokke.tick(69999);
+  for (const p of tlf) assert.doesNotMatch(p.html, /data-h="n-lukk"/, `seat ${p.meg}: not before 90 s`);
+  for (const p of tlf) p.klokke.tick(1);
+  assert.match(a.html, /data-h="n-lukk">Gå videre uten de som mangler</, "the teller");
+  assert.match(b.html, /data-h="n-lukk">Gå videre uten de som mangler</, "the one who voted");
+  for (const p of [c, d]) assert.doesNotMatch(p.html, /data-h="n-lukk"/, "not from a phone that has not voted");
+  a.trykk("n-lukk");
+  assert.deepEqual(a.linje.sendt.at(-1), { lukk: s });
+  r.trekk(0, a.linje.sendt.at(-1));
+  for (const p of tlf) assert.equal(p.S.skjerm, "n-vist");
+  assert.deepEqual(somJson(sp().siste.stem), [null, 0, null, null]);
+  assert.deepEqual(somJson(sp().poeng), sp().logn === 0 ? [0, 1, 0, 0] : [1, 0, 0, 0], "B's vote counts; nobody else's");
+  for (const p of tlf) likt(p, a);
+});
+
+test("Løgnhalsen: a vote on its way when the line goes is sent again as soon as the line is back – at once, without waiting for the room to turn it down – and counts once", () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 3, O);
+  const [a, b, c] = [0, 1, 2].map((i) => stemTelefon("lognhalsen", r, i, { antall: 3, oppsett: O }));
+  lhSkriv(a, LH);
+  a.trykk("n-fortell");
+  r.trekk(0, a.linje.sendt[0]);
+  const s = a.S.spill.steg;
+  b.trykk("n-merk", 1);
+  b.trykk("n-stem");
+  assert.deepEqual(b.linje.sendt, [{ stem: 1, s }]);
+  // The line goes before the room has the vote; the kit notices (it asks whose turn it is).
+  b.linje.oppe = false;
+  b.def.nett.tur(b.S);
+  b.klokke.tick(1000);
+  assert.equal(b.linje.sendt.length, 1, "nothing goes without a line");
+  // Back, and the room's list has nothing new: ours is not on its way any more (the kit), then etter.
+  b.linje.paVei = false;
+  b.linje.oppe = true;
+  b.etter();
+  assert.deepEqual(b.linje.sendt, [{ stem: 1, s }, { stem: 1, s }], "it goes again at once");
+  r.trekk(1, b.linje.sendt[1]);
+  r.trekk(1, b.linje.sendt[0]); // had the room taken both, the copy counts for nothing
+  assert.match(b.html, /✓ Du har stemt\./);
+  c.trykk("n-merk", 2);
+  c.trykk("n-stem");
+  r.trekk(2, c.linje.sendt[0]);
+  assert.equal(a.S.spill.fase, "vist");
+  assert.deepEqual(somJson(a.S.spill.siste.stem), [null, 1, 2]);
+  b.klokke.tick(60000);
+  assert.equal(b.linje.sendt.length, 2, "nothing is owed any more");
+  for (const p of [b, c]) likt(p, a);
+});
+
+test("Løgnhalsen: the leader leaves on the result while three are still in – the next seat still in leads and gets the button, the others keep waiting for it (or go on after 20 s), and the next turn goes to the next seat", () => {
+  const O = { runder: 1 };
+  const r = rom("lognhalsen", 4, O);
+  const tlf = [0, 1, 2, 3].map((i) => stemTelefon("lognhalsen", r, i, { antall: 4, oppsett: O }));
+  const [a, b, c, d] = tlf;
+  const sp = () => d.S.spill;
+  lhSkriv(a, LH);
+  a.trykk("n-fortell");
+  r.trekk(0, a.linje.sendt[0]);
+  const v = sp().steg;
+  [1, 2, 3].forEach((i) => r.trekk(i, { stem: i - 1, s: v }));
+  assert.deepEqual([sp().fase, sp().leder], ["vist", 0]);
+  assert.match(a.html, /data-h="n-neste">Neste: Spiller 2</);
+  assert.doesNotMatch(b.html, /data-h="n-neste"/);
+  c.klokke.tick(15000);
+  r.borte(0);
+  assert.deepEqual([sp().fase, sp().leder, sp().ferdig], ["vist", 1, false], "three are in: on we go, led by the next seat");
+  assert.match(b.html, /class="knapp [^"]*" data-h="n-neste">Neste: Spiller 2</, "the new leader has the button at once");
+  for (const p of [c, d]) {
+    assert.match(p.html, /Spiller 2 går videre når dere er klare\./);
+    assert.doesNotMatch(p.html, /data-h="n-neste"/);
+  }
+  assert.doesNotMatch(c.html.split(">Poeng</h2>")[1], /Spiller 1\b/, "a seat that left is not ranked");
+  // A new leader: the others' wait starts again (C had waited 15 s for A).
+  c.klokke.tick(19999);
+  assert.doesNotMatch(c.html, /data-h="n-neste"/);
+  c.klokke.tick(1);
+  assert.match(c.html, /class="lenke" data-h="n-neste">Gå videre uten Spiller 2</);
+  b.trykk("n-neste");
+  assert.deepEqual(b.linje.sendt.at(-1), { neste: v + 1 });
+  r.trekk(1, b.linje.sendt.at(-1));
+  assert.deepEqual([sp().fase, sp().k, sp().teller, sp().leder], ["skriv", 1, 1, 1]);
+  for (const p of [b, c, d]) assert.equal(p.S.skjerm, "n-skriv");
+  for (const p of [b, c]) likt(p, d);
+  likt(r.sen(2), d);
+});
+
+test("Løgnhalsen: a whole match always fits in the room – the host's rounds are cut with many seats (and the setup says so), every turn is played even with ten extra moves in each; a match that still runs out of room ends with a line that says why", () => {
+  const sum = (xs) => xs.reduce((a, x) => a + x, 0);
+  const p = telefon("lognhalsen", 0, { antall: 3 });
+  assert.equal(p.def.nett.oppsettTekst({ runder: 5, temaer: ["mat"] }), "5 runder (færre fra 15 spillere) · 🍕 Mat");
+  assert.equal(p.def.nett.oppsettTekst({ runder: 4, temaer: ["mat"] }), "4 runder (færre fra 17 spillere) · 🍕 Mat");
+  assert.equal(p.def.nett.oppsettTekst({ runder: 2, temaer: ["mat"] }), "2 runder · 🍕 Mat");
+  // One phone is enough: every phone plays the same list the same way.
+  const kamp = (antall, oppsett, ekstra) => {
+    const q = telefon("lognhalsen", 0, { antall });
+    let n = 0;
+    const okt = (gjenspill = true) => ({ n, gjenspill, meg: 0, kamp: 1, fro: 20261115, oppsett, antall, ute: [], rng: q.R.nett.tilfeldig(20261115, n) });
+    const spill = (s, t) => {
+      q.def.nett.trekk(q.S, somJson(t), s, okt());
+      n += 1;
+    };
+    q.def.nett.start(q.S, { ...okt(), n: null, rng: null });
+    const sp = () => q.S.spill;
+    while (!sp().ferdig) {
+      const t = sp().teller;
+      for (let i = 0; i < ekstra - 4; i++) spill(t, { tema: sp().steg }); // new themes
+      spill(t, { fortell: sp().steg, logn: 0, kort: LH });
+      const v = sp().steg;
+      for (let i = 0; i < antall; i++) if (i !== t) spill(i, { stem: i % 3, s: v });
+      spill(t, { stem: 0, s: v }); // late and foreign moves: in the list all the same
+      spill((t + 1) % antall, { lukk: v });
+      spill((t + 1) % antall, { stem: 1, s: v });
+      spill(t, { neste: sp().steg });
+    }
+    return [q, sp(), n];
+  };
+  for (let antall = 3; antall <= 20; antall++) {
+    const [, sp, n] = kamp(antall, { runder: 5 }, 10);
+    const runder = antall <= 14 ? 5 : antall <= 16 ? 4 : antall <= 19 ? 3 : 2;
+    assert.equal(sp.runder, runder, `${antall} seats`);
+    assert.ok(sp.ferdig && !sp.tak && sum(sp.fortalt) === runder * antall, `${antall} seats: every turn played (${sum(sp.fortalt)} of ${runder * antall}, ${n} moves)`);
+    assert.ok(n < 1700, `${antall} seats: ${n} moves`);
+  }
+  assert.equal(kamp(20, { runder: 0 }, 10)[1].runder, 1, "by the seats, as on one phone");
+  assert.equal(kamp(14, { runder: 3 }, 10)[1].runder, 3);
+  // A teller who takes a new theme hundreds of times: the match ends early – and says why.
+  const [q, sp] = kamp(3, { runder: 5 }, 600);
+  assert.ok(sp.ferdig && sp.tak && sum(sp.fortalt) < 15);
+  assert.match(q.def.skjermer.slutt.vis(q.S), /Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt\./);
+  const [q2] = kamp(3, { runder: 1 }, 10);
+  assert.doesNotMatch(q2.def.skjermer.slutt.vis(q2.S), /for lang for rommet/);
+  // A teller who never stops asking for a new theme: the match ends near the cap, well before the
+  // room's list is full (and would turn down every move after it).
+  {
+    const q3 = telefon("lognhalsen", 0, { antall: 3 });
+    let n = 0;
+    const okt = () => ({ n, gjenspill: true, meg: 0, kamp: 1, fro: 20261115, oppsett: { runder: 5 }, antall: 3, ute: [], rng: q3.R.nett.tilfeldig(20261115, n) });
+    q3.def.nett.start(q3.S, { ...okt(), n: null, rng: null });
+    while (!q3.S.spill.ferdig && n < 2000) {
+      q3.def.nett.trekk(q3.S, somJson({ tema: q3.S.spill.steg }), q3.S.spill.teller, okt());
+      n += 1;
+    }
+    assert.ok(q3.S.spill.ferdig && q3.S.spill.tak, `${n} moves`);
+    assert.equal(n, 1701);
+  }
+  for (const sprak of ["en", "da"]) {
+    const tabell = JSON.parse(readFileSync(join(ROT, "rusj/spill/lognhalsen", `tekst.${sprak}.json`), "utf8"));
+    for (const x of ["færre fra {n} spillere", "Kampen ble for lang for rommet, så den sluttet før alle rundene var spilt."]) assert.ok(tabell[x], `${sprak}: «${x}»`);
+  }
+});
+
+test("Løgnhalsen: twenty phones – the claims, then nineteen votes at the same moment against a model of the room's rate limit: every vote lands once, no phone comes near 20 messages in 10 s, and a copy the room dropped still lands", () => {
+  const N = 20;
+  const opp = Array.from({ length: N }, (_, i) => 25 + ((i * 37) % 140));
+  const ned = Array.from({ length: N }, (_, i) => 25 + ((i * 53) % 140));
+  const kjor = (m, tekst, nar) => {
+    lhSkriv(m.tlf[0], LH);
+    m.tlf[0].trykk("n-fortell");
+    m.klokke.tick(5000);
+    assert.equal(m.tlf[0].S.spill.fase, "stem", `${tekst}: the claims are in`);
+    m.tlf.forEach((p, i) => i && m.klokke.setTimeout(() => (p.trykk("n-merk", i % 3), p.trykk("n-stem")), nar(i)));
+    m.klokke.tick(120000);
+    const sp = m.tlf[0].S.spill;
+    assert.equal(sp.fase, "vist", `${tekst}: the lie is shown`);
+    assert.deepEqual(somJson(sp.siste.stem), Array.from({ length: N }, (_, i) => (i ? i % 3 : null)), `${tekst}: every vote is counted`);
+    for (let i = 1; i < N; i++) assert.equal(m.logg.filter(([s, x]) => s === i && x && "stem" in x).length, 1, `${tekst}: seat ${i} is in the list once`);
+    for (const p of m.tlf) likt(p, m.tlf[0]);
+    assert.ok(m.flest() <= 10, `${tekst}: at most ${m.flest()} messages from one phone in 10 s`);
+    return m;
+  };
+  // All nineteen tap at once.
+  const m = kjor(fartRom("lognhalsen", N, { runder: 1 }, { opp, ned }), "at once", () => 0);
+  assert.equal(m.hendt.fort, 0, "the room never had to drop anything");
+  const kopier = Math.max(...m.sendt.map((x) => x.length));
+  assert.ok(kopier <= 6, `at most ${kopier} copies from one phone`);
+  assert.ok(m.sendt.reduce((a, x) => a + x.length, 0) <= 3 * N, "far fewer copies in all than one per move for each phone still missing");
+  // The room drops the 3rd and the 10th message it gets («fort»), and taps come in over a second.
+  let nr = 0;
+  const m2 = kjor(fartRom("lognhalsen", N, { runder: 1 }, { opp, ned, slipp: () => ![3, 10].includes(++nr) }), "with two dropped", (i) => (i * 53) % 1000);
+  assert.equal(m2.hendt.fort, 2);
+});
+
+test("Løgnhalsen: with twenty phones the vote cannot be closed before it has been on the teller's screen for 20 s – every vote held back in its turn (or dropped by the room) has landed by then; the others who voted get the way on only after 90 s, so a teller who has gone quiet stops nobody", () => {
+  const N = 20;
+  const MANGLER = 19; // the seat just before the teller: last in every queue
+  const opp = Array.from({ length: N }, (_, i) => 25 + ((i * 37) % 140));
+  const ned = Array.from({ length: N }, (_, i) => 25 + ((i * 53) % 140));
+  for (const hvem of ["teller", "velger"]) {
+    let nr = 0;
+    const m = fartRom("lognhalsen", N, { runder: 1 }, { opp, ned, slipp: () => ![5, 12, 30].includes(++nr) });
+    lhSkriv(m.tlf[0], LH);
+    m.tlf[0].trykk("n-fortell");
+    m.klokke.tick(1000);
+    const start = m.klokke.naa;
+    m.tlf.forEach((p, i) => i && i !== MANGLER && (p.trykk("n-merk", i % 3), p.trykk("n-stem")));
+    const sendt = () => m.sendt.reduce((a, x) => a + x.length, 0);
+    // Until 20 s: no phone shows the button, and a tap sends nothing.
+    for (const til of [5000, 10000, 18999]) {
+      m.klokke.tick(start + til - m.klokke.naa);
+      for (const p of m.tlf) assert.doesNotMatch(p.html, /data-h="n-lukk"/, `${til} ms`);
+      const for_ = sendt();
+      for (const p of m.tlf) p.trykk("n-lukk");
+      assert.equal(sendt(), for_, `a tap at ${til} ms sends nothing`);
+    }
+    const sp = m.tlf[0].S.spill;
+    assert.equal(sp.fase, "stem", "the vote is still open");
+    assert.equal(m.hendt.fort, 3);
+    for (let i = 1; i < N; i++) assert.equal(sp.stem[i] != null, i !== MANGLER, `seat ${i}: every vote made is in (also the ones the room dropped)`);
+    // At 20 s (on the teller's own clock: the vote came at about 1 s) the teller may go on without the one missing.
+    m.klokke.tick(start + 20000 - m.klokke.naa);
+    assert.match(m.tlf[0].html, /data-h="n-lukk">Gå videre uten Spiller 20</);
+    assert.doesNotMatch(m.tlf[1].html, /data-h="n-lukk"/, "a voter waits longer");
+    let lukker = 0;
+    if (hvem === "velger") {
+      m.klokke.tick(start + 89000 - m.klokke.naa);
+      assert.doesNotMatch(m.tlf[1].html, /data-h="n-lukk"/);
+      m.klokke.tick(start + 91000 - m.klokke.naa);
+      assert.match(m.tlf[1].html, /data-h="n-lukk">Gå videre uten Spiller 20</);
+      assert.doesNotMatch(m.tlf[MANGLER].html, /data-h="n-lukk"/, "not from the one who has not voted");
+      lukker = 1;
+    }
+    m.tlf[lukker].trykk("n-lukk");
+    assert.deepEqual(m.sendt[lukker].at(-1).t, { lukk: sp.steg });
+    m.klokke.tick(5000);
+    const etter = m.tlf[0].S.spill;
+    assert.equal(etter.fase, "vist");
+    assert.deepEqual(somJson(etter.siste.stem).map((x) => x != null), Array.from({ length: N }, (_, i) => i > 0 && i !== MANGLER), "counted: every voter but the one who never voted");
+    for (const p of m.tlf) likt(p, m.tlf[0]);
+  }
+});
+
+test("Løgnhalsen: the rules on the net say how it goes with a phone each – the claims go through the room and are deleted with it, at most 60 signs, play on while at least three are in – in nb, en and da; the rules on one phone only mention the net; the host's themes and rounds go to the room", () => {
+  const p = telefon("lognhalsen", 0, { antall: 3 });
+  const nett = p.def.regler;
+  const tekster = [nett.intro, ...nett.steg.flat(), ...nett.tips].map(String);
+  assert.match(tekster.join(" "), /Skriv to sanne ting og en løgn på mobilen din/);
+  assert.ok(nett.tips.includes("Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle."));
+  assert.ok(nett.tips.includes("Hver påstand kan være opptil 60 tegn. Mobilen blander rekkefølgen før de sendes."));
+  assert.ok(nett.tips.some((x) => /minst to har stemt – én hvis dere er tre – .*etter 20 sekunder .*\. Etter halvannet minutt .*én stemme/.test(x)), "the tip says when the way on comes");
+  assert.match(nett.steg[1][1], /før fasiten vises\.$/, "not «før alle har stemt»: the teller may show it before");
+  assert.doesNotMatch(tekster.join(" "), /3 · 2 · 1|fingrer|Stor gjeng|Lag en utfordring/, "nothing from the game on one phone");
+  for (const sprak of ["en", "da"]) {
+    const tabell = JSON.parse(readFileSync(join(ROT, "rusj/spill/lognhalsen", `tekst.${sprak}.json`), "utf8"));
+    for (const x of tekster) assert.ok(tabell[x], `${sprak}: «${x}»`);
+  }
+  const en = JSON.parse(readFileSync(join(ROT, "rusj/spill/lognhalsen/tekst.en.json"), "utf8"));
+  const da = JSON.parse(readFileSync(join(ROT, "rusj/spill/lognhalsen/tekst.da.json"), "utf8"));
+  const minst = "Forlater noen kampen, spiller dere andre videre så lenge dere er minst tre. Blir dere færre, er kampen over for alle.";
+  assert.match(en[minst], /as long as there are at least three of you/);
+  assert.match(da[minst], /så længe I er mindst tre/);
+  p.R.paNett = () => false;
+  const en1 = p.def.regler;
+  assert.match(en1.steg[2][1], /trykker fortelleren inn fasiten/);
+  assert.ok(en1.tips.includes("På nett har alle sin egen mobil: fortelleren skriver påstandene på sin, og de andre stemmer i hemmelighet på sin."));
+  assert.ok(en["På nett har alle sin egen mobil: fortelleren skriver påstandene på sin, og de andre stemmer i hemmelighet på sin."] && da["På nett har alle sin egen mobil: fortelleren skriver påstandene på sin, og de andre stemmer i hemmelighet på sin."]);
+  const uten = telefon("lognhalsen", 0, { antall: 3, adresse: "" });
+  uten.R.paNett = () => false;
+  assert.ok(!uten.def.regler.tips.some((x) => /På nett/.test(x)), "without rooms: no word of them");
+
+  // The host's setup: the themes, and the rounds only when the host chose them.
+  const S = p.S;
+  S.oppsett.temaer = ["mat", "jul"];
+  S.oppsett.runderValgt = false;
+  assert.deepEqual(somJson(p.def.nett.oppsett(S)), { runder: 0, temaer: ["mat", "jul"] });
+  S.oppsett.runderValgt = true;
+  S.oppsett.runder = 3;
+  assert.deepEqual(somJson(p.def.nett.oppsett(S)), { runder: 3, temaer: ["mat", "jul"] });
+  assert.equal(p.def.nett.oppsettTekst({ runder: 3, temaer: ["mat"] }), "3 runder (færre fra 20 spillere) · 🍕 Mat");
+  assert.equal(p.def.nett.oppsettTekst({ runder: 0, temaer: [] }), "Runder etter antall spillere · 🎲 Alle unntatt Jul");
+  assert.equal(p.def.nett.oppsettTekst(null), "Runder etter antall spillere · 🎲 Alle unntatt Jul");
+  S.oppsett.temaer = p.window.RUSJ_DATA.temaer.temaer.map((t) => t.id);
+  assert.ok(new TextEncoder().encode(JSON.stringify(p.def.nett.oppsett(S))).length < 512, "every theme still fits in a setup");
+  const r = rom("lognhalsen", 3, { runder: 3, temaer: ["mat", "jul"] });
+  assert.deepEqual([r.tlf[0].S.spill.runder, somJson(r.tlf[0].S.spill.temaer)], [3, ["mat", "jul"]]);
 });
 
 test("Vinglepetter: a whole match for four phones – the choices stay hidden until all have chosen, then the split and who chose what; invalid, late, doubled and foreign moves ignored", () => {
