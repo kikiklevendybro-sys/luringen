@@ -32,7 +32,10 @@
   // size of each pack (in pack order) when that wave was done. Packs only grow at their end and a new
   // wave adds a line here, so no question ever changes its number: a saved evening and this phone's
   // deck pick questions by number.
-  const BOLGER = [[40, 35, 25]];
+  const BOLGER = [
+    [40, 35, 25], // the first edition
+    [110, 120, 70], // wave 4 (December 2026)
+  ];
   // [pack, position in the pack] for every question number.
   function nummerer(lister, bolger) {
     const ut = [];
