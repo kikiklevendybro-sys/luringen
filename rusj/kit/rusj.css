@@ -75,6 +75,19 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/* Installed from the home screen: the page is never taller than the area it is shown in. The play
+   screens that fill the phone (html.xx-fast) are 100dvh tall, and an installed app on Android was
+   seen, now and then, with 100dvh exactly 56 px (Chrome's toolbar) taller than the visible area:
+   the bottom of the page, with the dock, lay under the system's navigation bar. Chrome adds a
+   hidden toolbar to 100dvh but not to 100% (the initial containing block), which stays the
+   visible area. In an installed app nothing else moves 100dvh away from 100%, so on
+   iPhone and on a computer this changes nothing; in a browser tab it is not used at all. */
+@media (display-mode: standalone) {
+  html {
+    max-height: 100%;
+  }
+}
+
 *,
 *::before,
 *::after {
