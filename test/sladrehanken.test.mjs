@@ -17,9 +17,9 @@ ungdomTester({
   felt: "kort",
   gamle: GAMLE,
   avtrykk: {
-    nb: { standard: STANDARD, antall: 1173, kart: "ad63d876c117c8d4", trekk: "2e8a0af064f557c2" },
-    en: { standard: STANDARD, antall: 1151, kart: "5444bc781cfdf220", trekk: "5650584b8d6c0aac" },
-    da: { standard: STANDARD, antall: 1160, kart: "03a33888b83fb78a", trekk: "235bc47d76d54cfc" },
+    nb: { standard: STANDARD, antall: 1173, kart: "dd4b32449d89c0f5", trekk: "9db48d4053acc8d1" },
+    en: { standard: STANDARD, antall: 1151, kart: "9f1f9d8f432f83b7", trekk: "3dc4397c22144d98" },
+    da: { standard: STANDARD, antall: 1160, kart: "97527d147d2c9d1d", trekk: "365b0c16f31c7101" },
   },
   maks: 80,
   skjerm: "kort",

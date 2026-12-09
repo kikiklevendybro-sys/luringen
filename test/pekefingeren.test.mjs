@@ -16,9 +16,9 @@ ungdomTester({
   felt: "utsagn",
   gamle: GAMLE,
   avtrykk: {
-    nb: { standard: ["familie", "venner"], antall: 963, kart: "671894e7fcd7edce", trekk: "4a119f6b945080fd" },
-    en: { standard: ["familie", "venner"], antall: 915, kart: "8e1d041161402685", trekk: "5e92de45a33d4216" },
-    da: { standard: ["familie", "venner"], antall: 929, kart: "ccdb86ebabff467f", trekk: "11a4d3fc04479e43" },
+    nb: { standard: ["familie", "venner"], antall: 963, kart: "2e8f05b90b0b52b9", trekk: "fffd8e36e955b241" },
+    en: { standard: ["familie", "venner"], antall: 915, kart: "e3273111c38aa7b2", trekk: "582ebd65c6970f2f" },
+    da: { standard: ["familie", "venner"], antall: 929, kart: "c0fd8dedbe721af8", trekk: "8293fb592ebad38d" },
   },
   maks: 75,
   skjerm: "kort",

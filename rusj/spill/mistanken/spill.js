@@ -226,7 +226,7 @@
       ],
       tips: [
         R.t("Alkoholfritt teller like mye, og alle kan stå over – uten å forklare seg."),
-        R.t("Spørsmålene er snille. Er et spørsmål feil for gjengen, trykk «Bytt spørsmål»."),
+        R.t("Spørsmålene kan erte, men skal aldri henge ut noen. Er et spørsmål feil for gjengen, trykk «Bytt spørsmål»."),
         R.t("Hver tiende runde er det vannpause."),
         R.t("Spis og drikk vann underveis, og sørg for trygg vei hjem."),
       ],
