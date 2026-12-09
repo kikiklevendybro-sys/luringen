@@ -160,7 +160,10 @@
   // [familie, voksen] when that wave was done. The lists only grow at their end and a new wave adds
   // a line here, so no question ever changes its number: a saved round, a room's order and this
   // phone's deck pick questions by number.
-  const BOLGER = [[72, 30]];
+  const BOLGER = [
+    [72, 30], // the first edition
+    [200, 100], // wave 4 (December 2026)
+  ];
   // [list, position in the list] for every question number.
   function nummerer(lister, bolger) {
     const ut = [];

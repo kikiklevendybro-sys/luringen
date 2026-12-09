@@ -68,6 +68,8 @@ test("question numbers never move: the first edition keeps 0–101 (family, then
     assert.equal(nr.length, lister[0].length + lister[1].length, `${mappe}: every question has a number`);
     assert.equal(new Set(nr.map((x) => x.join())).size, nr.length, `${mappe}: a question with two numbers`);
     B.BOLGER.forEach((linje, b) => linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= B.BOLGER[b - 1][i]), `${mappe}: wave ${b + 1}`)));
+    // A list that grows gets a new line in BOLGER in the same change, or the next wave would move it.
+    assert.deepEqual(js(B.BOLGER[B.BOLGER.length - 1]), lister.map((l) => l.length), `${mappe}: new questions without their line in BOLGER`);
   }
   assert.deepEqual(js(B.nummerer([["f0", "f1", "f2"], ["v0", "v1"]], [[2, 1]])), [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1]]);
 });
