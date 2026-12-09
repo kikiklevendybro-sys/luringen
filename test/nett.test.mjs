@@ -10,7 +10,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { lagCsp, nettOpprinnelse, nettKilder, NETT_ADRESSE, statOpprinnelse } from "../scripts/rusj.mjs";
-import { SPILL, FORTSETT } from "../nett/src/oppsett.js";
+import { SPILL, FORTSETT, MAKS_BYTES, MAKS_OPPSETT_BYTES } from "../nett/src/oppsett.js";
+import { lesMelding } from "../nett/src/protokoll.js";
 import "../nett/test/rom.test.mjs";
 import "../nett/test/worker.test.mjs";
 import "../nett/test/protokoll.test.mjs";
@@ -72,8 +73,9 @@ test("the games with \"nett\": true are exactly the rooms' games, with the same 
 });
 
 // A phone with the whole kit and a fake line (WebSocket): what the room says goes to the kit
-// itself, as on a real page.
-function medSokkel(id, sprak) {
+// itself, as on a real page. valg.lenke: the address's #nett=…; valg.navigator: more of navigator
+// (a service worker); valg.tidtakere: the timers set (otherwise none run).
+function medSokkel(id, sprak, valg = {}) {
   const lager = new Map();
   const sokler = [];
   class FalskWs {
@@ -92,21 +94,21 @@ function medSokkel(id, sprak) {
     }
   }
   let lastet = 0;
-  const location = { protocol: "https:", origin: "https://rusj.no", pathname: `/${id}/`, hash: "", search: "", href: `https://rusj.no/${id}/`, reload: () => lastet++ };
+  const location = { protocol: "https:", origin: "https://rusj.no", pathname: `/${id}/`, hash: valg.lenke || "", search: "", href: `https://rusj.no/${id}/${valg.lenke || ""}`, reload: () => lastet++ };
   const window = { RUSJ_SPILL: { id, navn: id }, RUSJ_DATA: spillData(id), RUSJ_NETT: ADR, ...(sprak ? { RUSJ_SPRAK: sprak, RUSJ_TEKST: JSON.parse(readFileSync(join(ROT, "rusj/kit", `tekst.${sprak}.json`), "utf8")), RUSJ_TEKST_SPILL: JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${sprak}.json`), "utf8")) } : {}), RusjGjengen: { svg: () => "<svg></svg>", logo: () => "<svg></svg>", alle: ["luringen"] }, matchMedia: () => ({ matches: false }), addEventListener() {}, location };
   window.self = window;
   window.top = window;
   const kontekst = {
     window,
     localStorage: { getItem: (k) => (lager.has(k) ? lager.get(k) : null), setItem: (k, v) => lager.set(k, String(v)), removeItem: (k) => lager.delete(k) },
-    navigator: { onLine: true },
+    navigator: { onLine: true, ...valg.navigator },
     document: { addEventListener() {}, documentElement: { setAttribute() {}, removeAttribute() {} }, querySelector: () => null, querySelectorAll: () => [] },
     crypto: globalThis.crypto,
     TextEncoder,
     location,
     history: { pushState() {}, replaceState() {}, state: null },
     console,
-    setTimeout: () => 0,
+    setTimeout: valg.tidtakere ? (fn, ms) => valg.tidtakere.push({ fn, ms }) : () => 0,
     clearTimeout() {},
     setInterval: () => 0,
     clearInterval() {},
@@ -129,7 +131,7 @@ function medSokkel(id, sprak) {
   return { R, def, sokler, lastet: () => lastet, lager };
 }
 
-test("a page older than its room (more seats than it knows) does not play: «This page is too old for the room», and a button that reloads", async () => {
+test("a page older than its room (more seats than it knows) does not play: «This room is newer than the page on your phone», and a button that reloads", async () => {
   // A room as the rooms give it, with maks seats, this phone in seat `du`.
   const rom = (id, maks, du, startet) => ({ h: "rom", spill: id, oppsett: {}, fro: 7, kamp: 1, min: 2, maks, startet, ferdig: false, seter: Array.from({ length: du + 1 }, (_, i) => ({ navn: "Testspiller " + "ABCDEFGH"[i] })), logg: [], du, token: "plass" + du });
   const inn = async (id, maks, du, startet = false, sprak) => {
@@ -146,23 +148,23 @@ test("a page older than its room (more seats than it knows) does not play: «Thi
   for (const startet of [false, true]) {
     const t = await inn("golfballen", 9, 4, startet);
     assert.equal(t.R.S.skjerm, "nett");
-    assert.match(t.html(), /Denne siden er for gammel for rommet\. Last siden inn på nytt\./);
+    assert.match(t.html(), /Siden er for gammel[\s\S]*Rommet er nyere enn siden på mobilen din\. Last inn siden på nytt\./);
     assert.match(t.html(), /data-h="nett-last"/);
     assert.doesNotMatch(t.html(), /data-h="nett-igjen"/);
     assert.ok(t.ws.lukket, "the line is closed");
     assert.equal(t.R.S.spill && t.R.S.spill.modus === "nett" ? "spilte" : "nei", "nei", "the old page dealt a match");
     // The session stays: the reload comes back into the same seat.
     assert.match([...t.lager.values()].join(" "), /plass4/);
-    t.def.handlinger["nett-last"]();
-    assert.equal(t.lastet(), 1);
+    await t.def.handlinger["nett-last"]();
+    assert.equal(t.lastet(), 1, "no service worker: loaded at once");
   }
   // In the other editions too.
-  assert.match((await inn("golfballen", 9, 1, false, "en")).html(), /This page is too old for the room\. Reload the page\.[\s\S]*Reload/);
-  assert.match((await inn("golfballen", 9, 1, false, "da")).html(), /Denne side er for gammel til rummet\. Genindlæs siden\.[\s\S]*Genindlæs/);
+  assert.match((await inn("golfballen", 9, 1, false, "en")).html(), /This room is newer than the page on your phone\. Reload the page\.[\s\S]*Reload/);
+  assert.match((await inn("golfballen", 9, 1, false, "da")).html(), /Rummet er nyere end siden på din mobil\. Genindlæs siden\.[\s\S]*Genindlæs/);
   // A room with as many seats as the page takes, or fewer (the rooms not caught up yet): no guard.
   for (const maks of [8, 4]) {
     const t = await inn("golfballen", maks, 1);
-    assert.doesNotMatch(t.html(), /for gammel|nett-last/);
+    assert.doesNotMatch(t.html(), /for gammel|nyere enn siden|nett-last/);
     assert.ok(!t.ws.lukket);
   }
   const s = await inn("golfballen", 8, 1, true);
@@ -171,6 +173,75 @@ test("a page older than its room (more seats than it knows) does not play: «Thi
   // Another game: a two-seat room for chess is fine, a three-seat one is not.
   assert.doesNotMatch((await inn("sjakkhesten", 2, 1)).html(), /for gammel/);
   assert.match((await inn("sjakkhesten", 3, 1)).html(), /for gammel/);
+});
+
+test("«Last inn på nytt» asks the service worker for the new page and reloads once it has taken over (at most about 5 s), so the first tap brings the new page", async () => {
+  // A service worker as the browser has it: update() finds a new worker (or not); the new one takes
+  // over (controllerchange) when the test says so.
+  const medSw = (nyFinnes) => {
+    const lyttere = [];
+    const reg = { installing: null, waiting: null, oppdatert: 0, update: async () => (reg.oppdatert++, nyFinnes && (reg.installing = {}), reg) };
+    const tidtakere = [];
+    const t = medSokkel("golfballen", undefined, { tidtakere, navigator: { serviceWorker: { getRegistration: async () => reg, addEventListener: (h, fn) => h === "controllerchange" && lyttere.push(fn) } } });
+    return { t, reg, tidtakere, overtatt: () => lyttere.splice(0).forEach((fn) => fn()) };
+  };
+  const vent = () => new Promise((ok) => setImmediate(ok));
+  // A new worker: no reload until it has taken over.
+  const a = medSw(true);
+  const ferdigA = a.t.def.handlinger["nett-last"]();
+  await vent();
+  assert.equal(a.reg.oppdatert, 1, "the worker was asked to look for a new page");
+  assert.equal(a.t.lastet(), 0, "reloaded before the new worker took over");
+  assert.ok(a.tidtakere.some((x) => x.ms === 5000), "no limit on the wait");
+  a.overtatt();
+  await ferdigA;
+  assert.equal(a.t.lastet(), 1);
+  // Nothing new to fetch: at once, without waiting.
+  const b = medSw(false);
+  await b.t.def.handlinger["nett-last"]();
+  assert.equal(b.t.lastet(), 1);
+  // A new worker that never takes over: after the time limit.
+  const c = medSw(true);
+  const ferdigC = c.t.def.handlinger["nett-last"]();
+  await vent();
+  assert.equal(c.t.lastet(), 0);
+  c.tidtakere.find((x) => x.ms === 5000).fn();
+  await ferdigC;
+  assert.equal(c.t.lastet(), 1);
+});
+
+test("the kit tells the room the most seats its page can play (maks) in «lag» and «bli»; today's rooms read the message as before, well under the size limit", async () => {
+  for (const [id, maks] of [["golfballen", 8], ["sjakkhesten", 2], ["pekefingeren", 20]]) {
+    // The host makes the room.
+    const v = medSokkel(id);
+    await v.def.handlinger["nett-apne"]();
+    await v.def.handlinger["nett-lag"]();
+    v.sokler[0].onopen();
+    const lag = JSON.parse(v.sokler[0].sendt[0]);
+    assert.equal(lag.h, "lag");
+    assert.equal(lag.maks, maks, id);
+    // A friend joins from the link.
+    const b = medSokkel(id, undefined, { lenke: "#nett=ABC234" });
+    b.def.handlinger["nett-bli"]();
+    b.sokler[0].onopen();
+    const bli = JSON.parse(b.sokler[0].sendt[0]);
+    assert.deepEqual([bli.h, bli.maks], ["bli", maks], id);
+    for (const m of [lag, bli]) assert.deepEqual(lesMelding(JSON.stringify(m)).m, m);
+  }
+  // The biggest «lag» and «bli» a page can send – a setup at its limit, a nickname of 16 four-byte
+  // signs, a token, the longest game name and the most seats – stay under the room's limit.
+  const id = Object.keys(SPILL).sort((a, b) => b.length - a.length)[0];
+  const oppsett = { x: "y".repeat(MAKS_OPPSETT_BYTES - 8) };
+  const navn = "🦊".repeat(16);
+  const storst = [
+    { h: "lag", spill: id, oppsett, fro: 4294967295, navn, maks: 20 },
+    { h: "bli", navn, token: "A".repeat(22), maks: 20 },
+  ];
+  for (const m of storst) {
+    const tekst = JSON.stringify(m);
+    assert.ok(new TextEncoder().encode(tekst).length < MAKS_BYTES, `${m.h}: ${tekst.length}`);
+    assert.ok(lesMelding(tekst).m, m.h);
+  }
 });
 
 test("every game's page takes at least the seats its rooms give, so the kit's «page too old» guard never stops a sound game", () => {

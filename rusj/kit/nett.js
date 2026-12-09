@@ -152,8 +152,9 @@
     ws.onopen = () => {
       if (N.ws !== ws) return;
       N.sist = Date.now();
-      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn });
-      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}) });
+      // maks: the most seats this page can play, so the room can tell an old page from a new one.
+      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn, maks: DEF.maks });
+      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}), maks: DEF.maks });
       // Keep the line open, and notice a line that died quietly (a phone that slept).
       N.pingId = setInterval(() => {
         if (Date.now() - N.sist > 70000) {
@@ -735,7 +736,7 @@
     erstattet: [R.t("Kampen er åpnet et annet sted"), R.t("Den samme plassen ble åpnet i en annen fane eller på en annen mobil. Fortsett der.")],
     frakoblet: [R.t("Du er ikke på nett"), R.t("Å spille med en venn på nett trenger internett. Alt annet i spillet virker uten.")],
     nett: [R.t("Fikk ikke kontakt"), R.t("Vi fikk ikke kontakt med rusj sin tjener. Sjekk nettet og prøv igjen om litt.")],
-    utdatert: [R.t("Siden er for gammel"), R.t("Denne siden er for gammel for rommet. Last siden inn på nytt.")],
+    utdatert: [R.t("Siden er for gammel"), R.t("Rommet er nyere enn siden på mobilen din. Last inn siden på nytt.")],
   };
 
   function visNett() {
@@ -947,7 +948,31 @@
         ut();
       },
       // The page is too old for the room: load it anew (the session brings it back into its seat).
-      "nett-last": () => location.reload(),
+      // The new page may not be in the service worker yet: ask it to look now, and reload when the
+      // new worker has taken over (it fetches the open page before it does), or after about 5 s –
+      // so the first tap brings the new page. Nothing new to fetch, or no worker: at once.
+      "nett-last": async () => {
+        const sw = navigator.serviceWorker;
+        try {
+          const reg = sw && (await sw.getRegistration());
+          if (reg) {
+            await new Promise((ferdig) => {
+              const tid = setTimeout(ferdig, 5000);
+              const na = () => {
+                clearTimeout(tid);
+                ferdig();
+              };
+              sw.addEventListener("controllerchange", na, { once: true });
+              reg.update().then(() => {
+                if (!reg.installing && !reg.waiting) na();
+              }, na);
+            });
+          }
+        } catch (e) {
+          /* load it anyway */
+        }
+        location.reload();
+      },
       "nett-igjen": () => {
         N.forsok = 0;
         N.slutt = false;
