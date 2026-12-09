@@ -62,6 +62,30 @@ export default async function (t) {
   const F = fasit(sp);
   await t.bilde("start");
 
+  // Installed on an Android phone, Chrome now and then counts a hidden 56 px toolbar into 100dvh:
+  // the play screen grew past the screen and the dock lay under the navigation bar. That state is
+  // made here (100dvh + 56px). The kit's rule for installed apps (display-mode: standalone, which
+  // headless Chrome never matches, so it is applied by hand) keeps the dock on screen; a browser
+  // tab still follows 100dvh, as before.
+  const installert = await t.js(`(() => {
+    const regler = [];
+    for (const ark of document.styleSheets) {
+      let liste;
+      try { liste = ark.cssRules; } catch (e) { continue; }
+      for (const r of liste) if (r.conditionText && /display-mode:\\s*standalone/.test(r.conditionText)) for (const x of r.cssRules) regler.push(x.cssText);
+    }
+    const legg = (css) => { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); return s; };
+    const bunn = () => Math.round(document.querySelector(".skjerm-spill .dokk").getBoundingClientRect().bottom);
+    const forHoy = legg("html.sk-fast { height: calc(100dvh + 56px) !important; }");
+    const fane = bunn();
+    const app = legg(regler.join("\\n"));
+    const installert = bunn();
+    app.remove();
+    forHoy.remove();
+    return { fast: document.documentElement.classList.contains("sk-fast"), regler: regler.length, fane, installert, vh: innerHeight };
+  })()`);
+  t.sjekk(installert.fast && installert.regler > 0 && installert.fane > installert.vh && installert.installert <= installert.vh, `Installert app: docken havner under skjermkanten når 100dvh er for høy (${JSON.stringify(installert)})`);
+
   // A tap: dot, star, empty.
   const tom = [...Array(36).keys()].find((i) => !F.includes(i) && i > 6);
   await t.trykk(celle(tom));
