@@ -846,12 +846,13 @@
 
   // ---------- Sharing ----------
 
-  // «Del rekorden»: the best score on this phone and the largest planet (of that run when it was
-  // just made, else the largest ever). Only results: no name, nothing in the address.
+  // «Del rekorden»: the best score on this phone and the largest planet: of the record run when it
+  // was just made; from home the largest so far (the record run's own is not kept). Only results:
+  // no name, nothing in the address.
   function rekordDeling(S, r = null) {
     if (!S.rekord) return null;
     const poeng = R.flertall(S.rekord, "poeng", "poeng");
-    const planet = R.t("Største planet: {planet}", { planet: Fys.NAVN[r ? r.storst : S.storst || 0] });
+    const planet = r ? R.t("Største planet: {planet}", { planet: Fys.NAVN[r.storst] }) : R.t("Største planet hittil: {planet}", { planet: Fys.NAVN[S.storst || 0] });
     const tekst = `🪐 ${R.t("Planeten")} · ${R.t("Min rekord: {poeng}", { poeng })} · ${planet}. ${R.t("Klarer du å slå den?")}`;
     return { tittel: R.t("Planeten"), tekst, url: ADRESSE, kort: { tittel: R.t("Min rekord"), linjer: [poeng, planet] } };
   }

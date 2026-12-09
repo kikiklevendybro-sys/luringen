@@ -198,7 +198,7 @@ export default async function (t) {
   await t.vent("document.querySelector('.pl-rekorder')");
   t.sjekk((await t.antall(".pl-rekorder li")) === 3, "Hjem viser ikke rekord, største planet og «sist»");
   d = await delt('[data-h="del-rekord"]');
-  t.sjekk((t.norsk ? /Min rekord: [\d\s\u00a0]+ poeng/ : /\d/).test(d.tekst), `«Del rekorden» på hjem deler feil: ${JSON.stringify(d)}`);
+  t.sjekk((t.norsk ? /Min rekord: [\d\s\u00a0]+ poeng · Største planet hittil: \S+\./ : /\d/).test(d.tekst), `«Del rekorden» på hjem deler feil: ${JSON.stringify(d)}`);
   await t.bilde("hjem-rekord");
 
   // A tampered save (a body that is not a planet) is dropped, not drawn.

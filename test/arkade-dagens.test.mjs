@@ -572,9 +572,9 @@ test("Planeten: «Del rekorden» shares the best score with a card – no name, 
   const G = window.Planeten.spill;
   assert.deepEqual([S.rekord, S.storst, S.spilt], [12340, 8, 7]);
   const d = mellom(G.rekordDeling(S));
-  assert.equal(d.tekst, `🪐 Planeten · Min rekord: 12 340 poeng · Største planet: ${Fys.NAVN[8]}. Klarer du å slå den?`);
+  assert.equal(d.tekst, `🪐 Planeten · Min rekord: 12 340 poeng · Største planet hittil: ${Fys.NAVN[8]}. Klarer du å slå den?`);
   assert.equal(d.url, "https://rusj.no/planeten/");
-  assert.deepEqual(d.kort, { tittel: "Min rekord", linjer: ["12 340 poeng", `Største planet: ${Fys.NAVN[8]}`] });
+  assert.deepEqual(d.kort, { tittel: "Min rekord", linjer: ["12 340 poeng", `Største planet hittil: ${Fys.NAVN[8]}`] });
   assert.ok(!JSON.stringify(d).includes("Testnavn"));
   // Home: the link only when there is a record.
   assert.match(def.skjermer.hjem.vis(S), /data-h="del-rekord"/);
