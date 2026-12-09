@@ -2513,6 +2513,95 @@ test("Golfballen: four-card golf for three phones – one leaves mid-turn, the o
   assert.ok(r3.tlf[0].S.spill.ferdig && r3.tlf[0].def.nett.ferdig(r3.tlf[0].S));
 });
 
+test("Golfballen: eight phones – two decks, the same deal everywhere, whole holes played alike; one leaves and seven play on", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  for (const v of ["seks", "fire"]) {
+    const r = rom("golfballen", 8, { var: v, hull: 5, toer: true, snu: v === "seks" });
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    assert.equal(sp().n, 8);
+    // 104 cards, every id once, the same deal on all eight phones.
+    const alle = (x) => [].concat(...x.rutenett.map((g) => g.map((c) => c.k)), x.stokk, x.kast);
+    assert.deepEqual(somJson(alle(sp().r)).sort((x, y) => x - y), Array.from({ length: 104 }, (_, i) => i));
+    for (const p of r.tlf) assert.deepEqual(somJson(p.S.spill.r.rutenett), somJson(sp().r.rutenett));
+    assert.equal(sp().r.stokk.length, 104 - 8 * (v === "fire" ? 4 : 6) - 1);
+    let rnd = 3;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    let hull = 1;
+    let borte = false;
+    for (let steg = 0; steg < 20000 && !a.def.nett.ferdig(a.S); steg++) {
+      const tur = a.def.nett.tur(a.S);
+      if (tur == null) {
+        // Every hole: the eight phones agree, also a late one that replays the list.
+        for (const p of r.tlf.slice(1)) likt(a, p);
+        assert.ok(sp().r.resultat.length === 8 && sp().poeng.every((x) => x.length === hull));
+        r.trekk(borte ? 0 : 7, { hull: ++hull });
+        assert.equal(sp().r.stokk.length + sp().r.kast.length, 104 - 8 * (v === "fire" ? 4 : 6), "a new hole with two decks");
+        continue;
+      }
+      if (borte) assert.notEqual(tur, 5, "the seat that left got a turn");
+      if (!borte && hull === 2 && tur === 5) {
+        r.borte(5);
+        borte = true;
+        continue;
+      }
+      const t = golfTrekk(Mobil, sp(), tilf);
+      assert.ok(JSON.stringify(t).length <= 1024);
+      const for_ = JSON.stringify(sp().r);
+      r.trekk(tur, t);
+      assert.notEqual(JSON.stringify(sp().r), for_, `the move ${JSON.stringify(t)} was refused`);
+    }
+    assert.ok(a.def.nett.ferdig(a.S), `${v}: the match did not end`);
+    assert.ok(borte);
+    assert.ok(sp().poeng.every((x) => x.length === 5));
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(3));
+    likt(a, r.sen(5));
+    // Every move a turn-based one from the seat whose turn it is: never more than one at a time
+    // from a phone, so eight phones keep far under the room's 20 messages per 10 s each.
+    const perSete = Array(8).fill(0);
+    for (const [s] of r.logg) perSete[s]++;
+    assert.ok(perSete.every((x, s) => s === 5 || x > 0), "every seat played");
+  }
+});
+
+test("Golfballen: eight phones – a draw pile that runs out is made from the discards alike on every phone (the room's seed)", () => {
+  const r = rom("golfballen", 8, { var: "seks", hull: 1, toer: true, snu: false });
+  const a = r.tlf[0];
+  const sp = () => a.S.spill;
+  // Each turns two on the first turn, then everyone draws and throws: nothing leaves the
+  // discards, and the pile runs dry.
+  const pile = sp().r.stokk.length;
+  assert.equal(pile, 55);
+  let toppen = null;
+  let stokket = false;
+  for (let i = 0; i < pile + 8 && !stokket; i++) {
+    const tur = sp().r.tur;
+    if (sp().r.startSnudd[tur] < 2) r.trekk(tur, { start: [0, 1] });
+    if (!sp().r.stokk.length) toppen = sp().r.kast.at(-1);
+    r.trekk(tur, { trekk: 1 });
+    if (toppen != null) {
+      stokket = true;
+      assert.ok(sp().r.logg.some((h) => h.type === "stokket"), "no reshuffle");
+      assert.deepEqual(somJson(sp().r.kast), [toppen], "the top discard stays");
+      assert.equal(sp().r.stokk.length, 104 - 48 - 1 - 1, "the rest of the discards are the new pile, less the card drawn");
+    }
+    r.trekk(tur, { kast: 1 });
+  }
+  assert.ok(stokket, "the pile never ran out");
+  for (const p of r.tlf.slice(1)) likt(a, p);
+  likt(a, r.sen(6));
+  // A second match from another seed shuffles the discards differently.
+  const r2 = rom("golfballen", 8, { var: "seks", hull: 1 }, 777);
+  for (let i = 0; i < 60; i++) {
+    const tur = r2.tlf[0].S.spill.r.tur;
+    if (r2.tlf[0].S.spill.r.startSnudd[tur] < 2) r2.trekk(tur, { start: [0, 1] });
+    r2.trekk(tur, { trekk: 1 });
+    r2.trekk(tur, { kast: 1 });
+  }
+  assert.notDeepEqual(somJson(r2.tlf[0].S.spill.r.stokk), somJson(sp().r.stokk));
+});
+
 // ---------- The free-text games: everyone writes on their own phone ----------
 
 // What R.nett.tekst makes of a long answer with control and direction characters.

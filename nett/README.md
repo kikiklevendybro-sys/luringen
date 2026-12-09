@@ -31,7 +31,7 @@ Dette er sant fordi tjenesten er bygd slik:
 |---|---|
 | Én melding fra en mobil | høyst 2 KB (et trekk høyst 1 KB) |
 | Meldinger per mobil | høyst 20 per 10 sekunder; over 40 stenges forbindelsen |
-| Plasser | Sjakk, Fireren, Admiralen, Reversi, Bonden, Mølla, Såmannen, Snekkeren, Dam, Tavla og Låsesmeden 2 · Ludo, Stigespillet, Domino, Vendespill og de åtte kortspillene 2–4 · Yatzy, Kinasjakk og Ballongen 2–6 · Lykkegrisen, Tieren, Lurendreieren, Grådigper, Edderkoppen og Skjæra 2–8 · Meyer, Tidsmaskinen og Flinkisen 2–10 · Skrønemakeren, Hviskeren og Dommeren 3–10 · Bedreviteren 2–12 · Spionen, Nissen, Brevduen og Sauen 3–12 · Varulven 4–12 · Kodeknekkeren, Detektiven, Tankeleseren, Vinglepetter og Sladrehanken 2–20 · Bingoballen og Pekefingeren 3–20 |
+| Plasser | Sjakk, Fireren, Admiralen, Reversi, Bonden, Mølla, Såmannen, Snekkeren, Dam, Tavla og Låsesmeden 2 · Ludo, Stigespillet, Domino, Vendespill og sju av kortspillene 2–4 · Yatzy, Kinasjakk og Ballongen 2–6 · Lykkegrisen, Tieren, Lurendreieren, Grådigper, Golfballen, Edderkoppen og Skjæra 2–8 · Meyer, Tidsmaskinen og Flinkisen 2–10 · Skrønemakeren, Hviskeren og Dommeren 3–10 · Bedreviteren 2–12 · Spionen, Nissen, Brevduen og Sauen 3–12 · Varulven 4–12 · Kodeknekkeren, Detektiven, Tankeleseren, Vinglepetter og Sladrehanken 2–20 · Bingoballen og Pekefingeren 3–20 |
 | Mobiler koblet til samme rom | høyst 22 |
 | Trekk i én kamp | høyst 2000 |
 | Kallenavn | høyst 16 tegn, bare tekst |

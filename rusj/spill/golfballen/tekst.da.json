@@ -119,7 +119,7 @@
   "Hvordan vil dere spille?": "Hvordan vil I spille?",
   "Du mot 1–3 mobilspillere": "Du mod 1–3 mobilspillere",
   "Flere på én mobil": "Flere på én mobil",
-  "2–4 spillere sender mobilen rundt": "2–4 spillere sender mobilen rundt",
+  "2–8 spillere sender mobilen rundt": "2–8 spillere sender mobilen rundt",
   "Hvor mange mobilspillere?": "Hvor mange mobilspillere?",
   "Antall mobilspillere": "Antal mobilspillere",
   "Hvor flink er mobilen?": "Hvor dygtig er mobilen?",
@@ -173,5 +173,11 @@
   "kort|kort": { "one": "kort", "other": "kort" },
   "hull|hull": { "one": "hul", "other": "huller" },
   "Forlot kampen": "Forlod kampen",
-  "{navn} spiller …": "{navn} spiller …"
+  "{navn} spiller …": "{navn} spiller …",
+  "Fem spillere eller flere: To kortstokker blandes sammen, så det blir nok kort å trekke. Da kan to kort være helt like.": "Fem spillere eller flere: To spil kort blandes sammen, så der er kort nok at trække. Så kan to kort være helt ens.",
+  "Fem eller flere: dere spiller med to kortstokker.": "Fem eller flere: I spiller med to spil kort.",
+  "Har turen": "Har turen",
+  "Trykk for å se kortene større.": "Tryk for at se kortene større.",
+  "skjult": "skjult",
+  "Øverst: {a}. Nederst: {b}.": "Øverst: {a}. Nederst: {b}."
 }
