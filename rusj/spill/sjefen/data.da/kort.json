@@ -415,7 +415,7 @@
         { "t": "Hver gang nogen siger ordet »kærlighed«, sukker alle drømmende. Den, der glemmer at sukke, tager en slurk.", "type": "regel", "slutt": "Slut med sukkene. Kærligheden må klare sig uden lydeffekter." },
         { "t": "{a}, hvad er det sødeste, nogen har sagt til dig? Sig det – eller tag en slurk.", "type": "valg" },
         { "t": "Tæl til tre, og peg på den, der er bedst til kinddans. Den med flest fingre deler to slurke ud.", "type": "pek" },
-        { "t": "Alle, der har læst en besked fra en, de var lune på, ti gange, før de svarede, tager en slurk.", "type": "alle" },
+        { "t": "Alle, der har læst en besked fra en, de var forelskede i, ti gange, før de svarede, tager en slurk.", "type": "alle" },
         { "t": "{a}, hvad er den bedste undskyldning for at gå tidligt fra en dårlig date? Vis den – eller tag en slurk.", "type": "valg" },
         "{a}, find tre ting, du og {b} har til fælles, på 20 sekunder. Klarer du det, deler du to slurke ud.",
         { "t": "{a} og {b}: Hvem kan digte det mest romantiske rim om en kartoffel? De andre stemmer, og vinderen deler to slurke ud.", "type": "duell" },
