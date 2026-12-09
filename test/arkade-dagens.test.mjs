@@ -151,6 +151,58 @@ test("Slangen: the first run of the day counts, the rest is practice; its best i
   assert.equal(def.vedHash(S, "dagens"), "dagens");
 });
 
+test("Slangen: past midnight, practice never starts the new day's counted go – not by a swipe, not by a button", () => {
+  const { S, window, def, R } = side("slangen", new Map(), { dag: "2026-12-08" });
+  const G = window.Slangen.spill;
+  G.nyDag(S);
+  S.spill.poeng = 4;
+  G.ferdigstill(S);
+  // Practice, crash, swipe: the next practice run is on its way at once.
+  R.gaTil("spill");
+  G.nyDag(S);
+  G.ferdigstill(S);
+  S.spill.status = "over";
+  G.nyRunde(S, "hoyre");
+  assert.equal(S.spill.ovelse, true);
+  assert.equal(S.spill.status, "spiller");
+  // Midnight strikes during the next practice run; it crashes, a swipe follows.
+  G.ferdigstill(S);
+  S.spill.status = "over";
+  const ekte = R.dag;
+  R.dag = (dato) => ekte(dato || new Date("2026-12-09T12:00:00Z"));
+  const ovelse = S.spill;
+  G.nyRunde(S, "hoyre");
+  assert.equal(S.skjerm, "hjem", "sveipet etter midnatt gikk ikke hjem");
+  assert.equal(S.spill, ovelse, "sveipet etter midnatt startet en ny runde");
+  assert.equal(S.daglig.dager["2026-12-09"], undefined);
+  // The buttons from before midnight too: «Øv igjen» and «Øv på banen» go home.
+  R.gaTil("slutt");
+  def.handlinger.igjen(null, null, S);
+  assert.equal(S.skjerm, "hjem");
+  assert.equal(S.spill, ovelse);
+  R.gaTil("dagens");
+  def.handlinger.ov(null, null, S);
+  assert.equal(S.skjerm, "hjem");
+  assert.equal(S.spill, ovelse);
+  // From home, today's new level: the first go, waiting for its first swipe.
+  def.handlinger.dagens(null, null, S);
+  assert.equal(S.spill.dagens, "2026-12-09");
+  assert.equal(S.spill.ovelse, false);
+  assert.equal(S.spill.status, "klar");
+});
+
+test("Slangen and Bobla: the day's date in the game's own words, the same on every browser (no Intl)", () => {
+  for (const [id, G] of [["slangen", "Slangen"], ["bobla", "Bobla"]]) {
+    const { S, window, def } = side(id, new Map(), { dag: "2026-12-09" });
+    const spill = window[G].spill;
+    assert.match(def.skjermer.hjem.vis(S), /<small>des<\/small><b>9<\/b>.*Onsdag ·/s, id);
+    spill.nyDag(S);
+    if (id === "bobla") Object.assign(S.spill, { slutt: "vunnet", poeng: 900, skudd: 12 });
+    spill.ferdigstill(S);
+    assert.match(def.skjermer.dagens.vis(S), /onsdag 9\. desember/, id);
+  }
+});
+
 test("Slangen: the streak grows day by day and starts over after a skipped day", () => {
   const lager = new Map();
   const spill = (dag, poeng) => {
@@ -393,6 +445,39 @@ test("Bobla: the first run of the day counts, the rest is practice; levels, star
   assert.equal(S.spill.niva, 4);
   assert.equal(S.spill.poeng, 60);
   assert.deepEqual(stat, ["start", "start", "daglig:1", "ferdig", "start", "ferdig"]);
+});
+
+test("Bobla: past midnight, «Øv igjen» and «Øv på brettet» never open the new day's counted go", () => {
+  const { S, window, def, R } = side("bobla", new Map(), { dag: "2026-12-09" });
+  const G = window.Bobla.spill;
+  G.nyDag(S);
+  Object.assign(S.spill, { slutt: "tapt", poeng: 300 });
+  G.ferdigstill(S);
+  def.handlinger.ov(null, null, S);
+  assert.equal(S.spill.ovelse, true);
+  Object.assign(S.spill, { slutt: "tapt", poeng: 100 });
+  G.ferdigstill(S);
+  // The same day: «Øv igjen» is another practice run.
+  def.handlinger.igjen(null, null, S);
+  assert.equal(S.spill.ovelse, true);
+  assert.equal(S.skjerm, "spill");
+  Object.assign(S.spill, { slutt: "tapt", poeng: 50 });
+  G.ferdigstill(S);
+  const ovelse = S.spill;
+  const ekte = R.dag;
+  R.dag = (dato) => ekte(dato || new Date("2026-12-10T12:00:00Z"));
+  R.gaTil("slutt");
+  def.handlinger.igjen(null, null, S);
+  assert.equal(S.skjerm, "hjem", "«Øv igjen» etter midnatt gikk ikke hjem");
+  assert.equal(S.spill, ovelse);
+  R.gaTil("dagens");
+  def.handlinger.ov(null, null, S);
+  assert.equal(S.skjerm, "hjem");
+  assert.equal(S.spill, ovelse);
+  assert.equal(S.daglig.dager["2026-12-10"], undefined);
+  def.handlinger.dagens(null, null, S);
+  assert.equal(S.spill.dagens, "2026-12-10");
+  assert.equal(S.spill.ovelse, false);
 });
 
 test("Bobla: the streak counts boards cleared day after day; a board not cleared ends it", () => {

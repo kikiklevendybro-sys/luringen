@@ -259,6 +259,17 @@ export default async function (t) {
   })()`);
   t.sjekk(Math.abs(stein[0] - 106) < 12 && Math.abs(stein[1] - 90) < 12 && Math.abs(stein[2] - 150) < 12, `Steinen er ikke tegnet på brettet (${stein})`);
   t.sjekk(!t.norsk || ((await t.tekst("#topp-tittel")).trim().toLowerCase() === "dagens bane" && /Bare første forsøk teller/.test(await t.tekst(".sl-statuskort"))), "Dagens bane sier ikke hva som teller");
+  // Only the first go counts, so the whole level shows before it: «Ready?» is a strip over the
+  // bottom row (no stones there, the first fruit is in the top rows), its line not cut off.
+  const stripe = await t.js(`(() => {
+    const l = document.querySelector(".sl-lerret").getBoundingClientRect();
+    const k = document.querySelector(".sl-status.stripe .sl-statuskort");
+    const p = k && k.querySelector("p");
+    if (!k) return null;
+    const r = k.getBoundingClientRect();
+    return { over: Math.round(l.bottom - l.height / 17 - r.top), helt: p.scrollWidth <= p.clientWidth + 1, inni: r.left >= l.left - 1 && r.right <= l.right + 1 };
+  })()`);
+  t.sjekk(stripe && stripe.over <= 1 && stripe.helt && stripe.inni, `«Klar?» på dagens bane dekker mer enn nederste rad, eller teksten er kuttet: ${JSON.stringify(stripe)}`);
   await t.bilde("dagens-klar");
   // Go, eat once, then straight into a stone: the day's result.
   await sett("sp.mat = { x: 9, y: 8, t: 0 }");

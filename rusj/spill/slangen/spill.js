@@ -450,6 +450,7 @@
       const c = Math.max(8, Math.floor(Math.min((w - 8) / B, (h - 8) / H_)));
       const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
       this.c = c;
+      this.flate.style.setProperty("--celle", c + "px"); // the «Ready?» strip on today's level is one row high
       this.lerret.style.width = c * B + "px";
       this.lerret.style.height = c * H_ + "px";
       this.lerret.width = Math.round(c * B * dpr);
@@ -805,10 +806,15 @@
     );
   }
 
+  // Past midnight, practice on yesterday's level must never open the new day's one counted go (by a
+  // swipe or a button meant for practice): home instead, where the new level waits behind its button.
+  const gammelDag = (sp) => !!(sp && sp.dagens && sp.dagens !== R.dag().tekst);
+
   // One swipe or arrow after a crash: a fresh snake with the same setup (on today's level: another
   // practice run), already on its way.
   function nyRunde(S, r) {
     const gml = S.spill;
+    if (gammelDag(gml)) return R.gaTil("hjem");
     if (gml && gml.dagens) nyDag(S);
     else {
       if (gml) S.oppsett = { fart: gml.fart, vegger: gml.vegger };
@@ -962,7 +968,7 @@
       // board and lets swipes through.
       const r = sp.resultat || { poeng: sp.poeng };
       el.hidden = false;
-      el.classList.remove("klar");
+      el.classList.remove("klar", "stripe");
       el.classList.add("over");
       // Away from the head: at the top when the snake crashed in the lower half.
       el.classList.toggle("oppe", sp.kropp[0][1] > H_ / 2);
@@ -980,10 +986,15 @@
     }
     el.hidden = false;
     el.classList.toggle("klar", sp.status === "klar");
-    // On today's level: one line on what counts. The day's run can't be started again from the pause.
-    const linje = sp.dagens ? (sp.ovelse ? R.t("Øving – den teller ikke.") : R.t("Dagens bane: Bare første forsøk teller.")) : sp.vegger ? "" : R.t("Uten vegger: Ut på én side, inn på den andre.");
-    el.innerHTML =
-      sp.status === "klar"
+    // Today's level: only the first go counts, so the whole level must show before it starts.
+    // «Ready?» shrinks to a strip over the bottom row (never stones there; the first fruit sits in
+    // the top rows) with one line on what counts. The day's run can't be started again from the pause.
+    const stripe = sp.status === "klar" && !!sp.dagens;
+    el.classList.toggle("stripe", stripe);
+    const linje = sp.vegger ? "" : R.t("Uten vegger: Ut på én side, inn på den andre.");
+    el.innerHTML = stripe
+      ? `<div class="sl-statuskort klar stripe"><p><b>${esc(R.t("Klar?"))}</b> ${esc(sp.ovelse ? R.t("Øving – den teller ikke.") : R.t("Bare første forsøk teller."))}<span class="vh"> ${esc(R.t("Sveip eller trykk på en pil for å starte."))}</span></p></div>`
+      : sp.status === "klar"
         ? `<div class="sl-statuskort klar"><p class="sl-stor">${esc(R.t("Klar?"))}</p><p>${esc(R.t("Sveip eller trykk på en pil for å starte."))}</p>${linje ? `<p class="sl-fri">${esc(linje)}</p>` : ""}</div>`
         : `<div class="sl-statuskort"><p class="etikett">${esc(R.t("Pause"))}</p><p class="sl-stor">${esc(R.t("Slangen venter"))}</p>${R.ui.knapp(R.t("Fortsett"), "fortsett-spill")}${sp.dagens && !sp.ovelse ? "" : R.ui.lenke(R.t("Start på nytt"), "ny")}</div>`;
   }
@@ -1142,23 +1153,20 @@
   // This edition's address (rusj.no/slangen/, rusj.no/en/hissy/ …)
   const ADRESSE = (document.querySelector('link[rel="canonical"]') || { href: "https://rusj.no/slangen/" }).href;
   const resTekst = (p) => R.flertall(p, "poeng", "poeng"); // on the front page (at most 14 characters)
-  // Dates in the edition's own words, from the date text alone.
-  const somDato = (tekst) => new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)), 12));
-  const datoFormat = (tekst, valg) => {
-    try {
-      return new Intl.DateTimeFormat(R.lokale, Object.assign({ timeZone: "UTC" }, valg)).format(somDato(tekst));
-    } catch (e) {
-      return tekst;
-    }
-  };
-  const langDato = (tekst) => datoFormat(tekst, { weekday: "long", day: "numeric", month: "long" }); // «tirsdag 8. desember»
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «onsdag 9. desember»
   const ukedag = (tekst) => {
-    const d = datoFormat(tekst, { weekday: "long" });
+    const d = ukedagNavn(tekst);
     return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
   };
   const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
   // Today's date as a little calendar page (the main button on home).
-  const kalender = (d) => `<span class="sl-kal" aria-hidden="true"><small>${esc(datoFormat(d.tekst, { month: "short" }).replace(/\.$/, "").slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
+  const kalender = (d) => `<span class="sl-kal" aria-hidden="true"><small>${esc(maned(d.tekst).slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
 
   // Seconds to the next level (midnight in the edition's time zone; 23 or 25 hours twice a year).
   function sekunderTilNy() {
@@ -1641,7 +1649,8 @@
       },
       igjen(el, e, S) {
         if (S.spill && S.spill.dagens) {
-          // Practice again on today's level (after midnight: today's new level instead).
+          // Practice again on today's level (after midnight: home, see gammelDag).
+          if (gammelDag(S.spill)) return R.gaTil("hjem");
           nyDag(S);
           return R.gaTil("spill");
         }
@@ -1667,6 +1676,7 @@
       dagens: (el, e, S) => R.gaTil(apneDagens(S)),
       // Practice on today's level once the day's run is done.
       ov(el, e, S) {
+        if (!S.daglig.dager[R.dag().tekst]) return R.gaTil("hjem"); // the screen is from before midnight
         const sp = dagensSpill(S);
         bytt(S, true);
         if (!sp || sp.ferdig) nyDag(S);
@@ -1694,5 +1704,5 @@
   }
 
   // For the tests (node:vm): the pure parts and the share texts.
-  window.Slangen.spill = { deler, bytt, nyDag, nyttSpill, dagDeling, rundeDeling, ferdigstill };
+  window.Slangen.spill = { deler, bytt, nyDag, nyttSpill, nyRunde, dagDeling, rundeDeling, ferdigstill };
 })();

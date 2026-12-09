@@ -1387,23 +1387,20 @@
   const stjerneRad = (n) => STJERNE.repeat(n) + "☆".repeat(3 - n); // sprak-ok
   // On the front page (at most 14 characters): «★★☆ 1 230» for a cleared board, else the points.
   const resTekst = (e) => (e.vunnet ? `${stjerneRad(e.stjerner)} ${R.tall(e.poeng)}` : R.flertall(e.poeng, "poeng", "poeng"));
-  // Dates in the edition's own words, from the date text alone.
-  const somDato = (tekst) => new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)), 12));
-  const datoFormat = (tekst, valg) => {
-    try {
-      return new Intl.DateTimeFormat(R.lokale, Object.assign({ timeZone: "UTC" }, valg)).format(somDato(tekst));
-    } catch (e) {
-      return tekst;
-    }
-  };
-  const langDato = (tekst) => datoFormat(tekst, { weekday: "long", day: "numeric", month: "long" }); // «onsdag 9. desember»
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10)))).getUTCDay()];
+  const langDato = (tekst) => `${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`; // «onsdag 9. desember»
   const ukedag = (tekst) => {
-    const d = datoFormat(tekst, { weekday: "long" });
+    const d = ukedagNavn(tekst);
     return d.charAt(0).toLocaleUpperCase(R.lokale) + d.slice(1);
   };
   const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
   // Today's date as a little calendar page (the main button on home).
-  const kalender = (d) => `<span class="bo-kal" aria-hidden="true"><small>${esc(datoFormat(d.tekst, { month: "short" }).replace(/\.$/, "").slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
+  const kalender = (d) => `<span class="bo-kal" aria-hidden="true"><small>${esc(maned(d.tekst).slice(0, 3))}</small><b>${Number(d.tekst.slice(8, 10))}</b></span>`;
 
   // Seconds to the next board (midnight in the edition's time zone; 23 or 25 hours twice a year).
   function sekunderTilNy() {
@@ -1906,7 +1903,9 @@
       },
       igjen(el, e, S) {
         const sp = S.spill;
-        // Practice again on today's board (after midnight: today's new board instead).
+        // Practice again on today's board. Past midnight, practice on yesterday's board must never
+        // open the new day's one counted go: home instead, where the new board waits.
+        if (sp && sp.modus === "dag" && sp.dagens !== R.dag().tekst) return R.gaTil("hjem");
         if (sp && sp.modus === "dag") nyDag(S);
         else if (sp && sp.modus === "brett") nyttSpill(S, "brett", sp.niva);
         else nyttSpill(S, "uendelig");
@@ -1927,6 +1926,7 @@
       dagens: (el, e, S) => R.gaTil(apneDagens(S)),
       // Practice on today's board once the day's run is done.
       ov(el, e, S) {
+        if (!S.daglig.dager[R.dag().tekst]) return R.gaTil("hjem"); // the screen is from before midnight
         const sp = dagensSpill(S);
         byttSpor(S, true);
         if (!sp || sp.ferdig) nyDag(S);

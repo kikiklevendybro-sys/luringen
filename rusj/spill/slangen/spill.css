@@ -195,6 +195,41 @@ html.sl-fast .skjerm {
   font-size: 1.35rem;
 }
 
+/* Today's level: only the first go counts, so the whole level shows before it starts. «Ready?»
+   is a strip over the bottom row only (no stones there; the first fruit sits in the top rows). */
+.sl-status.klar.stripe {
+  padding: 5px;
+}
+
+.sl-status.stripe .sl-statuskort {
+  width: 100%;
+  height: var(--celle, 18px);
+  align-content: center;
+  padding: 0 8px;
+  border-radius: 0 0 13px 13px;
+  box-shadow: inset 0 2px 0 var(--strek);
+  animation: sl-inn-stripe 0.35s ease-out both;
+}
+
+.sl-status.stripe p {
+  overflow: hidden;
+  font-size: min(0.86rem, calc(var(--celle, 18px) * 0.66));
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sl-status.stripe b {
+  color: var(--aksent);
+  font-weight: 900;
+}
+
+@keyframes sl-inn-stripe {
+  from {
+    opacity: 0;
+  }
+}
+
 .sl-statuskort p.sl-fri {
   color: var(--aksent);
   font-size: 0.88rem;
