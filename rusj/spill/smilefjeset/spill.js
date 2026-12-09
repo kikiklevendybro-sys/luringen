@@ -505,7 +505,7 @@
     const celler = Array.from({ length: FORSOK }, (_, i) => {
       const f = d.forsok[i];
       const ikon = f === "riktig" ? "✅" : f === "hint" ? "💡" : f === "feil" ? "❌" : "";
-      return `<li class="${f || "tom"}"><span aria-hidden="true">${ikon || i + 1}</span><span class="vh">${esc(R.t("Forsøk {n}: {hva}", { n: i + 1, hva: f ? navn[f] : R.t("ikke brukt") }))}</span></li>`;
+      return `<li class="${f || "tom"}"><span aria-hidden="true">${ikon}</span><span class="vh">${esc(R.t("Forsøk {n}: {hva}", { n: i + 1, hva: f ? navn[f] : R.t("ikke brukt") }))}</span></li>`;
     }).join("");
     return `<ol class="sf-forsok${klasse ? " " + klasse : ""}" aria-label="${esc(R.t("Forsøkene dine"))}">${celler}</ol>`;
   }
@@ -516,7 +516,7 @@
     const p = pakke(k.p);
     const hint = M.dagHint(d);
     return R.ui.storkort({
-      etikett: hint >= 1 ? `${p.ikon} ${p.navn}` : R.t("Dagens emoji-gåte"),
+      etikett: hint >= 1 ? `${p.ikon} ${p.navn}` : `❓ ${R.t("Ukjent pakke")}`,
       nr: R.t("Forsøk {n} av {av}", { n: Math.min(d.forsok.length + 1, FORSOK), av: FORSOK }),
       tekstHtml: `<span class="sf-emoji" role="img" aria-label="${esc(R.t("Emojiene: {emoji}", { emoji: k.e }))}">${esc(k.e)}</span>${hint >= 2 ? hintHtml(k, hint - 1) : ""}`,
       lengde: 20,
