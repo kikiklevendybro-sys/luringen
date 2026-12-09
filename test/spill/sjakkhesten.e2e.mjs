@@ -2,7 +2,9 @@
 // a reload mid-game, agree on a draw, then Scholar's mate with colours swapped; castling from a
 // saved position; threefold repetition; a clock running out; then games against the phone: it
 // answers within 2 s without freezing the page, «Angre» takes back its answer, and as black the
-// phone moves first. The board must fit above the dock on small phones.
+// phone moves first. The board must fit above the dock on small phones. First of all «Dagens
+// sjakkoppgave»: today's puzzle played to the mate (the solution from the page's own data), the
+// result with its share button, and a wrong move on the next try.
 // Runs in every edition (node test/rusj-e2e.mjs --sprak en sjakkhesten): the texts are checked in
 // Norwegian only (t.norsk); elsewhere the names, the state and the links (t.forside).
 import { join, resolve } from "node:path";
@@ -53,6 +55,95 @@ async function lastMed(t, endring) {
   await t.sov(300);
 }
 
+// The puzzle board: on the screen, above the dock, no sideways scrolling.
+async function oppgaveMal(t, navn) {
+  const mal = await t.js(`(() => {
+    const b = document.querySelector('.skjerm-oppgave .sh-brett').getBoundingClientRect();
+    const d = document.querySelector('.skjerm-oppgave .dokk').getBoundingClientRect();
+    return { brett: Math.round(b.bottom), bredde: Math.round(b.width), dokk: Math.round(d.top), over: document.documentElement.scrollWidth - window.innerWidth, scroll: document.documentElement.scrollHeight - window.innerHeight };
+  })()`);
+  t.sjekk(mal.over <= 0, `Oppgaven scroller sidelengs (${navn}): ${mal.over}px`);
+  t.sjekk(mal.brett <= mal.dokk + 1, `Oppgavebrettet havner bak dokken (${navn}): brett ${mal.brett}, dokk ${mal.dokk}`);
+  t.sjekk(mal.scroll <= 1, `Oppgaveskjermen scroller ${mal.scroll}px (${navn})`);
+  t.sjekk(mal.bredde >= 230, `Oppgavebrettet er bare ${mal.bredde}px (${navn})`);
+}
+
+// «Dagens sjakkoppgave»: home → today's puzzle → every move of the solution (the phone answers) →
+// mate → the result and its share button → home with the day's line. Then the same day once more
+// from a cleared log: a wrong move ends the try and shows the right one.
+async function dagensOppgave(t) {
+  t.sjekk(await t.finnes('.hjem-knapper .knapp[data-h="dagens"]'), "Dagens sjakkoppgave er ikke hovedknappen på hjem");
+  await t.bilde("hjem-dagens", true);
+  await t.klikk('.hjem-knapper [data-h="dagens"]');
+  await t.vent("document.querySelectorAll('.skjerm-oppgave .sh-rute').length === 64");
+  await t.sov(300);
+  const op = await t.js("(() => { const k = Rusj.S.oppgave.kode.split(' '); return { side: k[1], trekk: k.slice(2) }; })()");
+  t.sjekk(op.trekk.length % 2 === 1 && op.trekk.length <= 5, `Dagens oppgave har ${op.trekk.length} halvtrekk`);
+  // The board from the side to move (a1 bottom left for white, h8 for black).
+  t.sjekk((await t.js("document.querySelector('.skjerm-oppgave .sh-rute').dataset.v")) === (op.side === "w" ? "a8" : "h1"), "Oppgavebrettet er ikke snudd mot den som skal trekke");
+  const n = (op.trekk.length + 1) / 2;
+  if (t.norsk) t.sjekk(new RegExp(`${op.side === "w" ? "Hvit" : "Svart"} trekker – matt i ${n}`).test(await t.tekst("#skjerm h1")), `Overskriften sier ikke hvem som trekker: «${await t.tekst("#skjerm h1")}»`);
+  await t.bilde("oppgave-start");
+  await oppgaveMal(t, "start");
+  const PROMO = { q: 5, r: 4, b: 3, n: 2 };
+  for (let i = 0; i < op.trekk.length; i += 2) {
+    const u = op.trekk[i];
+    await t.klikk(rute(u.slice(0, 2)), 60);
+    await t.klikk(rute(u.slice(2, 4)), 200);
+    if (u.length === 5) await t.klikk(`#ark [data-h="forfrem"][data-v="${PROMO[u[4]]}"]`, 250);
+    if (i === 0) {
+      t.sjekk(await t.finnes(".sh-plasser i.ok"), "Det riktige trekket fikk ingen ✓");
+      if (n > 1) await t.bilde("oppgave-riktig");
+    }
+    if (i + 1 < op.trekk.length) await t.vent(`Rusj.S.oppgave.trekk.length === ${i + 2}`, 4000);
+  }
+  await t.vent("Rusj.S.oppgave.lost === true", 3000);
+  await t.sov(600);
+  t.sjekk(await t.finnes(".skjerm-oppgave .sh-stempel"), "«Sjakkmatt!» vises ikke på oppgavebrettet");
+  await t.bilde("oppgave-matt");
+  await t.klikk('.dokk [data-h="resultat"]');
+  await t.vent("document.querySelector('.skjerm-dagens')");
+  await t.sov(500);
+  t.sjekk(await t.finnes('.skjerm-dagens .dokk [data-h="del-dag"]'), "Resultatet mangler «Del resultatet»");
+  t.sjekk((await t.antall(".sh-dagrad i.ok")) === n, "Resultatet viser ikke en ✓ per trekk");
+  if (t.norsk) t.sjekk(/Løst!/.test(await t.tekst(".banner")), "Resultatet sier ikke «Løst!»");
+  const s = await t.tilstand();
+  const dato = Object.keys(s.daglig.dager)[0];
+  t.sjekk(s.daglig.dager[dato] && s.daglig.dager[dato].lost === true && s.daglig.rekke === 1, "Dagens løsning ble ikke logget");
+  await t.bilde("dagens-resultat", true);
+  // Home: the day's line, the share link, and the game as the main button again.
+  await t.klikk("#tilbake");
+  await t.vent("document.querySelector('.sh-daglinje')");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp[data-h="nytt"]'), "«Start spill» er ikke hovedknappen etter dagens oppgave");
+  t.sjekk(await t.finnes('.hjem-knapper [data-h="del-dag"]'), "Hjem mangler «Del» etter dagens oppgave");
+  await t.bilde("hjem-etter-dagens", true);
+  // «#dagens» the same day: the result, not a new try.
+  await t.js("location.hash = 'dagens'");
+  await t.vent("document.querySelector('.skjerm-dagens')", 3000);
+  await t.klikk("#tilbake");
+  // The same day again, with the log cleared: a wrong first move ends the try.
+  await lastMed(t, "(S) => { S.daglig = { dager: {}, rekke: 0, beste: 0, sistNr: 0 }; S.oppgave = null; }");
+  await t.klikk('.hjem-knapper [data-h="dagens"]');
+  await t.vent("document.querySelectorAll('.skjerm-oppgave .sh-rute').length === 64");
+  const feil = await t.js(`(() => { const p = Sjakkhesten.dagens.oppgaveParti(Rusj.S); const S = Sjakkhesten.Sjakk; return p.lovlige.map(S.uci).find((u) => u !== '${op.trekk[0]}' && u.length === 4); })()`);
+  await t.klikk(rute(feil.slice(0, 2)), 60);
+  await t.klikk(rute(feil.slice(2, 4)), 300);
+  const etter = await t.tilstand();
+  t.sjekk(etter.oppgave.ferdig && !etter.oppgave.lost && etter.oppgave.feil === feil, "Et feil trekk avsluttet ikke oppgaven");
+  t.sjekk(etter.oppgave.trekk.length === 0, "Det feile trekket ble spilt på brettet");
+  t.sjekk((await t.antall(".skjerm-oppgave .sh-rute.feil")) === 2 && (await t.antall(".skjerm-oppgave .sh-rute.hint")) === 2, "Feil og riktig trekk er ikke merket på brettet");
+  if (t.norsk) t.sjekk(/Ikke det beste trekket/.test(await t.tekst(".sh-oppgavestatus")), "Det står ikke «Ikke det beste trekket»");
+  await t.bilde("oppgave-feil");
+  await oppgaveMal(t, "feil");
+  await t.klikk('.dokk [data-h="resultat"]');
+  await t.vent("document.querySelector('.skjerm-dagens')");
+  await t.sov(400);
+  t.sjekk((await t.antall(".sh-dagrad i.feil")) === 1, "Resultatet viser ikke ✗ for det feile trekket");
+  await t.bilde("dagens-ikke-lost", true);
+  await t.klikk("#tilbake");
+  await t.vent("document.querySelector('.sh-daglinje')");
+}
+
 export default async function (t) {
   const flytt = async (fra, til, ms = 90) => {
     await t.klikk(rute(fra), 40);
@@ -65,6 +156,7 @@ export default async function (t) {
   // The kit's «install as app» tip opens 1.8 s after a finished game, also over the next one;
   // count it as already shown so it doesn't cover the screenshots.
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
+  await dagensOppgave(t);
   await t.klikk('[data-h="nytt"]');
   await t.bilde("oppsett-mobil", true);
   await t.klikk('[data-h="modus"][data-v="to"]');
