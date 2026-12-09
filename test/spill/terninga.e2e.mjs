@@ -333,4 +333,133 @@ export default async function (t) {
   t.sjekk(!kveld2 || !JSON.stringify(kveld2).includes("Robo"), "Mobilen skal ikke stå i Kveldens gjeng");
   await t.sov(400);
   await t.bilde("kaaring-mot-mobilen", true);
+
+  // ---------- «Dagens Yatzy»: one player, the day's dice, one counted game ----------
+  await t.start({ navn: ["Testspiller A"] });
+  await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
+  const dag = await t.js("Rusj.dag()");
+  const NOKKEL = t.nokkel("terninga.v1");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp[data-h="dagens"] .tg-kal'), "Dagens Yatzy er ikke hovedknappen på hjemskjermen");
+  t.sjekk(!t.norsk || /Dagens Yatzy/.test(await t.tekst('[data-h="dagens"]')), "Hovedknappen heter ikke «Dagens Yatzy»");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp-2[data-h="nytt"]'), "«Nytt spill» mangler ved siden av dagens Yatzy");
+  await t.bilde("dagens-hjem");
+  // An ordinary game first: it waits while today's Yatzy is played.
+  await t.klikk('[data-h="nytt"]');
+  await t.klikk('[data-h="start"]');
+  await t.vent("document.querySelector('#tg-brett')");
+  await kast();
+  await t.klikk('[data-h="sett"].mulig', 60);
+  await t.vent(`JSON.parse(localStorage.getItem("${NOKKEL}")).spill.kast === 0 && !document.querySelector('#skjerm .tg-felt.ny')`, 5000);
+  await t.klikk("#tilbake");
+  t.sjekk((await t.finnes('.hjem-knapper .knapp[data-h="fortsett"]')) && (await t.finnes('.hjem-knapper .knapp-2[data-h="dagens"]')), "Med et spill i gang skal «Fortsett» være hovedknappen og dagens Yatzy ligge under");
+  await t.bilde("dagens-hjem-med-spill");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('#tg-brett') && Rusj.S.spill.dagens");
+  s = await t.tilstand();
+  t.sjekk(s.spill.dagens === dag.tekst && s.spill.antall === 1 && s.spill.variant === "vanlig" && s.spill.kast === 0, `Dagens Yatzy ble ikke satt opp riktig: ${JSON.stringify({ dagens: s.spill.dagens, antall: s.spill.antall, variant: s.spill.variant })}`);
+  t.sjekk(s.parkert && !s.parkert.dagens && Object.keys(s.parkert.kort[0]).length === 1, "Det vanlige spillet ble ikke tatt vare på");
+  t.sjekk((await t.antall('[data-h="sett"]')) === 15 && (await t.finnes(".tg-hode.dag .tg-kal")), "Dagens Yatzy skal ha 15 felt og dagens dato i hodet");
+  t.sjekk(!t.norsk || /Dagens Yatzy/.test(await t.tekst("#skjerm h1")), "Overskriften sier ikke «Dagens Yatzy»");
+  await t.bilde("dagens-start");
+  // The day's dice: throw 1 of turn 0, then two dice held and throw 2 in the other places.
+  const dagKast = (tur, k) => t.js(`RusjTerninga.dagKast(${JSON.stringify(dag.tekst)}, ${tur}, ${k})`);
+  const k1 = await dagKast(0, 1);
+  await kast();
+  s = await t.tilstand();
+  t.sjekk(JSON.stringify(s.spill.terninger) === JSON.stringify(k1) && (await topp()) === k1.join(), `Første kast ga ${s.spill.terninger} (dagens: ${k1}), toppen viser ${await topp()}`);
+  await t.klikk('[data-h="hold"][data-v="0"]', 60);
+  await t.klikk('[data-h="hold"][data-v="3"]', 60);
+  await t.sov(300);
+  await kast();
+  const k2 = await dagKast(0, 2);
+  s = await t.tilstand();
+  const ventet = [k1[0], k2[1], k2[2], k1[3], k2[4]];
+  t.sjekk(JSON.stringify(s.spill.terninger) === JSON.stringify(ventet), `Andre kast ga ${s.spill.terninger}, ventet ${ventet}`);
+  await t.bilde("dagens-kast");
+  // A reload mid-turn: the same dice, holds and roll count.
+  await t.lastSide(t.side, "document.querySelector('#tg-brett')");
+  s = await t.tilstand();
+  t.sjekk(s.spill.dagens === dag.tekst && JSON.stringify(s.spill.terninger) === JSON.stringify(ventet) && s.spill.kast === 2, "Omlasting mistet dagens Yatzy");
+  await t.klikk('[data-h="sett"].mulig', 60);
+  await t.vent(`JSON.parse(localStorage.getItem("${NOKKEL}")).spill.kast === 0 && !document.querySelector('#skjerm .tg-felt.ny')`, 5000);
+  let felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").terninga`);
+  t.sjekk(felles && felles.pagar && felles.pagar.nr === dag.nr && !felles.nr, `Forsiden får ikke vite at dagens Yatzy er i gang (${JSON.stringify(felles)})`);
+  // Back home and on again: the next turn's first throw is the day's too.
+  await t.klikk("#tilbake");
+  t.sjekk(!t.norsk || /Fortsett dagens Yatzy/.test(await t.tekst('[data-h="dagens"]')), "Hjem tilbyr ikke å fortsette dagens Yatzy");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('#tg-brett') && Rusj.S.spill.dagens");
+  await kast();
+  s = await t.tilstand();
+  t.sjekk(JSON.stringify(s.spill.terninger) === JSON.stringify(await dagKast(1, 1)), "Andre runde kom ikke fra dagens terninger");
+  // The rest quickly (reduced motion): throw once, take the first box that scores.
+  await t.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  for (let n = 0; n < 40; n++) {
+    s = await t.tilstand();
+    if (Object.keys(s.spill.kort[0]).length === 15) break;
+    if (s.spill.kast === 0) await kast();
+    await t.klikk('[data-h="sett"].mulig', 60);
+    await t.vent(`(() => { const sp = JSON.parse(localStorage.getItem("${NOKKEL}")).spill; return sp.kast === 0 || Object.keys(sp.kort[0]).length === 15; })()`, 4000);
+    await t.vent("!document.querySelector('#skjerm .tg-felt.ny')", 4000);
+  }
+  await t.vent("document.querySelector('[data-h=\"kaaring\"]')", 5000);
+  s = await t.tilstand();
+  const dagTotal = await t.js(`RusjTerninga.summer("vanlig", ${JSON.stringify(s.spill.kort[0])}).total`);
+  t.sjekk(!t.norsk || /Se resultatet/.test(await t.tekst('[data-h="kaaring"]')), "Den fulle blokka skal ha «Se resultatet»");
+  await t.klikk('[data-h="kaaring"]');
+  await t.vent("document.querySelector('.skjerm-dagens')", 8000);
+  await t.send("Emulation.setEmulatedMedia", { features: [] });
+  await t.sov(700);
+  let alt = await t.tilstand();
+  const e = alt.daglig.dager[dag.tekst];
+  t.sjekk(e && e.poeng === dagTotal && e.full && alt.daglig.rekke === 1 && alt.daglig.rekord === dagTotal, `Dagens Yatzy ble ikke lagret som dagens resultat: ${JSON.stringify(alt.daglig)}`);
+  t.sjekk(!alt.rekord.vanlig, "Dagens Yatzy ga rekord på mobilen");
+  felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").terninga`);
+  t.sjekk(felles && felles.nr === dag.nr && felles.vunnet === true && felles.rekke === 1 && felles.res.startsWith(String(dagTotal)), `Forsiden får ikke resultatet (${JSON.stringify(felles)})`);
+  t.sjekk(/^\d\d:\d\d:\d\d$/.test(await t.tekst(".tg-nedtelling b")) && (await t.tekst(".tg-sluttpoeng b")).trim() === String(dagTotal) && (await t.finnes(".skjerm-dagens .tg-tabell")), "Resultatet mangler poeng, nedtelling eller blokka");
+  t.sjekk(await t.finnes(`.dokk a.lenke[href="${t.forside}"]`), "Resultatet mangler «Alle spill»");
+  await t.bilde("dagens-resultat", true);
+  // Share: the date, the points (and bonus/Yatzy), the challenge link – no dice, no name.
+  await t.js("window.__delt = null; navigator.canShare = () => false; navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 300);
+  const delt = await t.js("window.__delt");
+  const delTekst = delt ? `${delt.text || ""}` : "";
+  t.sjekk((t.norsk ? new RegExp(`Terninga · Dagens Yatzy \\d+\\.\\d+ · ${dagTotal} poeng`) : new RegExp(`\\d+/\\d+ · ${dagTotal} `)).test(delTekst) && delt.url.endsWith("/#utfordring"), `«Del resultatet» deler feil (${JSON.stringify(delt)})`);
+  t.sjekk(!delTekst.includes("Testspiller") && !/[⚀-⚅]/u.test(delTekst), "Delingen har navn eller terninger");
+  await t.js("window.__delt = null; navigator.canShare = (d) => !!(d && d.files && d.files.length); navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 100);
+  await t.vent("window.__delt", 5000);
+  const kort = await t.js(`(async () => {
+    const d = window.__delt;
+    const f = d.files && d.files[0];
+    if (!f) return { feil: "ingen fil" };
+    const bm = await createImageBitmap(f);
+    const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+    return { type: f.type, b: bm.width, h: bm.height, tekst: d.text, b64 };
+  })()`);
+  t.sjekk(kort && kort.type === "image/png" && kort.b === 1080 && kort.h === 1350 && kort.tekst.endsWith("#utfordring"), `Delingskortet er ikke en PNG på 1080×1350 med lenken: ${JSON.stringify({ ...kort, b64: undefined })}`);
+  // DELKORT=<folder>: keep the card to look at.
+  if (kort && kort.b64 && process.env.DELKORT) {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.DELKORT, { recursive: true });
+    writeFileSync(`${process.env.DELKORT}/terninga-dagens-${t.sprak}.png`, Buffer.from(kort.b64, "base64"));
+  }
+  // Home: the result and «Del» instead of a new try; the ordinary game still waits.
+  await t.klikk('.dokk [data-h="tilbake"]');
+  await t.vent("document.querySelector('.tg-daglinje')");
+  t.sjekk((t.norsk ? new RegExp(`✓ Dagens Yatzy: ${dagTotal} poeng`) : new RegExp(`✓ .*${dagTotal}`)).test(await t.tekst(".tg-daglinje")) && (await t.finnes('.hjem-knapper [data-h="del-dag"]')) && (await t.finnes(".tg-nedtelling b")), "Hjem viser ikke dagens resultat med «Del»");
+  t.sjekk(!(await t.finnes('.hjem-knapper .knapp[data-h="dagens"], .hjem-knapper .knapp-2[data-h="dagens"]')) && (await t.finnes('.hjem-knapper .knapp[data-h="fortsett"]')), "Hjem tilbyr et nytt forsøk, eller det vanlige spillet er borte");
+  await t.bilde("dagens-hjem-ferdig");
+  await t.klikk('.hjem-knapper .lenke[data-h="dagens"]');
+  await t.vent("document.querySelector('.skjerm-dagens')");
+  alt = await t.tilstand();
+  t.sjekk(alt.spill.dagens === dag.tekst && alt.spill.ferdig && alt.daglig.dager[dag.tekst].poeng === dagTotal, "«Se resultatet» startet et nytt forsøk");
+  // #dagens after a reload: the day's result again.
+  await t.lastSide(t.side + "#dagens", "document.querySelector('.skjerm-dagens')");
+  t.sjekk((await t.tekst(".tg-sluttpoeng b")).trim() === String(dagTotal), "#dagens åpnet ikke dagens resultat");
+  await t.klikk("#tilbake");
+  await t.klikk('[data-h="fortsett"]');
+  await t.vent("document.querySelector('#tg-brett')");
+  s = await t.tilstand();
+  t.sjekk(!s.spill.dagens && Object.keys(s.spill.kort[0]).length === 1, "«Fortsett» gikk ikke tilbake til det vanlige spillet");
 }

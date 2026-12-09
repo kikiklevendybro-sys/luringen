@@ -2,8 +2,10 @@
 // again, a guess with its pins, the keyboard (digits, Backspace, Enter), a hint that fits, a reload
 // and back + «Fortsett», the code cracked, its record, sticker and a share without the code. Two
 // players: each makes a code behind a «give the phone to» gate, cracks the other's, and the one
-// with fewer guesses wins. Last: hard (five pegs, eight colours) fits the screen with nothing to
-// scroll. Runs in every edition: texts are checked in Norwegian only (t.norsk).
+// with fewer guesses wins. Then hard (five pegs, eight colours) fits the screen with nothing to
+// scroll. Last, «Dagens kode»: the big button, the day's code from the date beside the ordinary game,
+// cracked, the result, a share without the code, and home with the result and «Del» instead of a
+// new try. Runs in every edition: texts are checked in Norwegian only (t.norsk).
 export default async function (t) {
   const pause = () => t.sov(420);
   const S = () => t.tilstand();
@@ -21,7 +23,8 @@ export default async function (t) {
 
   await t.start();
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
-  t.sjekk(!t.norsk || /Knekk koden · middels/.test(await t.tekst(".hjem-knapper .knapp")), "Hjemskjermen starter ikke mot mobilen på middels");
+  t.sjekk(!t.norsk || /Knekk koden · middels/.test(await t.tekst('.hjem-knapper [data-h="nytt"]')), "Hjemskjermen starter ikke mot mobilen på middels");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp.stor[data-h="dagens"] .ls-kal'), "Dagens kode er ikke hovedknappen på hjemskjermen");
   await t.bilde("hjem");
 
   // ----- Setup: against the phone, easy -----
@@ -191,4 +194,97 @@ export default async function (t) {
     t.sjekk(m.palett.bottom <= m.h && m.sjekk.bottom <= m.h && m.las.top >= 0, `${m.w}×${m.h}: noe går utenfor skjermen`);
   }
   await t.bilde("vanskelig");
+
+  // ----- «Dagens kode»: middels, the same code for everyone today, one counted game -----
+  await t.start({ navn: ["Testspiller A"] });
+  await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
+  const dag = await t.js("Rusj.dag()");
+  const dagKode = await t.js(`Lasesmeden.dagKode(${JSON.stringify(dag.tekst)})`);
+  t.sjekk(!t.norsk || /Dagens kode/.test(await t.tekst('[data-h="dagens"]')), "Hovedknappen heter ikke «Dagens kode»");
+  await t.bilde("dagens-hjem");
+  // An ordinary game first: it waits while today's code is played.
+  await t.klikk('.hjem-knapper [data-h="nytt"]');
+  await t.vent("document.querySelector('.ls-spill')");
+  await pause();
+  const vanlig = (await S()).spill;
+  await leggInn([0, 1, 2, 3].map(() => (vanlig.runder[0].kode[0] + 1) % 6)); // the first peg is wrong: never the code
+  await t.klikk('.dokk [data-h="sjekk"]');
+  await t.klikk("#tilbake");
+  t.sjekk((await t.finnes('.hjem-knapper .knapp[data-h="fortsett"]')) && (await t.finnes('.hjem-knapper .knapp-2[data-h="dagens"]')), "Med et spill i gang skal «Fortsett» være hovedknappen og dagens kode ligge under");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('.ls-spill') && Rusj.S.spill.modus === 'dag'");
+  await pause();
+  alt = await S();
+  t.sjekk(alt.spill.dagens === dag.tekst && alt.spill.niva === 2 && JSON.stringify(alt.spill.runder[0].kode) === JSON.stringify(dagKode), "Dagens kode kommer ikke fra datoen, eller er ikke på middels");
+  t.sjekk(alt.parkert && alt.parkert.modus === "mobil" && alt.parkert.runder[0].gjett.length === 1, "Det vanlige spillet ble ikke tatt vare på");
+  t.sjekk((await t.antall(".ls-velg")) === 6 && (await t.antall(".ls-plass")) === 4 && (await t.antall(".ls-skjult")) === 4, "Dagens kode har ikke fire plasser, seks knapper og en skjult kode");
+  t.sjekk(!t.norsk || /Dagens kode/.test(await t.tekst(".ls-daghvem")), "Spillet sier ikke at det er dagens kode");
+  await t.bilde("dagens-start");
+  // A miss, then back: the front page knows it is under way, and home offers to continue.
+  const bom = [(dagKode[0] + 1) % 6, ...dagKode.slice(1)]; // three right, one wrong
+  await leggInn(bom);
+  await t.klikk('.dokk [data-h="sjekk"]');
+  await t.bilde("dagens-forsok");
+  await t.klikk("#tilbake");
+  let felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").lasesmeden`);
+  t.sjekk(felles && felles.pagar && felles.pagar.nr === dag.nr && !felles.nr, `Forsiden får ikke vite at dagens kode er i gang (${JSON.stringify(felles)})`);
+  t.sjekk(!t.norsk || /Fortsett dagens kode/.test(await t.tekst('[data-h="dagens"]')), "Hjem tilbyr ikke å fortsette dagens kode");
+  // Back in after a reload, and cracked with the keyboard.
+  await t.lastSide(t.side + "#dagens", "document.querySelector('.ls-spill')");
+  await pause();
+  t.sjekk((await S()).spill.runder[0].gjett.length === 1, "Omlasting mistet forsøket på dagens kode");
+  await t.js("document.activeElement && document.activeElement.blur()");
+  for (const f of dagKode) await tast(String(f + 1));
+  await tast("Enter");
+  await t.vent("document.querySelector('.skjerm-dagens')", 8000);
+  await t.sov(700);
+  alt = await S();
+  const e = alt.daglig.dager[dag.tekst];
+  t.sjekk(e && e.lost && e.forsok === 2 && e.svar.length === 2 && e.svar[1] === 40 && alt.daglig.rekke === 1 && alt.daglig.rekord === 2, `Dagens kode ble ikke lagret som dagens resultat: ${JSON.stringify(alt.daglig)}`);
+  t.sjekk(!alt.rekord[2], "Dagens kode ga rekord mot mobilen");
+  felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").lasesmeden`);
+  t.sjekk(felles && felles.nr === dag.nr && felles.vunnet === true && felles.rekke === 1 && felles.res === "2/10", `Forsiden får ikke resultatet (${JSON.stringify(felles)})`);
+  t.sjekk(/^\d\d:\d\d:\d\d$/.test(await t.tekst(".ls-nedtelling b")) && (await t.antall(".ls-fasit .ls-knapp")) === 4 && (await t.antall(".ls-historikk .ls-rad")) === 2, "Resultatet mangler koden, forsøkene eller nedtellingen");
+  t.sjekk(await t.finnes(`.dokk a.lenke[href="${t.forside}"]`), "Resultatet mangler «Alle spill»");
+  await t.bilde("dagens-resultat", true);
+  // Share: the date, the guesses and the lock's answers, the challenge link – never the code.
+  await t.js("window.__delt = null; navigator.canShare = () => false; navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 300);
+  const dagDelt = await t.js("window.__delt");
+  const dagTekst = dagDelt ? `${dagDelt.text || ""}` : "";
+  t.sjekk((t.norsk ? /Låsesmeden · Dagens kode \d+\.\d+ · 2\/10/ : / · 2\/10/).test(dagTekst) && /🟢🟢🟢🟢/u.test(dagTekst) && dagDelt.url.endsWith("/#utfordring"), `«Del resultatet» deler feil (${JSON.stringify(dagDelt)})`);
+  t.sjekk(!dagTekst.includes("Testspiller") && !/[🔴🟦🔺]/u.test(dagTekst), "Delingen har navn eller knappene");
+  await t.js("window.__delt = null; navigator.canShare = (d) => !!(d && d.files && d.files.length); navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 100);
+  await t.vent("window.__delt", 5000);
+  const kort = await t.js(`(async () => {
+    const d = window.__delt;
+    const f = d.files && d.files[0];
+    if (!f) return { feil: "ingen fil" };
+    const bm = await createImageBitmap(f);
+    const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+    return { type: f.type, b: bm.width, h: bm.height, tekst: d.text, b64 };
+  })()`);
+  t.sjekk(kort && kort.type === "image/png" && kort.b === 1080 && kort.h === 1350 && kort.tekst.endsWith("#utfordring"), `Delingskortet er ikke en PNG på 1080×1350 med lenken: ${JSON.stringify({ ...kort, b64: undefined })}`);
+  // DELKORT=<folder>: keep the card to look at.
+  if (kort && kort.b64 && process.env.DELKORT) {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.DELKORT, { recursive: true });
+    writeFileSync(`${process.env.DELKORT}/lasesmeden-dagens-${t.sprak}.png`, Buffer.from(kort.b64, "base64"));
+  }
+  // Home: the result and «Del» instead of a new try; the ordinary game still waits.
+  await t.klikk('.dokk [data-h="tilbake"]');
+  await t.vent("document.querySelector('.ls-daglinje')");
+  t.sjekk((t.norsk ? /✓ Dagens kode: knekt på 2 forsøk/ : /✓ .*2/).test(await t.tekst(".ls-daglinje")) && (await t.finnes('.hjem-knapper [data-h="del-dag"]')) && (await t.finnes(".ls-nedtelling b")), "Hjem viser ikke dagens resultat med «Del»");
+  t.sjekk(!(await t.finnes('.hjem-knapper .knapp[data-h="dagens"], .hjem-knapper .knapp-2[data-h="dagens"]')) && (await t.finnes('.hjem-knapper .knapp[data-h="fortsett"]')), "Hjem tilbyr et nytt forsøk, eller det vanlige spillet er borte");
+  await t.bilde("dagens-hjem-ferdig");
+  // #dagens after a reload: the day's result again, not a new try.
+  await t.lastSide(t.side + "#dagens", "document.querySelector('.skjerm-dagens')");
+  alt = await S();
+  t.sjekk(alt.daglig.dager[dag.tekst].forsok === 2 && (await t.antall(".ls-fasit .ls-knapp")) === 4, "#dagens åpnet ikke dagens resultat");
+  await t.klikk("#tilbake");
+  await t.klikk('[data-h="fortsett"]');
+  await t.vent("document.querySelector('.ls-spill')");
+  alt = await S();
+  t.sjekk(alt.spill.modus === "mobil" && alt.spill.runder[0].gjett.length === 1, "«Fortsett» gikk ikke tilbake til det vanlige spillet");
 }

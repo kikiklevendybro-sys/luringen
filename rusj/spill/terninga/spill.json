@@ -2,35 +2,35 @@
   "id": "terninga",
   "navn": "Terninga",
   "undertittel": "Yatzy",
-  "beskrivelse": "Gratis Yatzy på norsk: fem terninger, tre kast og hele blokka på mobilen. Spill alene, sammen eller mot mobilen – med fem eller seks terninger.",
+  "beskrivelse": "Gratis Yatzy på norsk: fem terninger, tre kast og hele blokka på mobilen. Spill alene, sammen eller mot mobilen – og dagens Yatzy, likt for alle.",
   "kort": "Fem terninger, tre kast – og jakten på Yatzy.",
   "spillere": [1, 6],
   "alder": 7,
   "minutter": [10, 40],
   "mobiler": "en",
-  "tagger": ["klassiker", "familie"],
+  "tagger": ["klassiker", "familie", "daglig"],
   "rekkefolge": 33,
   "farge": "#ff5e6c",
   "motMobilen": true,
   "terninger": true,
   "nett": true,
-  "sok": ["yatzy", "yahtzee", "maxi yatzy", "terninger", "terningspill", "poengblokk", "yatzy mot data"],
+  "sok": ["yatzy", "yahtzee", "maxi yatzy", "terninger", "terningspill", "poengblokk", "yatzy mot data", "dagens yatzy", "daglig yatzy"],
   "i18n": {
     "en": {
       "navn": "Dicey",
       "undertittel": "Five-dice game",
       "kort": "Five dice, three rolls – Scandinavian scoring with pairs and a bonus.",
-      "beskrivelse": "Free five-dice game with Scandinavian scoring: three rolls, pairs, straights and a full scorecard. Play solo, together or against the phone.",
+      "beskrivelse": "Free five-dice game with Scandinavian scoring: three rolls, pairs, straights and a full scorecard. Play solo, together, against the phone – or today's dice.",
       "slug": "dicey",
-      "sok": ["yahtzee", "yatzy", "dice game", "five dice", "dice", "scorecard", "score sheet", "maxi yatzy", "yacht dice", "scandinavian yatzy"]
+      "sok": ["yahtzee", "yatzy", "dice game", "five dice", "dice", "scorecard", "score sheet", "maxi yatzy", "yacht dice", "scandinavian yatzy", "daily dice", "today's dice", "daily yatzy"]
     },
     "da": {
       "navn": "Terningen",
       "undertittel": "Yatzy",
       "kort": "Fem terninger, tre kast – og jagten på Yatzy.",
-      "beskrivelse": "Gratis Yatzy på dansk: fem terninger, tre kast og hele blokken på mobilen. Spil alene, sammen eller mod mobilen – med fem eller seks terninger.",
+      "beskrivelse": "Gratis Yatzy på dansk: fem terninger, tre kast og hele blokken på mobilen. Spil alene, sammen eller mod mobilen – og dagens Yatzy, ens for alle.",
       "slug": "terningen",
-      "sok": ["yatzy", "yahtzee", "maxi yatzy", "terninger", "terningespil", "yatzyblok", "yatzy online", "yatzy mod computeren"]
+      "sok": ["yatzy", "yahtzee", "maxi yatzy", "terninger", "terningespil", "yatzyblok", "yatzy online", "yatzy mod computeren", "dagens yatzy", "daglig yatzy"]
     }
   }
 }
