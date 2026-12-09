@@ -1075,6 +1075,10 @@
   // its turns pass (they still count down «one more turn each»), its grid stays on the table out of
   // play, and it drops out of the results.
   const hullRng = (fro) => (k) => R.rng(((fro >>> 0) ^ R.hash("golfballen:" + k)) >>> 0);
+  // The room's list holds 2000 moves. Five or more playing nine holes can come near it: from 1700
+  // moves the next hole is not dealt, and the match goes to «Kåringen» (sp.forLang). Two to four
+  // never stop early, exactly as before, so they agree with phones that have the old page.
+  const NETT_TAK = 1700;
   let bygget = false; // the match was just rebuilt from the room's list (see etter)
 
   // Skip the turns of seats that left, as if each had passed (the same on every phone).
@@ -1145,6 +1149,12 @@
       const live = !okt.gjenspill && S.skjerm === "spill";
       if ("hull" in t) {
         if (!hullFerdig(sp) || kampFerdig(sp) || t.hull !== sp.hullNr + 1) return;
+        if (sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_TAK) {
+          sp.ferdig = true;
+          sp.forLang = true;
+          if (live) R.gaTil("slutt");
+          return;
+        }
         nyttHull(S, hullRng(okt.fro));
         hoppUte(sp);
         if (hullFerdig(sp)) ferdigHull(S, !live);
@@ -1395,6 +1405,7 @@
           const rader = inne(sp).sort((a, b) => summer[a] - summer[b]);
           return `
             ${R.ui.banner({ tittel, etikett, tekst, stemning: mobilVant || !hull ? "lei" : "jubel" })}
+            ${sp.forLang ? `<p class="hjelp gb-forlang">${esc(R.t("Kampen ble for lang for rommet, så den sluttet etter dette hullet."))}</p>` : ""}
             <ol class="gb-plasser" aria-label="${esc(R.t("Resultatet"))}">${rader
               .map((p) => `<li class="${summer[p] === best && hull ? "best" : ""}"><span class="gb-nr">${1 + rader.filter((q) => summer[q] < summer[p]).length}</span>${avatar(sp, p)}<b>${esc(navn(sp, p))}</b><span class="gb-sum">${esc(medFortegn(summer[p]))}</span></li>`)
               .join("")}</ol>

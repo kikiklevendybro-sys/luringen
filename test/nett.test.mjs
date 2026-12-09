@@ -2717,6 +2717,55 @@ test("Golfballen: eight phones – a draw pile that runs out is made from the di
   assert.notDeepEqual(somJson(r2.tlf[0].S.spill.r.stokk), somJson(sp().r.stokk));
 });
 
+test("Golfballen: with five or more, a match that nears the room's 2000 moves goes to «Kåringen» at the next hole (from 1700); two to four play on as before", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  // One hole played, then the room's list filled with moves the game ignores (the hole is over)
+  // until «Neste hull» comes as move number `nr`.
+  const tilHull2 = (n, nr, sprak) => {
+    const r = rom("golfballen", n, { var: "fire", hull: 9, toer: true }, 20261115, 1, sprak ? { sprak } : {});
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    let rnd = 9;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let steg = 0; steg < 5000 && sp().r.fase !== "ferdig"; steg++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    assert.equal(sp().r.fase, "ferdig");
+    assert.ok(r.logg.length < nr, `${r.logg.length} moves in the first hole`);
+    while (r.logg.length < nr) r.trekk(r.logg.length % n, { x: 1 });
+    r.trekk(1, { hull: 2 });
+    return { r, a, sp };
+  };
+  for (const n of [5, 8]) {
+    // Move 1700: the match is over after hole 1, on every phone and on a late one.
+    const { r, a, sp } = tilHull2(n, 1700);
+    assert.ok(sp().ferdig && sp().forLang, `${n}: the match went on`);
+    assert.equal(sp().hullNr, 1);
+    assert.ok(a.def.nett.ferdig(a.S));
+    assert.equal(a.def.nett.skjerm(a.S), "slutt");
+    assert.equal(a.def.nett.tur(a.S), null);
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(n - 1));
+    const html = a.def.skjermer.slutt.vis(a.S);
+    assert.match(html, /Kampen ble for lang for rommet, så den sluttet etter dette hullet\./);
+    assert.equal((html.match(/<li /g) || []).length, n, "everyone in the result");
+    // Moves after that change nothing.
+    const for_ = JSON.stringify(sp());
+    r.trekk(2, { hull: 2 });
+    r.trekk(sp().r.tur, { trekk: 1 });
+    assert.equal(JSON.stringify(sp()), for_);
+    // Move 1699: hole 2 is dealt as always.
+    const f = tilHull2(n, 1699);
+    assert.ok(!f.sp().ferdig && !f.sp().forLang && f.sp().hullNr === 2 && f.sp().r.fase !== "ferdig");
+  }
+  // Two to four: never stopped early (the same as phones with the old page).
+  for (const n of [2, 4]) {
+    const { sp } = tilHull2(n, 1900);
+    assert.ok(!sp().ferdig && !sp().forLang && sp().hullNr === 2, `${n}: stopped`);
+  }
+  // The line in the other editions.
+  assert.match(tilHull2(6, 1750, "en").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "en").a.S), /The match got too long for the room, so it ended after this hole\./);
+  assert.match(tilHull2(6, 1750, "da").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "da").a.S), /Kampen blev for lang til rummet, så den sluttede efter dette hul\./);
+});
+
 // ---------- The free-text games: everyone writes on their own phone ----------
 
 // What R.nett.tekst makes of a long answer with control and direction characters.
