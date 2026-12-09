@@ -151,7 +151,7 @@ test("Slangen: the first run of the day counts, the rest is practice; its best i
   assert.equal(def.vedHash(S, "dagens"), "dagens");
 });
 
-test("Slangen: past midnight, practice never starts the new day's counted go – not by a swipe, not by a button", () => {
+test("Slangen: past midnight, practice never starts the new day's counted go – not by a swipe, not by a button, not by «Start på nytt»", () => {
   const { S, window, def, R } = side("slangen", new Map(), { dag: "2026-12-08" });
   const G = window.Slangen.spill;
   G.nyDag(S);
@@ -182,6 +182,12 @@ test("Slangen: past midnight, practice never starts the new day's counted go –
   assert.equal(S.spill, ovelse);
   R.gaTil("dagens");
   def.handlinger.ov(null, null, S);
+  assert.equal(S.skjerm, "hjem");
+  assert.equal(S.spill, ovelse);
+  // «Start på nytt» on the pause card of a practice run paused over midnight: home as well.
+  R.gaTil("spill");
+  S.spill.status = "pause";
+  def.handlinger.ny(null, null, S);
   assert.equal(S.skjerm, "hjem");
   assert.equal(S.spill, ovelse);
   // From home, today's new level: the first go, waiting for its first swipe.

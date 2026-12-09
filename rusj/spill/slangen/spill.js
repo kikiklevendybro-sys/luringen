@@ -1668,6 +1668,8 @@
       ny(el, e, S) {
         const sp = S.spill;
         if (sp && sp.dagens && !sp.ovelse) return;
+        // A practice run paused over midnight: home, never the new day's counted go (see gammelDag).
+        if (gammelDag(sp)) return R.gaTil("hjem");
         if (sp && sp.dagens) nyDag(S);
         else nyttSpill(S);
         R.gaTil("spill");
