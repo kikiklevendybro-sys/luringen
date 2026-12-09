@@ -74,6 +74,22 @@ test("question numbers never move: the first edition keeps 0–101 (family, then
   assert.deepEqual(js(B.nummerer([["f0", "f1", "f2"], ["v0", "v1"]], [[2, 1]])), [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1]]);
 });
 
+test("a room deals from its wave's questions, so a phone with an old page deals the same ones", () => {
+  // An old page shuffles range(72) (family) or range(102) (with grown-up) with the room's seed; a room
+  // of the first wave gives every new page exactly those lists.
+  for (const mappe of Object.values(MAPPER)) {
+    const nr = js(B.nummerer([les(mappe, "familie"), les(mappe, "voksen")], B.BOLGER));
+    const alle = nr.map((_, k) => k);
+    assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, 0, false)), alle.slice(0, 72), `${mappe}: first wave, family`);
+    assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, 0, true)), alle.slice(0, 102), `${mappe}: first wave, with grown-up`);
+    const siste = B.BOLGER.length - 1;
+    assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, siste, true)), alle, `${mappe}: the newest wave has every question`);
+    assert.deepEqual(js(B.nettNumre(nr, B.BOLGER, siste, false)), alle.filter((k) => nr[k][0] === 0), `${mappe}: the newest wave, family only`);
+  }
+  // Rooms keep the first wave until the rooms Worker turns pages from before the kit's check away.
+  assert.equal(B.NETT_BOLGE, 0);
+});
+
 test("answers are cleaned: one line, trimmed, at most 80 characters, never half an emoji", () => {
   assert.equal(B.rens("  hei   på\n deg  "), "hei på deg");
   assert.equal(B.rens(""), "");
