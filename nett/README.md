@@ -31,7 +31,7 @@ Dette er sant fordi tjenesten er bygd slik:
 |---|---|
 | Én melding fra en mobil | høyst 2 KB (et trekk høyst 1 KB) |
 | Meldinger per mobil | høyst 20 per 10 sekunder; over 40 stenges forbindelsen |
-| Plasser | Sjakk, Fireren, Admiralen, Reversi, Bonden, Mølla, Såmannen, Snekkeren, Dam, Tavla og Låsesmeden 2 · Ludo, Stigespillet, Domino, Vendespill og de åtte kortspillene 2–4 · Yatzy, Kinasjakk og Ballongen 2–6 · Lykkegrisen, Tieren, Lurendreieren, Grådigper, Edderkoppen og Skjæra 2–8 · Meyer, Tidsmaskinen og Flinkisen 2–10 · Skrønemakeren, Hviskeren og Dommeren 3–10 · Bedreviteren 2–12 · Spionen, Nissen, Brevduen og Sauen 3–12 · Varulven 4–12 · Kodeknekkeren, Detektiven, Tankeleseren, Vinglepetter og Sladrehanken 2–20 · Bingoballen og Pekefingeren 3–20 |
+| Plasser | Sjakk, Fireren, Admiralen, Reversi, Bonden, Mølla, Såmannen, Snekkeren, Dam, Tavla og Låsesmeden 2 · Ludo, Stigespillet, Domino, Vendespill og sju av kortspillene 2–4 · Yatzy, Kinasjakk og Ballongen 2–6 · Lykkegrisen, Tieren, Lurendreieren, Grådigper, Golfballen, Edderkoppen og Skjæra 2–8 · Meyer, Tidsmaskinen og Flinkisen 2–10 · Skrønemakeren, Hviskeren og Dommeren 3–10 · Bedreviteren 2–12 · Spionen, Nissen, Brevduen og Sauen 3–12 · Varulven 4–12 · Kodeknekkeren, Detektiven, Tankeleseren, Vinglepetter og Sladrehanken 2–20 · Bingoballen og Pekefingeren 3–20 |
 | Mobiler koblet til samme rom | høyst 22 |
 | Trekk i én kamp | høyst 2000 |
 | Kallenavn | høyst 16 tegn, bare tekst |
@@ -79,6 +79,7 @@ curl https://rusj-nett.kikiklevendybro.workers.dev/      # «rusj-nett: ok»
 | `../rusj/kit/nett.js` | Mobilsiden av det hele (`R.nett`) |
 
 - Nytt spill på nett: legg det i `SPILL` i `src/oppsett.js` (minst og flest plasser), kjør testene, publiser tjenesten, og gi spillet `"nett": true` i `spill.json` (se `KLIENT.md`).
+- Golfballen fra 2–4 til 2–8 plasser: her er rekkefølgen motsatt av regelen over. Nettsiden som tar åtte, publiseres først. Plassøkningen i `src/oppsett.js` publiseres på tjenesten tidligst 1–2 uker etter nettsiden. Grunnen: en mobil som har den gamle Golfballen-siden lagret (service workeren viser den lagrede siden ved første besøk), godtar et rom med åtte plasser. På plass 1–4 spiller den et spill for fire uten å si fra, og på plass 5–8 krasjer den. Etter 1–2 uker har mobilene hentet den nye siden. Sider fra og med denne endringen har en vakt i `rusj/kit/nett.js`: får de et rom med flere plasser enn spillet kjenner, sier de «Denne siden er for gammel for rommet» og ber om å laste siden på nytt. Samme rekkefølge gjelder hver gang et spill på nett får flere plasser.
 - Testene: `npm test` i denne mappa (Node 24, ingen pakker). Cloudflare-delene (lagring, alarm, WebSocket) er etterlignet i `test/falsk.mjs`; selve rom-koden er den ekte.
 - Lokalt: lag `.dev.vars` med `LOKAL="1"` og kjør `npx wrangler@4.160.0 dev --port 8799`. Det virker uten innlogging. `LOKAL="1"` slipper inn `http://localhost` og lar rommene ligge uten EU-merke (den lokale simulatoren kjenner ikke jurisdiksjoner); den skal aldri settes i drift. `node test/nett-e2e.mjs` i rotmappa bruker dette til å spille de fem spillene på to «mobiler».
 - Endrer du lagringsformen i et rom: øk `v` i `rom.js`. Rommene lever uansett bare ett døgn.

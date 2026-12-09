@@ -57,7 +57,7 @@ const PAANETT = readdirSync(join(ROT, "rusj/spill")).filter((id) => existsSync(j
 // Games whose page already takes more seats than the rooms give: the page goes out first, the
 // rooms follow a week or two later (a phone with the old page in its cache would take a seat it
 // cannot play). Empty once the rooms have caught up.
-const SIDEN_FORAN = { golfballen: 8 };
+const SIDEN_FORAN = {};
 
 test("the games with \"nett\": true are exactly the rooms' games, with the same seats", () => {
   assert.deepEqual(PAANETT.sort(), Object.keys(SPILL).sort());
