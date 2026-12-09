@@ -3,7 +3,8 @@
 // through the game's own «start», per edition); the pack has the same shape in nb, en and da,
 // no repeats, no sex, alcohol, drugs or brand names, and is not chosen by default.
 // The fingerprints were taken before the pack was added. If you change an existing card on
-// purpose, run the same draws again and update them here.
+// purpose, run the same draws again and update them here (last: the sharper cards of round 6;
+// same draw indices, new texts).
 import assert from "node:assert/strict";
 import { ungdomTester, voksenTester } from "./kortpakker.mjs";
 
@@ -16,9 +17,9 @@ ungdomTester({
   felt: "kort",
   gamle: GAMLE,
   avtrykk: {
-    nb: { standard: STANDARD, antall: 1173, kart: "8f6648949b2fe456", trekk: "e0d76342eff35d27" },
-    en: { standard: STANDARD, antall: 1151, kart: "189a1b066932881c", trekk: "501f7a116c0168e7" },
-    da: { standard: STANDARD, antall: 1160, kart: "ff703eea82b2bbbf", trekk: "a74f9cf7c7d41dc6" },
+    nb: { standard: STANDARD, antall: 1173, kart: "ad63d876c117c8d4", trekk: "2e8a0af064f557c2" },
+    en: { standard: STANDARD, antall: 1151, kart: "5444bc781cfdf220", trekk: "5650584b8d6c0aac" },
+    da: { standard: STANDARD, antall: 1160, kart: "03a33888b83fb78a", trekk: "235bc47d76d54cfc" },
   },
   maks: 80,
   skjerm: "kort",
