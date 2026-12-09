@@ -26,7 +26,7 @@ const dagerFra = (start, n) => Array.from({ length: n }, (_, i) => new Date(Date
 function dagensGate(sprak, dato) {
   const tabell = les(MAPPE[sprak], "dagens.json").gater;
   const gater = les(MAPPE[sprak], "gater.json");
-  const nokkel = tabell[M.dagIndeks(nrFor(dato), tabell.length)];
+  const nokkel = M.dagNokkel(nrFor(dato), sprak, tabell);
   const [p, i] = nokkel.split(":");
   const k = gater.pakker.find((x) => x.id === p).kort[Number(i)];
   return { nokkel, e: k.e, s: k.s };
@@ -49,9 +49,10 @@ test("dagens emoji-gåte: the table starts on 10 December 2026 and holds every r
     const alle = les(MAPPE[sprak], "gater.json").pakker.flatMap((p) => p.kort.map((_, i) => `${p.id}:${i}`));
     assert.equal(new Set(t.gater).size, t.gater.length, `${sprak}: en gåte står to ganger i tabellen`);
     for (const k of t.gater) assert.ok(alle.includes(k), `${sprak}: «${k}» finnes ikke i gater.json`);
-    // New riddles are APPENDED to the table (never shuffled in): then this holds again.
-    for (const k of alle) assert.ok(t.gater.includes(k), `${sprak}: «${k}» mangler i dagens.json – legg nye gåter til på slutten av tabellen`);
-    assert.ok(t.gater.length >= 300, `${sprak}: bare ${t.gater.length} dager`);
+    // At launch the table held every riddle; the days run through that part (frozen in spill.js).
+    assert.ok(t.gater.length >= M.DAG_LENGDE[sprak], `${sprak}: tabellen er kortere enn ved lansering`);
+    assert.equal(new Set(t.gater.slice(0, M.DAG_LENGDE[sprak])).size, M.DAG_LENGDE[sprak], sprak);
+    assert.ok(M.DAG_LENGDE[sprak] >= 300, `${sprak}: bare ${M.DAG_LENGDE[sprak]} dager`);
     // Not the same pack two days in a row.
     for (let i = 1; i < t.gater.length; i++) assert.notEqual(t.gater[i].split(":")[0], t.gater[i - 1].split(":")[0], `${sprak}: samme pakke dag ${i - 1} og ${i}`);
   }
@@ -68,12 +69,28 @@ test("dagens emoji-gåte: the first 30 days are locked (a published day never ch
   }
   // Before the start (the day the round is built and tested) the table is read from its end; after
   // the end it starts over.
-  const L = les("data", "dagens.json").gater.length;
+  const L = M.DAG_LENGDE.nb;
   assert.equal(M.dagIndeks(M.DAG_START - 1, L), L - 1);
   assert.equal(M.dagIndeks(M.DAG_START + L, L), 0);
   // The page picks the same riddle as the table.
   const { S, G } = sideMedStat(new Map(), "2026-12-11");
   assert.equal(G.sikreDag(S).nokkel, dagensGate("nb", "2026-12-11").nokkel);
+});
+
+test("dagens emoji-gåte: riddles appended to the table never move a day (the first 1000 days, every edition)", () => {
+  for (const sprak of ["nb", "en", "da"]) {
+    const tabell = les(MAPPE[sprak], "dagens.json").gater;
+    assert.equal(tabell.length, M.DAG_LENGDE[sprak], `${sprak}: tabellen har fått flere gåter – sjekk at dagene står (og oppdater denne testen)`);
+    const lengre = tabell.concat(Array.from({ length: 50 }, (_, i) => `ny:${i}`));
+    for (let nr = M.DAG_START - 2; nr < M.DAG_START + 1000; nr++) {
+      const k = M.dagNokkel(nr, sprak, tabell);
+      assert.ok(k, `${sprak}: dag ${nr - M.DAG_START} har ingen gåte`);
+      assert.equal(M.dagNokkel(nr, sprak, lengre), k, `${sprak}: dag ${nr - M.DAG_START} flyttet seg da tabellen ble lengre`);
+    }
+  }
+  // An edition without a frozen count uses its table as it is.
+  assert.equal(M.dagNokkel(M.DAG_START + 1, "xx", ["a:0", "b:1"]), "b:1");
+  assert.equal(M.dagNokkel(M.DAG_START, "nb", []), null);
 });
 
 // ---------- The judge ----------
@@ -106,8 +123,12 @@ test("dagens emoji-gåte: the judge takes forms of the same word and small typos
     ["cat", "Bat", "en"],
     ["katten i sækken", "Købe katten i sækken", "da"],
   ];
-  for (const [g, s, l] of ja) assert.equal(M.likSvar(g, s, l), true, `«${g}» skulle telt for «${s}» (${l})`);
-  for (const [g, s, l] of nei) assert.equal(M.likSvar(g, s, l), false, `«${g}» skulle ikke telt for «${s}» (${l})`);
+  const svarene = (l) => les(MAPPE[l], "gater.json").pakker.flatMap((p) => p.kort.map((k) => k.s));
+  for (const [g, s, l] of ja) {
+    assert.equal(M.likSvar(g, s, l), true, `«${g}» skulle telt for «${s}» (${l})`);
+    assert.equal(M.likSvar(g, s, l, svarene(l)), true, `«${g}» skulle telt for «${s}» (${l}, med alle svarene)`);
+  }
+  for (const [g, s, l] of nei) assert.equal(M.likSvar(g, s, l, svarene(l)), false, `«${g}» skulle ikke telt for «${s}» (${l})`);
   // Every answer of every edition is right as written, lower case and without punctuation.
   for (const sprak of ["nb", "en", "da"])
     for (const p of les(MAPPE[sprak], "gater.json").pakker)
@@ -115,6 +136,75 @@ test("dagens emoji-gåte: the judge takes forms of the same word and small typos
         assert.ok(M.likSvar(k.s, k.s, sprak), `${sprak}: «${k.s}»`);
         assert.ok(M.likSvar(k.s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ""), k.s, sprak), `${sprak}: «${k.s}» uten tegn`);
       }
+});
+
+test("dagens emoji-gåte: another riddle's answer is never right – also when it looks like today's", () => {
+  // Pairs from the tables that a typo allowance alone would let through.
+  const nei = [
+    ["Ireland", "Iceland", "en"],
+    ["Iceland", "Ireland", "en"],
+    ["The South Pole", "The North Pole", "en"],
+    ["The North Pole", "The South Pole", "en"],
+    ["Housefly", "Horsefly", "en"],
+    ["Horsefly", "Housefly", "en"],
+    ["School bus", "School bag", "en"],
+    ["School bag", "School bus", "en"],
+    ["Snøhule", "Snøkule", "nb"],
+    ["Snøkule", "Snøhule", "nb"],
+    ["Sneugle", "Snekugle", "da"],
+    ["Snekugle", "Sneugle", "da"],
+    ["Vandkande", "Landmand", "da"],
+    ["Landmand", "Vandkande", "da"],
+    ["Brandmand", "Landmand", "da"],
+    ["Landmand", "Brandmand", "da"],
+  ];
+  const svarene = {};
+  for (const sprak of ["nb", "en", "da"]) svarene[sprak] = les(MAPPE[sprak], "gater.json").pakker.flatMap((p) => p.kort.map((k) => k.s));
+  for (const [g, s, l] of nei) assert.equal(M.likSvar(g, s, l, svarene[l]), false, `«${g}» skulle ikke telt for «${s}» (${l})`);
+  // A typo still counts when it is nearest today's answer.
+  for (const [g, s, l] of [
+    ["Icelnd", "Iceland", "en"],
+    ["Snøkulle", "Snøkule", "nb"],
+    ["Snekuggle", "Snekugle", "da"],
+  ])
+    assert.equal(M.likSvar(g, s, l, svarene[l]), true, `«${g}» skulle telt for «${s}» (${l})`);
+  // Every answer against every other answer of the edition: never accepted for another riddle;
+  // always accepted for its own.
+  const norm = (t) => M.normaliser(t).replace(/ /g, "");
+  for (const sprak of ["nb", "en", "da"]) {
+    const alle = svarene[sprak];
+    for (const s of alle) {
+      assert.ok(M.likSvar(s, s, sprak, alle), `${sprak}: «${s}» telte ikke for seg selv`);
+      for (const g of alle) if (norm(g) !== norm(s)) assert.equal(M.likSvar(g, s, sprak, alle), false, `${sprak}: «${g}» telte for «${s}»`);
+    }
+  }
+});
+
+test("dagens emoji-gåte: æ, ø and å typed as aa, ae, oe or plain letters count in nb and da", () => {
+  const alle = (l) => les(MAPPE[l], "gater.json").pakker.flatMap((p) => p.kort.map((k) => k.s));
+  const ja = [
+    ["Maanen", "Månen", "nb"],
+    ["manen", "Månen", "nb"],
+    ["Blaahval", "Blåhval", "nb"],
+    ["Jordbaer", "Jordbær", "nb"],
+    ["Jordbar", "Jordbær", "nb"],
+    ["Sjopolse", "Sjøpølse", "nb"],
+    ["Sjoepoelse", "Sjøpølse", "nb"],
+    ["Sterk som en bjorn", "Sterk som en bjørn", "nb"],
+    ["Maanen", "Månen", "da"],
+    ["Blaahval", "Blåhval", "da"],
+    ["Jordbaer", "Jordbær", "da"],
+    ["Faeroerne", "Færøerne", "da"],
+    ["Faeroeerne", "Færøerne", "da"],
+    ["Faroerne", "Færøerne", "da"],
+    ["Staerk som en bjorn", "Stærk som en bjørn", "da"],
+    ["Stark som en bjoern", "Stærk som en bjørn", "da"],
+  ];
+  for (const [g, s, l] of ja) assert.equal(M.likSvar(g, s, l, alle(l)), true, `«${g}» skulle telt for «${s}» (${l})`);
+  // Still not another riddle's answer, and English is left as it is.
+  assert.equal(M.likSvar("Isbjorn", "Bjørnen sover", "nb", alle("nb")), false);
+  assert.equal(M.likSvar("Isbjoern", "Isbjørn", "nb", alle("nb")), true);
+  assert.equal(M.likSvar("Snoehule", "Snøkule", "nb", alle("nb")), false);
 });
 
 // ---------- Tries and hints ----------

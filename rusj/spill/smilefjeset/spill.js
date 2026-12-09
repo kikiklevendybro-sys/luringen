@@ -122,10 +122,20 @@
   M.DAG_START = DAG_START;
   // The day's place in the edition's table (data/dagens.json: "<pack id>:<index in the pack>"). The
   // table was shuffled ONCE at launch from every riddle that existed then and is plain data now: a
-  // fix to a riddle is made in place, new riddles are appended to the table's end (before the day
-  // they are needed comes), and the table is never shuffled again – so a day that has come never
-  // changes. Past the end it starts over; a day before the start takes from the end.
+  // fix to a riddle is made in place and the table is never shuffled again. The days run through
+  // the table as it was at launch (DAG_LENGDE, frozen here) and then start over from its top; a day
+  // before the start takes from the end. So appending to the table moves no day, ever: a riddle
+  // added later is only used once a later change maps it in explicitly, for days still to come.
+  const DAG_LENGDE = { nb: 309, en: 310, da: 306 };
+  M.DAG_LENGDE = DAG_LENGDE;
   M.dagIndeks = (nr, lengde) => (((nr - DAG_START) % lengde) + lengde) % lengde;
+  // The part of a table the days run through (a new edition gets its count above at launch).
+  M.dagLengde = (sprak, tabell) => Math.min(DAG_LENGDE[sprak] || tabell.length, tabell.length);
+  // The day's key in a table, or null.
+  M.dagNokkel = (nr, sprak, tabell) => {
+    const n = M.dagLengde(sprak, tabell);
+    return n ? tabell[M.dagIndeks(nr, n)] || null : null;
+  };
 
   // As the kit's R.normaliser (this part runs without the kit): lower case, no accents (æ, ø, å
   // kept), punctuation as spaces, single spaces.
@@ -168,27 +178,66 @@
   M.levenshtein = levenshtein;
   // Typos allowed, by the length of the answer (letters, no spaces).
   M.toleranse = (n) => (n <= 4 ? 0 : n <= 8 ? 1 : n < 18 ? 2 : 3);
+  const tett = (t) => t.replace(/ /g, "");
+  // nb and da: æ, ø and å typed as aa, ae and oe, or as plain letters (a keyboard without them).
+  // Both sides are folded the same way: «maanen», «manen» and «månen» all become «manen».
+  const BRETT = { nb: true, da: true };
+  const bretta = (t) => t.replace(/æ/g, "a").replace(/ø/g, "o").replace(/å/g, "a").replace(/aa/g, "a").replace(/ae/g, "a").replace(/oe/g, "o");
+  // The forms of a normalised text that are compared, pair by pair: as written, without article and
+  // endings, and (nb, da) the same two folded.
+  function former(t, sprak) {
+    const r = rot(t, sprak);
+    return BRETT[sprak] ? [t, r, bretta(t), bretta(r)] : [t, r];
+  }
+  // The fewest typos between two texts' forms (without spaces), or Infinity if more than `grense`.
+  function naermest(fa, fb, grense = Infinity) {
+    let d = Infinity;
+    for (let i = 0; i < fa.length && d > 0; i++) if (Math.abs(fa[i].length - fb[i].length) <= Math.min(d - 1, grense)) d = Math.min(d, levenshtein(fa[i], fb[i]));
+    return d <= grense ? d : Infinity;
+  }
+  // The other answers' forms, made once per list and edition.
+  const ANDRE = new WeakMap();
+  function andreFormer(andre, sprak) {
+    const lager = ANDRE.get(andre) || {};
+    ANDRE.set(andre, lager);
+    if (!lager[sprak])
+      lager[sprak] = andre
+        .map((o) => M.normaliser(o))
+        .filter(Boolean)
+        .map((c) => ({ t: tett(c), f: former(c, sprak).map(tett) }));
+    return lager[sprak];
+  }
   // Is the typed guess the answer? Equal when normalised (also without spaces: «snø mann»), the same
-  // words give or take an article or an ending, or a small typo. A typo may not swallow a word: with
-  // another number of words only one letter may differ.
-  M.likSvar = function (gjett, svar, sprak) {
+  // words give or take an article or an ending, æ/ø/å written another way (nb, da), or a small typo.
+  // A typo may not swallow a word: with another number of words only one letter may differ.
+  // `andre`: every answer of the edition. The guess must also be strictly nearer this answer than
+  // any other one – so «Ireland» is never «Iceland», nor «snøhule» «snøkule» (equally near: the
+  // typos as written decide, then no).
+  M.likSvar = function (gjett, svar, sprak, andre) {
     const a = M.normaliser(gjett);
     const b = M.normaliser(svar);
     if (!a || !b) return false;
-    const tett = (t) => t.replace(/ /g, "");
-    if (a === b || tett(a) === tett(b)) return true;
-    const ra = rot(a, sprak);
-    const rb = rot(b, sprak);
-    if (ra === rb || tett(ra) === tett(rb)) return true;
+    const fa = former(a, sprak);
+    const fb = former(b, sprak);
     const tol = M.toleranse(tett(b).length);
-    for (const [x, y] of [
-      [a, b],
-      [ra, rb],
-    ]) {
-      const d = levenshtein(tett(x), tett(y));
-      if (d <= Math.min(1, tol) || (d <= tol && x.split(" ").length === y.split(" ").length)) return true;
+    let ok = false;
+    for (let i = 0; i < fa.length && !ok; i++) {
+      const x = tett(fa[i]);
+      const y = tett(fb[i]);
+      if (Math.abs(x.length - y.length) > tol) continue; // more typos than allowed, for sure
+      const d = levenshtein(x, y);
+      ok = d === 0 || d <= Math.min(1, tol) || (d <= tol && fa[i].split(" ").length === fb[i].split(" ").length);
     }
-    return false;
+    if (!ok || !andre) return ok;
+    const ta = fa.map(tett);
+    const e = naermest(ta, fb.map(tett));
+    const t = levenshtein(tett(a), tett(b));
+    for (const o of andreFormer(andre, sprak)) {
+      if (o.t === tett(b)) continue; // the same answer (another riddle may share it)
+      const eo = naermest(ta, o.f, e);
+      if (eo < e || (eo === e && levenshtein(ta[0], o.t) <= t)) return false;
+    }
+    return true;
   };
 
   // The day's round: { dato, nr, nokkel, forsok: ["feil" | "hint" | "riktig" …], ferdig, lost }.
@@ -341,8 +390,13 @@
     let n = 0;
     D.pakker.forEach((p) => p.kort.forEach((_, i) => NOKKEL.set(`${p.id}:${i}`, n++)));
   }
-  const DAGTABELL = ((window.RUSJ_DATA.dagens || {}).gater || []).filter((k) => NOKKEL.has(k));
-  const dagensNokkel = (nr) => (DAGTABELL.length ? DAGTABELL[M.dagIndeks(nr, DAGTABELL.length)] : null);
+  // The table as it is (never filtered: a day's place must not depend on the other keys).
+  const DAGTABELL = (window.RUSJ_DATA.dagens || {}).gater || [];
+  const dagensNokkel = (nr) => {
+    const k = M.dagNokkel(nr, R.sprak, DAGTABELL);
+    return k && NOKKEL.has(k) ? k : null;
+  };
+  const SVARENE = ALLE.map((k) => k.s); // every answer of the edition, for the judge
   const dagGate = (d) => ALLE[NOKKEL.get(d.nokkel)];
   const FORSOK = M.DAG_FORSOK;
   let utkast = ""; // what is typed in the field right now (never saved)
@@ -457,7 +511,7 @@
     const gjett = R.kutt(String(tekst || "").trim(), 60);
     if (!gjett) return false;
     if (!d.forsok.length) R.statistikk("start", { modus: "dagens" });
-    const svar = M.dagGjett(d, M.likSvar(gjett, dagGate(d).s, R.sprak));
+    const svar = M.dagGjett(d, M.likSvar(gjett, dagGate(d).s, R.sprak, SVARENE));
     if (!svar) return false;
     if (svar === "riktig") {
       R.lyd.riktig();
