@@ -149,6 +149,7 @@
       return mistet();
     }
     N.ws = ws;
+    N.gammel = null;
     ws.onopen = () => {
       if (N.ws !== ws) return;
       N.sist = Date.now();
@@ -394,10 +395,12 @@
     if (k === "gammel") {
       // The room turns this page away: its cards are older than the room allows. Reload.
       N.slutt = true;
+      N.gammel = N.ws;
       glemOkt();
       return visFeil("utdatert");
     }
-    if ((k === "ukjent" || k === "full") && N.feil === "utdatert") return; // the close after «gammel»
+    // The «ukjent»/«full» that follows «gammel» on the same line: the screen already says why.
+    if ((k === "ukjent" || k === "full") && N.gammel && N.gammel === N.ws) return;
     if (k === "ukjent" || k === "full" || k === "startet") {
       N.slutt = true;
       glemOkt();

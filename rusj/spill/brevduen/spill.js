@@ -184,7 +184,7 @@
     return nr.map((x, k) => (k < grense && (voksen || x[0] === 0) ? k : -1)).filter((k) => k >= 0);
   }
   // The wave of questions this page hosts a room with (oppsett.bolge). It stays 0 until the rooms
-  // Worker turns away pages older than wave 4 (nett/src/oppsett.js, KORT_BOLGE, published after
+  // Worker turns away pages older than BOLGER[1], wave 4 of runde 6 (nett/src/oppsett.js, KORT_BOLGE, published after
   // this page); then the newest.
   const NETT_BOLGE = 0;
 
