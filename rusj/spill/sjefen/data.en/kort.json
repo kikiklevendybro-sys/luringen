@@ -328,7 +328,7 @@
         { "t": "{a}, make a sound effect every time someone takes a sip, until the next card – or take a sip.", "type": "valg" },
         "{a}, {b} picks a phrase for you. Slip it into everything you say until the next card, and you hand out two sips.",
         { "t": "{a}, review this living room as if it were a restaurant: atmosphere, service and a star rating. Or take two sips.", "type": "valg" },
-        { "t": "{a}, talk about yourself in the third person until the next card – or take a sip.", "type": "valg" },
+        { "t": "{a}, talk like a satnav until the next card: ‘In three metres, turn towards the fridge.’ Or take a sip.", "type": "valg" },
         { "t": "{a}, leave the room and make a grand entrance, as if everyone has been waiting for you – or take two sips.", "type": "valg" },
         { "t": "{a}, you're interviewing for the job of Father Christmas. {b} asks the questions. 20 seconds – or take two sips.", "type": "valg" },
         { "t": "{a}, be a fitness instructor: get everyone doing three jumps and a roar – or take two sips.", "type": "valg" },

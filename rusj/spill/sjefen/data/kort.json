@@ -328,7 +328,7 @@
         { "t": "{a}, lag en lydeffekt hver gang noen tar en slurk, helt til neste kort – eller ta en slurk.", "type": "valg" },
         "{a}, la {b} velge et ord. Får du det med i alt du sier til neste kort, deler du ut to slurker.",
         { "t": "{a}, anmeld stua som om den var en restaurant: stemning, service og terningkast. Eller ta to slurker.", "type": "valg" },
-        { "t": "{a}, snakk om deg selv i tredjeperson til neste kort – eller ta en slurk.", "type": "valg" },
+        { "t": "{a}, snakk som stemmen i bilens navigasjon til neste kort: «Om tre meter: Sving mot kjøleskapet.» Eller ta en slurk.", "type": "valg" },
         { "t": "{a}, gå ut og kom inn igjen med en dramatisk entré, som om alle har ventet på deg – eller ta to slurker.", "type": "valg" },
         { "t": "{a}, du er på jobbintervju for å bli julenisse. {b} stiller spørsmålene. 20 sekunder – eller ta to slurker.", "type": "valg" },
         { "t": "{a}, vær treningsinstruktør: Få alle med på tre hopp og et brøl – eller ta to slurker.", "type": "valg" },
