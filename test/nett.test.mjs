@@ -8690,7 +8690,7 @@ test("Ballongen: «Ny kamp» – the next seat makes the first word, the seats a
   }
 });
 
-test("the tips that say typed text goes through the room (Ballongen, Brevduen, Flinkisen) say when the room is deleted as the privacy page and the kit do – at the latest a day after the last activity, not after the last move – in nb, en and da", () => {
+test("the tips that say typed text goes through the room (Ballongen, Brevduen, Flinkisen, Kunstneren) say when the room is deleted as the privacy page and the kit do – at the latest a day after the last activity, not after the last move – in nb, en and da", () => {
   // (nett/src/rom.js: every save moves the 24 hours on, also when a phone comes back in; and a
   // finished match that everyone has left is deleted at once – so «senest».)
   const NAR = "Rommet slettes senest et døgn etter siste aktivitet.";
@@ -8700,6 +8700,7 @@ test("the tips that say typed text goes through the room (Ballongen, Brevduen, F
     ["ballongen", "På nett går ordet du lager, gjennom rommet til de andre mobilene."],
     ["brevduen", "På nett går svarene gjennom rommet til de andre mobilene."],
     ["flinkisen", "På nett går svarene gjennom rommet til de andre mobilene."],
+    ["kunstneren", "På nett går tegningene og det dere skriver, gjennom rommet til de andre mobilene."],
   ]) {
     const tips = `${forst} ${NAR}`;
     const kilde = readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8");

@@ -1438,7 +1438,7 @@
         <button type="button" class="kunst-str" data-h="${pre}storrelse" data-v="0" data-stille aria-pressed="${v.s === 0}" aria-label="${esc(R.t("Tynn strek"))}"><i></i></button>
         <button type="button" class="kunst-str tykk" data-h="${pre}storrelse" data-v="1" data-stille aria-pressed="${v.s === 1}" aria-label="${esc(R.t("Tykk strek"))}"><i></i></button>
         <span class="kunst-luft"></span>
-        <button type="button" class="kunst-handling" data-h="${pre}angre" aria-label="${esc(R.t("Angre"))}"${sp.strek.length ? "" : " disabled"}>${IKON.angre}<span>${esc(R.t("Angre"))}</span></button>
+        <button type="button" class="kunst-handling" data-h="${pre + "angre"}" aria-label="${esc(R.t("Angre"))}"${sp.strek.length ? "" : " disabled"}>${IKON.angre}<span>${esc(R.t("Angre"))}</span></button>
         <button type="button" class="kunst-handling" data-h="${pre}gjenta" aria-label="${esc(R.t("Gjør om"))}"${sp.angret.length ? "" : " disabled"}>${IKON.gjenta}</button>
         <button type="button" class="kunst-handling" data-h="${pre}tom" aria-label="${esc(R.t("Tøm arket"))}"${harTegnet(sp.strek) ? "" : " disabled"}>${IKON.tom}<span>${esc(R.t("Tøm"))}</span></button>
       </div>
