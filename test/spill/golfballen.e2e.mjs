@@ -3,7 +3,11 @@
 // phone one more turn, the hole's points and «Neste hull», «Fortsett» on home, «Avslutt» → «Kåringen»;
 // four cards against the phone over one hole — look at the bottom two, knock, the record, the sticker
 // and «Del resultatet»; then two people on one phone: six cards without a gate (everything is open)
-// over a whole hole to «Kåringen» and «Kveldens gjeng», and four cards with a gate before every turn.
+// over a whole hole to «Kåringen» and «Kveldens gjeng», and four cards with a gate before every turn;
+// then eight people on one phone: two decks (104 different cards), the others in a compact grid of
+// small boards that fits above the dock (a tap shows one in full, never a hidden card), a reload mid-
+// hole, the hole's points in two columns, «Kåringen» and «Kveldens gjeng» with all eight; and four
+// cards for eight behind the gate.
 // Runs in every edition (node test/rusj-e2e.mjs --sprak en golfballen): the texts are checked in
 // Norwegian only (t.norsk); elsewhere the names, the state and the links (t.forside, t.nokkel).
 
@@ -70,7 +74,8 @@ export default async function (t) {
     return sp();
   };
 
-  await t.start({ navn: ["Testspiller A", "Testspiller B", "Testspiller C"] });
+  const ATTE = ["Testspiller A", "Testspiller B", "Testspiller C", "Testspiller D", "Testspiller E", "Testspiller F", "Testspiller G", "Testspiller H"];
+  await t.start({ navn: ATTE });
   await t.js("Rusj.felles.installTips = 2; Rusj.lagreFelles()");
 
   // ---------- Six cards against the phone ----------
@@ -278,4 +283,87 @@ export default async function (t) {
   await t.klikk('#ark [data-h="ark-svar"][data-v="ja"]');
   await t.vent("document.querySelector('.spillhjem')");
   t.sjekk(!(await t.tilstand()).spill, "«Avslutt» før første hull var ferdig tok ikke spillet bort");
+
+  // ---------- Eight on one phone, six cards: two decks, the compact table ----------
+  await t.klikk('[data-h="nytt"]');
+  await t.klikk('[data-h="var"][data-v="seks"]');
+  for (let n = 0; n < 8 && !(await t.finnes('[data-h="spiller-legg-til"][disabled]')); n++) await t.klikk('[data-h="spiller-legg-til"]', 120);
+  t.sjekk((await t.antall("#spillerboks .spiller")) === 8 && (await t.finnes('[data-h="spiller-legg-til"][disabled]')), "Oppsettet tar ikke åtte spillere (og ikke flere)");
+  t.sjekk(!t.norsk || /to kortstokker/.test(await t.tekst("#spillerboks .hjelp")), "Oppsettet sier ikke at fem eller flere spiller med to kortstokker");
+  await t.klikk('[data-h="hull"][data-v="1"]');
+  await t.bilde("oppsett-atte", true);
+  await t.klikk('[data-h="start"]');
+  await t.vent("document.querySelector('.gb-meg')");
+  await t.sov(300);
+  s = await sp();
+  const alleKort = (r) => [].concat(...r.rutenett.map((g) => g.map((c) => c.k)), r.stokk, r.kast, r.hand != null ? [r.hand] : []);
+  const kortOk = (r) => {
+    const a = alleKort(r);
+    return a.length === 104 && new Set(a).size === 104 && a.every((k) => k >= 0 && k < 104);
+  };
+  t.sjekk(s.modus === "flere" && s.n === 8 && kortOk(s.r) && s.r.stokk.length === 55, `Åtte spillere har ikke to kortstokker (${s.n} spillere, ${alleKort(s.r).length} kort, ${s.r.stokk.length} i bunken)`);
+  t.sjekk((await t.antall(".gb-andre.tett .gb-tett")) === 7, "De sju andre vises ikke som små brett");
+  const etiketter = await t.js(`Array.from(document.querySelectorAll(".gb-andre .gb-tett")).map((b) => b.getAttribute("aria-label") || "")`);
+  t.sjekk(etiketter.every((e) => /Testspiller [A-H]/.test(e)), `De små brettene mangler navn for skjermleser: ${etiketter[0]}`);
+  t.sjekk(await t.friForDokk(".gb-andre"), "De andres brett ligger bak handlingsfeltet");
+  t.sjekk(await t.friForDokk(".gb-meg .gb-nett"), "Rutenettet ligger bak handlingsfeltet med åtte spillere");
+  await t.bilde("atte-start");
+  // Everyone's first turn (two cards each), then a few more steps.
+  for (let n = 0; n < 60 && (await sp()).r.startSnudd.some((x) => x < 2); n++) {
+    await gjorTrekk();
+    await t.sov(300);
+  }
+  for (let n = 0; n < 6; n++) {
+    await gjorTrekk();
+    await t.sov(350);
+  }
+  s = await sp();
+  t.sjekk(s.r.startSnudd.every((x) => x === 2) && kortOk(s.r), "Alle åtte fikk ikke snudd to kort");
+  t.sjekk(await t.friForDokk(".gb-meg .gb-nett"), "Rutenettet ligger bak handlingsfeltet midt i hullet");
+  await t.bilde("atte-underveis");
+  // A tap on a small board: that board in full in a sheet – its open cards, nothing hidden.
+  const sete = Number(await t.js(`document.querySelector(".gb-andre .gb-tett").dataset.v`));
+  await t.klikk(".gb-andre .gb-tett", 300);
+  t.sjekk(await t.finnes("#ark:not([hidden]) .gb-se .gb-nett"), "Et trykk på et lite brett viser det ikke i stort");
+  const apne = (await sp()).r.rutenett[sete].filter((c) => c.opp).length;
+  t.sjekk((await t.antall("#ark .gb-se .gb-plass")) === 6 && (await t.antall("#ark .gb-se .sk-opp")) === apne, `Det store brettet viser ${await t.antall("#ark .gb-se .sk-opp")} åpne kort, ikke ${apne}`);
+  t.sjekk((await t.tekst("#ark h2")).includes(ATTE[sete]), "Det store brettet sier ikke hvem det er");
+  t.sjekk(/\S/.test(await t.js(`document.querySelector("#ark .gb-se-brett").getAttribute("aria-label") || ""`)), "Det store brettet har ingen tekst for skjermleser");
+  await t.bilde("atte-stort-brett");
+  await t.klikk('#ark [data-h="lukk-ark"]', 300);
+  // A reload in the middle of the hole: two decks are still whole.
+  const for_ = JSON.stringify((await sp()).r);
+  await t.lastSide(t.side, "document.querySelector('.gb-meg')");
+  await t.sov(300);
+  t.sjekk(JSON.stringify((await sp()).r) === for_, "Hullet med åtte spillere ble ikke det samme etter omlasting");
+  s = await spillHull(600);
+  t.sjekk(s.r.fase === "ferdig" && s.poeng.every((x) => x.length === 1) && s.r.resultat.length === 8, "Hullet for åtte på én mobil ble ikke ferdig");
+  t.sjekk((await t.antall(".gb-hullres.tett li")) === 8 && (await t.js(`getComputedStyle(document.querySelector(".gb-bord")).display`)) === "none", "Poengene for hullet vises ikke for alle åtte (i to kolonner, uten bunken)");
+  t.sjekk(await t.friForDokk(".gb-hullres li"), "Poengene for hullet ligger bak handlingsfeltet");
+  await t.bilde("atte-hull-ferdig");
+  await t.klikk('[data-h="kaaring"]');
+  await t.vent("document.querySelector('.skjerm-slutt')");
+  await t.sov(400);
+  t.sjekk((await t.antall(".gb-plasser li")) === 8, "Kåringen viser ikke alle åtte");
+  const kveld8 = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("kveld")}") || "null")`);
+  const siste8 = kveld8 && kveld8.spill && kveld8.spill[kveld8.spill.length - 1];
+  t.sjekk(siste8 && siste8.id === "golfballen" && siste8.resultat.length === 8, "Kåringen for åtte ble ikke registrert i Kveldens gjeng");
+  await t.bilde("atte-kaaringen", true);
+
+  // ---------- Eight on one phone, four cards: the gate before every turn ----------
+  await t.klikk('[data-h="nytt"]');
+  await t.klikk('[data-h="var"][data-v="fire"]');
+  await t.klikk('[data-h="start"]');
+  await t.vent("document.querySelector('[data-h=\"vis\"]')");
+  s = await sp();
+  t.sjekk(s.port && s.n === 8 && kortOk(s.r) && s.r.stokk.length === 71, "Fire kort for åtte starter ikke bak porten med to kortstokker");
+  t.sjekk((await t.antall(".fremdrift > *")) === 8, "Porten viser ikke åtte prikker");
+  await t.klikk('[data-h="vis"]', 300);
+  await t.klikk('.dokk [data-h="titt"]', 300);
+  t.sjekk((await t.antall(".gb-meg .gb-plass .sk-opp")) === 2 && (await t.antall(".gb-andre .sk-opp")) === 0, "Med fire kort ser én spiller noe annet enn sine to nederste");
+  t.sjekk(await t.friForDokk(".gb-meg .gb-nett"), "Rutenettet med fire kort ligger bak handlingsfeltet");
+  await t.bilde("atte-fire-titt");
+  await t.klikk('[data-h="avslutt"]');
+  await t.klikk('#ark [data-h="ark-svar"][data-v="ja"]');
+  await t.vent("document.querySelector('.spillhjem')");
 }
