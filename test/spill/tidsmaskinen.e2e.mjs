@@ -377,4 +377,130 @@ export default async function (t) {
   t.sjekk(sp.slutt === "avsluttet" && ventet.includes(LAGNAVN[0]), "Avslutt skulle kåre laget med flest kort");
   const vinnerlinje = await tr("{navn} vinner!|{navn} vinner!", { navn: await t.js(`Rusj.ramsOpp(${JSON.stringify(ventet)})`), n: ventet.length });
   t.sjekk((await t.tekst("#skjerm h1")).includes(vinnerlinje), `Vinnerlinjen er feil: «${await t.tekst("#skjerm h1")}» (ventet «${vinnerlinje}»)`);
+
+  // ---------- «Dagens tidslinje»: today's seven cards, alone, one counted go ----------
+  await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
+  const dag = await t.js("Rusj.dag()");
+  t.sjekk(await t.finnes('.hjem-knapper .knapp.stor[data-h="dagens"] .tm-kal'), "Dagens tidslinje er ikke hovedknappen på hjemskjermen når ingen spill pågår");
+  t.sjekk((await t.tekst('[data-h="dagens"]')).includes(await tr("Dagens tidslinje")), "Hovedknappen heter ikke «Dagens tidslinje»");
+  t.sjekk(await t.friForDokk('[data-h="dagens"]'), "Knappen for dagens tidslinje er skjult");
+  await t.bilde("dagens-hjem");
+  await t.klikk('[data-h="dagens"]');
+  await t.vent("document.querySelector('.tm-hode-dag') && Rusj.S.dag");
+  await pause();
+  // The day's cards come from the date alone: the same as the generator gives for today here.
+  const fasitDag = await t.js(`(() => {
+    const D = window.RUSJ_DATA, fra = {}, alle = [];
+    Object.keys(D).filter((n) => n.startsWith("hendelser-")).sort().forEach((n) => { fra[n.slice(10)] = alle.length; D[n].forEach((h) => alle.push(h)); });
+    const filer = Object.fromEntries(Tidsmaskinen.Dag.KATER.map((k) => [k, D["hendelser-" + k]]));
+    const v = Tidsmaskinen.Dag.velg(filer, Rusj.sprak, Rusj.dag().nr - Tidsmaskinen.Dag.START);
+    return [v.anker, ...v.kort].map((n) => fra[n.split(":")[0]] + Number(n.split(":")[1]));
+  })()`);
+  const dagSp = async () => (await t.tilstand()).dag;
+  let ds = await dagSp();
+  t.sjekk(ds && ds.dato === dag.tekst && ds.anker === fasitDag[0] && JSON.stringify(ds.bunke) === JSON.stringify(fasitDag.slice(1)) && ds.linjer[0].length === 1 && ds.kort === fasitDag[1], `Dagens kort kommer ikke fra datoen: ${JSON.stringify({ ds: ds && [ds.anker, ...ds.bunke], fasitDag })}`);
+  t.sjekk((await t.tekst("#topp-tittel")).trim().toLowerCase() === (await tr("Dagens tidslinje")).toLowerCase(), `Toppen heter ikke «Dagens tidslinje»: «${await t.tekst("#topp-tittel")}»`);
+  t.sjekk((await t.tekst("#skjerm h1")).trim() === (await tr("Kort {n} av {av}", { n: 1, av: 6 })), `Overskriften skal være «Kort 1 av 6»: «${await t.tekst("#skjerm h1")}»`);
+  t.sjekk(!(await t.finnes('[data-h="avslutt"]')) && !(await t.finnes('[data-h="stilling"]')), "Dagens tidslinje skal ikke ha «Avslutt» eller «Stillingen»");
+  const borteDag = await skjult("#tm-hand, .tm-gap, .tm-linje > .tm-rad");
+  t.sjekk(borteDag === 0, `Kortet og hele tidslinja skal synes over knappene på dagens tidslinje (${borteDag} deler synes ikke)`);
+  await t.bilde("dagens-tur");
+  // Where the drawn card of the day belongs.
+  const fasitD = () =>
+    t.js(`(() => {
+      const sp = JSON.parse(localStorage.getItem("${LAGRET}")).dag;
+      const D = window.RUSJ_DATA, alle = [];
+      Object.keys(D).filter((n) => n.startsWith("hendelser-")).sort().forEach((n) => D[n].forEach((h) => alle.push(h)));
+      const a = alle[sp.kort].a, linje = sp.linjer[0];
+      let lo = 0; while (lo < linje.length && alle[linje[lo]].a < a) lo++;
+      let hi = lo; while (hi < linje.length && alle[linje[hi]].a <= a) hi++;
+      return { lo, hi, m: linje.length, aar: a };
+    })()`);
+  const PLAN = [true, false, true, true, false, true];
+  for (let i = 0; i < PLAN.length; i++) {
+    const f = await fasitD();
+    const g = PLAN[i] ? f.lo : feilLuke(f);
+    if (i === 1) await dra("#tm-hand", `.tm-luke[data-luke="${g}"]`, true); // a finger drags the second card
+    else await legg(g);
+    t.sjekk((await dagSp()).plass === g, `Kort ${i + 1} av dagens ble ikke lagt i luke ${g}`);
+    await sjekk();
+    ds = await dagSp();
+    t.sjekk(ds.res.length === i + 1 && ds.res[i] === PLAN[i], `Kort ${i + 1}: ventet ${PLAN[i] ? "riktig" : "feil"}, fikk ${JSON.stringify(ds.res)}`);
+    if (i === 0) {
+      const felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").tidsmaskinen`);
+      t.sjekk(felles && felles.pagar && felles.pagar.nr === dag.nr && felles.pagar.tekst === "1/6", `Forsiden får ikke vite at dagens tidslinje er i gang (${JSON.stringify(felles)})`);
+      t.sjekk((await skjult(".tm-fersk, .tm-dom, #tm-neste")) === 0, "Dommen, kortet og «Neste kort» skal synes etter «Sjekk året» på dagens tidslinje");
+      await t.bilde("dagens-svar");
+    }
+    if (i === 1) {
+      // A reload after a check: the same round, the check stands (no new go).
+      await t.lastSide(t.side, "document.querySelector('.tm-hode-dag')");
+      ds = await dagSp();
+      t.sjekk(ds.res.length === 2 && ds.fase === "svar" && (await t.finnes(".tm-dom.feil")), `En omlasting på dagens tidslinje ga et nytt forsøk: ${JSON.stringify(ds.res)}`);
+      // Back home and in again: «Fortsett dagens tidslinje», the round as it was.
+      await t.klikk("#tilbake");
+      await t.vent("document.querySelector('.spillhjem')");
+      await pause();
+      t.sjekk((await t.tekst('[data-h="dagens"]')).includes(await tr("Fortsett dagens tidslinje")), "Hjem tilbyr ikke å fortsette dagens tidslinje");
+      await t.klikk('[data-h="dagens"]');
+      await t.vent("document.querySelector('.tm-hode-dag')");
+      await pause();
+    }
+    const siste = i === PLAN.length - 1;
+    t.sjekk((await t.tekst("#tm-neste")).trim() === (await tr(siste ? "Se resultatet" : "Neste kort")), `Knappen etter kort ${i + 1} heter «${await t.tekst("#tm-neste")}»`);
+    await neste();
+    if (!siste) await t.vent("document.querySelector('#tm-hand')");
+  }
+  await t.vent("document.querySelector('.tm-dagrad')", 6000);
+  await t.sov(500);
+  let alt = await t.tilstand();
+  t.sjekk(JSON.stringify(alt.daglig.dager[dag.tekst]) === JSON.stringify({ n: 4, rad: "101101" }) && alt.daglig.rekke === 1 && alt.daglig.sistNr === dag.nr, `Dagens tidslinje ble ikke lagret som dagens resultat: ${JSON.stringify(alt.daglig)}`);
+  t.sjekk(alt.spill && alt.spill.ferdig, "Dagens tidslinje rørte det vanlige spillet");
+  const felles = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("daglig")}") || "{}").tidsmaskinen`);
+  t.sjekk(felles && felles.nr === dag.nr && felles.vunnet === true && felles.rekke === 1 && felles.res === "4/6", `Forsiden får ikke resultatet (${JSON.stringify(felles)})`);
+  t.sjekk((await t.antall(".tm-dagrad li.ja")) === 4 && (await t.antall(".tm-dagrad li.nei")) === 2 && (await t.antall(".tm-dagkort li")) === 7, "Resultatet viser ikke ✓/✗ per kort og alle dagens sju kort");
+  t.sjekk(/^\d\d:\d\d:\d\d$/.test(await t.tekst(".tm-nedtelling b")), "Resultatet mangler nedtellingen til neste tidslinje");
+  t.sjekk(await t.friForDokk(".tm-dagrad"), "Rekka med ✓/✗ er skjult bak knappene");
+  await t.bilde("dagens-resultat", true);
+  // Share: the date, the score and ✓/✗ – no card, no year, no name; the challenge link.
+  await t.js("window.__delt = null; navigator.canShare = () => false; navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 300);
+  const delt = await t.js("window.__delt");
+  const delTekst = delt ? `${delt.text || ""} ${delt.url || ""}` : "";
+  const kortene = await t.js(`(() => { const D = window.RUSJ_DATA, alle = []; Object.keys(D).filter((n) => n.startsWith("hendelser-")).sort().forEach((n) => D[n].forEach((h) => alle.push(h))); return ${JSON.stringify(fasitDag)}.map((i) => [alle[i].t, alle[i].a]); })()`);
+  t.sjekk(/4\/6 ✓✗✓✓✗✓/.test(delTekst) && delt.url.endsWith("#utfordring"), `«Del resultatet» deler feil (${JSON.stringify(delt)})`);
+  t.sjekk(!/Testspiller/.test(delTekst) && !kortene.some(([tekst, aar]) => delTekst.includes(tekst) || new RegExp(`(^|\\D)${Math.abs(aar)}(\\D|$)`).test(delTekst)), `Delingen røper et kort, et årstall eller et navn: ${delTekst}`);
+  // A phone that shares files: a 1080×1350 PNG card with the text and the link.
+  await t.js("window.__delt = null; navigator.canShare = (d) => !!(d && d.files && d.files.length); navigator.share = (d) => { window.__delt = d; return Promise.resolve(); }");
+  await t.klikk('.dokk [data-h="del-dag"]', 100);
+  await t.vent("window.__delt", 5000);
+  const delKort = await t.js(`(async () => {
+    const d = window.__delt;
+    const f = d.files && d.files[0];
+    if (!f) return { feil: "ingen fil" };
+    const bm = await createImageBitmap(f);
+    const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+    return { type: f.type, b: bm.width, h: bm.height, tekst: d.text, b64 };
+  })()`);
+  t.sjekk(delKort && delKort.type === "image/png" && delKort.b === 1080 && delKort.h === 1350 && delKort.tekst.endsWith("#utfordring"), `Delingskortet er ikke en PNG på 1080×1350 med lenken: ${JSON.stringify({ ...delKort, b64: undefined })}`);
+  if (delKort && delKort.b64 && process.env.DELKORT) {
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.DELKORT, { recursive: true });
+    writeFileSync(`${process.env.DELKORT}/tidsmaskinen-dagens-${t.sprak}.png`, Buffer.from(delKort.b64, "base64"));
+  }
+  // #dagens after the day's round: its result, also after a reload.
+  await t.lastSide(t.side + "#dagens", "document.querySelector('.tm-dagrad')");
+  t.sjekk((await t.antall(".tm-dagrad li")) === 6, "#dagens åpnet ikke dagens resultat");
+  // Home: the day's score and «Del», never a second go.
+  await t.klikk("#tilbake");
+  await t.vent("document.querySelector('.spillhjem')");
+  await pause();
+  t.sjekk((await t.tekst(".tm-daglinje")).includes("4/6") && (await t.finnes('.tm-dagferdig [data-h="del-dag"]')) && (await t.finnes(".tm-nedtelling b")), "Hjem viser ikke at dagens tidslinje er tatt (resultat, «Del», nedtelling)");
+  t.sjekk(!(await t.finnes('.knapp.stor[data-h="dagens"]')), "Hjem tilbyr et nytt forsøk på dagens tidslinje");
+  await t.js("window.scrollTo(0, 0)");
+  await t.bilde("dagens-hjem-ferdig");
+  const for1 = JSON.stringify((await t.tilstand()).dag);
+  await t.klikk('.tm-dagferdig [data-h="dagens"]');
+  await t.vent("document.querySelector('.tm-dagrad')");
+  t.sjekk(JSON.stringify((await t.tilstand()).dag) === for1, "«Dagens resultat» startet en ny runde");
 }

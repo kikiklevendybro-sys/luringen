@@ -3,11 +3,89 @@
    and put it where it belongs: drag the card into the timeline or tap a gap. «Sjekk året» rolls
    the year in like an old odometer: right, and the card stays; wrong, and it is thrown away (and
    you see where it belonged). First to the target wins – the round is played to the end, so
-   everyone gets as many turns. Rekordjakt: one timeline, how many in a row before the first miss? */
+   everyone gets as many turns. Rekordjakt: one timeline, how many in a row before the first miss?
+   «Dagens tidslinje»: the same seven cards for everyone today (one start card and six to place),
+   alone, one counted go a day. */
 (function () {
   "use strict";
 
+  // ---------- «Dagens tidslinje»: the day's cards from the date alone (no kit, no DOM) ----------
+  // Day k (0 = 10 December 2026) of an edition: a well-known start card with its year showing, then
+  // six cards to place – one from each category, the first two well-known, all years at least ten
+  // apart where the pool allows it (never two in the same year). Picked with an own seeded
+  // generator (never the kit's, which may change) from a FROZEN pool: the first N events of each
+  // file as they were at launch. Events appended to a file later never enter it, and a key is
+  // «category:index in its file», so a day never changes when content is added. A year or a
+  // difficulty changed in place can move a day that held that event: test/tidsmaskinen-dagens.test.mjs
+  // locks the first 30 days of every edition, so such an edit fails loudly.
+  const Dag = (() => {
+    const START = 20797; // R.dag().nr of 2026-12-10
+    const ANTALL = 6;
+    const KATER = ["kultur", "natur", "norge", "oppfinnelser", "sport", "verden"];
+    const FROSSET = {
+      nb: { kultur: 132, natur: 111, norge: 112, oppfinnelser: 95, sport: 131, verden: 126 },
+      en: { kultur: 89, natur: 109, norge: 78, oppfinnelser: 99, sport: 119, verden: 121 },
+      da: { kultur: 91, natur: 107, norge: 72, oppfinnelser: 102, sport: 115, verden: 137 },
+    };
+    function fnv(tekst) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < tekst.length; i++) {
+        h ^= tekst.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h >>> 0;
+    }
+    function rng(fro) {
+      let a = fro >>> 0;
+      return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    // filer: { kultur: [events of hendelser-kultur.json] … } of one edition; sprak: "nb" | "en" | "da".
+    // → { anker: "norge:12", kort: ["sport:3", …] } (the cards in the order they are drawn), or null.
+    function velg(filer, sprak, k) {
+      const r = rng(fnv(`tidsmaskinen:dagens:${sprak}:${k}`));
+      const tall = (n) => Math.floor(r() * n);
+      const fros = FROSSET[sprak] || {};
+      const antall = (kat) => Math.min(Number.isInteger(fros[kat]) ? fros[kat] : Infinity, (filer[kat] || []).length);
+      const valgt = [];
+      const aar = [];
+      const ledig = (kat, i, gap) => !valgt.includes(kat + ":" + i) && aar.every((a) => Math.abs(a - filer[kat][i].a) >= gap);
+      function ta(kat, krav) {
+        const m = antall(kat);
+        let i = -1;
+        for (const gap of [10, 4, 1]) {
+          for (let f = 0; f < 80 && i < 0 && m > 0; f++) {
+            const x = tall(m);
+            if (krav(filer[kat][x]) && ledig(kat, x, gap)) i = x;
+          }
+          if (i >= 0) break;
+        }
+        for (let x = 0; x < m && i < 0; x++) if (ledig(kat, x, 1)) i = x;
+        if (i < 0) return null;
+        valgt.push(kat + ":" + i);
+        aar.push(filer[kat][i].a);
+        return kat + ":" + i;
+      }
+      const anker = ta(KATER[tall(KATER.length)], (h) => h.n <= 2 && h.a >= 1800 && h.a <= 1980);
+      const rekke = KATER.slice();
+      for (let i = rekke.length - 1; i > 0; i--) {
+        const j = tall(i + 1);
+        [rekke[i], rekke[j]] = [rekke[j], rekke[i]];
+      }
+      const kort = rekke.map((kat, j) => ta(kat, (h) => j >= 2 || h.n <= 2));
+      return anker && kort.every(Boolean) ? { anker, kort } : null;
+    }
+    return { START, ANTALL, KATER, FROSSET, velg };
+  })();
+  window.Tidsmaskinen = { Dag };
+
   const R = window.Rusj;
+  if (!R) return; // loaded by the unit tests
   const D = window.RUSJ_DATA;
   const esc = R.esc;
 
@@ -15,10 +93,14 @@
   const KAT = Object.fromEntries(KATEGORIER.map((k) => [k.id, k]));
   // Every event in one list (files in name order), so the deck can remember what was drawn.
   const ALLE = [];
+  const FRA = {}; // category id → where its file starts in ALLE (for the daily keys «kultur:12»)
   Object.keys(D)
     .filter((n) => n.startsWith("hendelser-"))
     .sort()
-    .forEach((n) => D[n].forEach((h) => ALLE.push(h)));
+    .forEach((n) => {
+      FRA[n.slice("hendelser-".length)] = ALLE.length;
+      D[n].forEach((h) => ALLE.push(h));
+    });
   const stokk = R.kortstokk("hendelser", ALLE.length);
 
   const MODUSER = ["spillere", "lag", "rekord"];
@@ -40,6 +122,10 @@
 
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
   const erRekord = (sp) => sp.modus === "rekord";
+  // Today's round lives in S.dag (never in S.spill), and is played on the screen «dag».
+  const erDag = (sp) => !!sp && sp.modus === "dagens";
+  const paTur = (S) => !!S && (S.skjerm === "tur" || S.skjerm === "dag");
+  const spNa = (S) => (S && S.skjerm === "dag" ? S.dag : S && S.spill); // the timeline on screen
   const lagNavn = (i) => R.lagNavn(i);
   const deltaker = (sp, i) => (sp.modus === "lag" ? lagNavn(i) : R.navn(i));
   // A team is the mascot on a disc in the team colour (as in Mimen and Nynneren).
@@ -76,8 +162,9 @@
   // Draw a card that hasn't been used in this game (the deck also avoids repeats between games).
   function trekk(sp) {
     const brukt = new Set(sp.brukt);
-    if (paNett(sp)) {
+    if (paNett(sp) || erDag(sp)) {
       // On the net: the next card of the room's deck (shuffled from its seed) that is not used.
+      // Today's round: the next of the day's six.
       const k = sp.bunke.find((x) => !brukt.has(x));
       if (k == null) return -1;
       sp.brukt.push(k);
@@ -139,6 +226,7 @@
   // (On the net the round begins with sp.forste, and a seat that left is skipped.)
   function hvemNeste(sp) {
     if (erRekord(sp)) return sp.svar && sp.svar.riktig ? 0 : -1;
+    if (erDag(sp)) return sp.res.length < sp.bunke.length ? 0 : -1;
     const n = sp.deltakere;
     if (sp.linjer.some((l) => l.length >= sp.mal)) {
       for (let p = plass(sp, sp.tur) + 1; p < n; p++) {
@@ -152,11 +240,12 @@
     return -1;
   }
 
-  const siKort = (sp) => R.si(R.t("{hvem}: {kort}. Hvor i tidslinja hører det hjemme?", { hvem: erRekord(sp) ? R.t("Nytt kort") : deltaker(sp, sp.tur), kort: ALLE[sp.kort].t }));
+  const siKort = (sp) => R.si(R.t("{hvem}: {kort}. Hvor i tidslinja hører det hjemme?", { hvem: erRekord(sp) || erDag(sp) ? R.t("Nytt kort") : deltaker(sp, sp.tur), kort: ALLE[sp.kort].t }));
 
   // ---------- Pieces of the turn screen ----------
 
   function hodeHtml(sp) {
+    if (erDag(sp)) return dagHodeHtml(sp);
     if (erRekord(sp)) {
       const best = rekordFor(sp.filter.niva);
       return `<div class="tm-hode tm-hode-rekord">
@@ -212,7 +301,7 @@
     let ord;
     let tekst;
     if (s.riktig) {
-      const mal = !erRekord(sp) && sp.linjer[sp.tur].length >= sp.mal;
+      const mal = !erRekord(sp) && !erDag(sp) && sp.linjer[sp.tur].length >= sp.mal;
       ord = mal ? R.t("Mål!") : R.t("Riktig!");
       if (mal) tekst = esc(R.t("{navn} har {kort}!", { navn: deltaker(sp, sp.tur), kort: kortTekst(sp.mal) }) + (hvemNeste(sp) >= 0 ? " " + R.t("Runden spilles ferdig, så alle får like mange forsøk.") : ""));
       else tekst = `${hendelse}. ${esc(erRekord(sp) ? (sp.rekke % 5 === 0 ? R.t("{n} på rad – rekka vokser!", { n: sp.rekke }) : R.t("Rekka vokser!")) : R.t("Kortet blir liggende."))}`;
@@ -281,6 +370,11 @@
   }
 
   function dokkHtml(sp) {
+    // Today's round has no «Avslutt»: back home keeps it as it is, and it waits there.
+    if (erDag(sp)) {
+      if (sp.fase === "plasser") return R.ui.dokk(R.ui.knapp(R.t("Sjekk året!"), "sjekk", { variant: "stor", id: "tm-sjekk", av: sp.plass == null }));
+      return R.ui.dokk(R.ui.knapp(hvemNeste(sp) >= 0 ? R.t("Neste kort") : R.t("Se resultatet"), "neste", { id: "tm-neste" }));
+    }
     const lenker = R.ui.lenkerad(erRekord(sp) ? "" : R.ui.lenke(R.t("Stillingen"), "stilling"), R.ui.lenke(R.t("Avslutt"), "avslutt"));
     // On the net, on the phones that watch: the one whose turn it is checks the year and goes on.
     if (andres(sp) && !sp.ferdig) return R.ui.dokk(R.ui.knapp(R.t("Venter på {navn} …", { navn: deltaker(sp, sp.tur) }), sp.fase === "plasser" ? "sjekk" : "neste", { variant: sp.fase === "plasser" ? "stor" : "", id: sp.fase === "plasser" ? "tm-sjekk" : "tm-neste", av: true }), lenker);
@@ -293,7 +387,7 @@
   }
 
   const turSkjerm = (S) => {
-    const sp = S.spill;
+    const sp = spNa(S);
     const topp = `${hodeHtml(sp)}${sp.fase === "svar" ? domHtml(sp) : handHtml(sp)}`;
     // On its side, the card and the buttons are one column that follows the scrolling, next to
     // the timeline. Upright, the buttons come last (and stick to the bottom).
@@ -355,7 +449,8 @@
     if (dra || opptatt || (e.button != null && e.button > 0)) return;
     const el = e.target.closest && e.target.closest("[data-dra]");
     const S = R.S;
-    if (!el || !S || S.skjerm !== "tur" || !S.spill || S.spill.fase !== "plasser" || R.arkApent() || !kanSpille(S.spill)) return;
+    const sp = spNa(S);
+    if (!el || !paTur(S) || !sp || sp.fase !== "plasser" || R.arkApent() || !kanSpille(sp)) return;
     const b = el.getBoundingClientRect();
     dra = { id: e.pointerId, el, kilde: el.dataset.dra, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, ox: e.clientX - b.left, aktiv: false, mal: null };
     try {
@@ -367,7 +462,7 @@
   }
 
   function loft() {
-    const sp = R.S.spill;
+    const sp = spNa(R.S);
     const liste = R.$("#skjerm .tm-linje");
     if (!liste) return false;
     dra.aktiv = true;
@@ -497,7 +592,7 @@
     cancelAnimationFrame(d.raf);
     sluppet = performance.now();
     const S = R.S;
-    const sp = S && S.spill;
+    const sp = spNa(S);
     const mal = e.type === "pointercancel" ? (d.kilde === "linje" ? sp && sp.plass : null) : d.mal;
     // Wait for the click that follows the release, so it lands on the old screen.
     setTimeout(() => slipp(d, mal), 0);
@@ -505,8 +600,8 @@
 
   function slipp(d, mal) {
     const S = R.S;
-    const sp = S && S.spill;
-    if (!sp || S.skjerm !== "tur" || sp.fase !== "plasser") return rydd(d);
+    const sp = spNa(S);
+    if (!sp || !paTur(S) || sp.fase !== "plasser") return rydd(d);
     const fra = d.klon.getBoundingClientRect();
     rydd(d);
     if (mal == null) {
@@ -538,7 +633,7 @@
   // the screen is drawn anew right after that anyway).
   function snudd() {
     const S = R.S;
-    if (!S || S.skjerm !== "tur" || !S.spill || opptatt) return;
+    if (!paTur(S) || !spNa(S) || opptatt) return;
     avbrytDra();
     R.vis();
   }
@@ -723,6 +818,237 @@
     } else R.lyd.pling();
   }
 
+  // ---------- «Dagens tidslinje»: one round a day, alone ----------
+  // S.dag is today's round, in the shape of a game (modus "dagens", one timeline, the day's six
+  // cards in sp.bunke, sp.res = right or wrong per card). It is made from the date the first time
+  // it is opened and never again that day: a check is saved before the year rolls in, and the last
+  // one settles the day at once. It belongs to the date it was made for – finished after midnight,
+  // it still counts for that date (the front page hears of it only on its own day); the button on
+  // home always opens the day it is when tapped. S.daglig is the log:
+  // { dager: { "2026-12-10": { n: right cards, rad: "110101" } }, rekke, beste, sistNr }.
+  // There is no practice round of the day's cards: after the round every year is known.
+
+  const FILER = Object.fromEntries(Dag.KATER.map((k) => [k, D["hendelser-" + k] || []]));
+  const tilIndeks = (nokkel) => {
+    const [k, i] = String(nokkel).split(":");
+    const n = Number(i);
+    return Number.isInteger(FRA[k]) && FILER[k] && Number.isInteger(n) && n >= 0 && n < FILER[k].length ? FRA[k] + n : -1;
+  };
+  const datoNr = (tekst) => Math.floor(Date.UTC(Number(tekst.slice(0, 4)), Number(tekst.slice(5, 7)) - 1, Number(tekst.slice(8, 10))) / 86400000);
+  const dagCache = new Map();
+  // The day's seven cards as indices in ALLE: [the start card, the six to place in order], or null.
+  function dagKort(dato) {
+    if (!dagCache.has(dato)) {
+      const v = Dag.velg(FILER, R.sprak, datoNr(dato) - Dag.START);
+      const k = v ? [v.anker, ...v.kort].map(tilIndeks) : [];
+      dagCache.set(dato, k.length === Dag.ANTALL + 1 && k.every((i) => i >= 0) ? k : null);
+    }
+    return dagCache.get(dato);
+  }
+
+  const tomLogg = () => ({ dager: {}, rekke: 0, beste: 0, sistNr: 0 });
+  // Days in a row with the day's round played; the streak lives until a whole day is skipped.
+  const dagRekke = (S) => (S.daglig.sistNr >= R.dag().nr - 1 ? S.daglig.rekke || 0 : 0);
+  const iDag = (S) => (S.dag && S.dag.dato === R.dag().tekst ? S.dag : null);
+  const riktige = (res) => res.filter(Boolean).length;
+  const resTekst = (n) => `${n}/${Dag.ANTALL}`; // «4/6» – also on the front page (at most 14 characters)
+  const radTekst = (rad) => Array.from(rad, (r) => (r === "1" || r === true ? "✓" : "✗")).join("");
+  let nyttDagsresultat = false; // the day's result was just made: celebrate when it shows
+
+  function nyDag(S) {
+    const d = R.dag();
+    const k = dagKort(d.tekst);
+    if (!k) return false;
+    const sp = { modus: "dagens", dato: d.tekst, nr: d.nr, deltakere: 1, anker: k[0], linjer: [[k[0]]], tur: 0, runde: 1, bunke: k.slice(1), brukt: [], kort: -1, plass: null, fase: "plasser", svar: null, treff: [0], forsok: [0], rekke: 0, res: [], ferdig: false };
+    sp.kort = trekk(sp);
+    S.dag = sp;
+    R.statistikk("start", { modus: "dagens" });
+    return true;
+  }
+
+  // Today's round, or its result: the screen to show (null when the day has no cards).
+  function apneDagens(S) {
+    const d = R.dag();
+    if (S.daglig.dager[d.tekst]) return "dagslutt";
+    const sp = iDag(S);
+    if (sp && !sp.ferdig) return "dag";
+    return nyDag(S) ? "dag" : null;
+  }
+
+  // A card of the day is checked (the state is saved right after, before the year rolls in).
+  function dagSjekket(S, sp, riktig) {
+    sp.res.push(riktig);
+    if (sp.res.length >= sp.bunke.length) ferdigDag(S, sp);
+    else if (sp.dato === R.dag().tekst) R.dagligIGang({ tekst: `${sp.res.length}/${Dag.ANTALL}` });
+  }
+
+  function ferdigDag(S, sp) {
+    if (sp.ferdig) return;
+    sp.ferdig = true;
+    const d = S.daglig;
+    const n = riktige(sp.res);
+    if (!d.dager[sp.dato]) {
+      if (d.sistNr === sp.nr - 1) d.rekke += 1;
+      else if (d.sistNr !== sp.nr) d.rekke = 1;
+      d.sistNr = Math.max(d.sistNr || 0, sp.nr);
+      d.beste = Math.max(d.beste || 0, d.rekke);
+      d.dager[sp.dato] = { n, rad: sp.res.map((r) => (r ? "1" : "0")).join("") };
+      const dager = Object.keys(d.dager).sort();
+      for (const k of dager.slice(0, Math.max(0, dager.length - 400))) delete d.dager[k];
+      // Every finished day counts for the streak (showing up is what counts), so it is «won».
+      if (sp.dato === R.dag().tekst) R.dagligFerdig({ vunnet: true, rekke: d.rekke, res: resTekst(n) });
+      nyttDagsresultat = true;
+    }
+    R.statistikk("ferdig", { modus: "dagens", kort: n });
+  }
+
+  // «Neste kort» / «Se resultatet» on the day's round.
+  function dagNeste(S, sp) {
+    if (sp.ferdig) return R.gaTil("dagslutt");
+    const kort = trekk(sp);
+    if (kort < 0) return R.gaTil("hjem");
+    sp.kort = kort;
+    sp.plass = null;
+    sp.fase = "plasser";
+    sp.svar = null;
+    R.lyd.snu();
+    R.gaTil("dag");
+    siKort(sp);
+  }
+
+  // A saved round: today's, the right shape, and the day's own cards. The data may have grown
+  // since it was saved (a new version of the page): the same cards then have new places in ALLE.
+  function gyldigDag(sp) {
+    if (!sp || typeof sp !== "object" || sp.modus !== "dagens" || sp.dato !== R.dag().tekst) return null;
+    const fasit = dagKort(sp.dato);
+    const gml = [sp.anker].concat(Array.isArray(sp.bunke) ? sp.bunke : []);
+    if (!fasit || gml.length !== fasit.length || !gml.every(Number.isInteger) || new Set(gml).size !== gml.length) return null;
+    const flytt = new Map(gml.map((k, j) => [k, fasit[j]]));
+    const ny = (k) => (flytt.has(k) ? flytt.get(k) : -1);
+    const linje = Array.isArray(sp.linjer) && Array.isArray(sp.linjer[0]) ? sp.linjer[0].map(ny) : [];
+    const brukt = Array.isArray(sp.brukt) ? sp.brukt.map(ny) : [-1];
+    const res = Array.isArray(sp.res) && sp.res.every((x) => typeof x === "boolean") ? sp.res.slice(0, Dag.ANTALL) : null;
+    const kort = ny(sp.kort);
+    if (!linje.length || linje.some((k) => k < 0) || brukt.some((k) => k < 0) || !res || kort < 0 || !["plasser", "svar"].includes(sp.fase)) return null;
+    const svar = sp.svar && typeof sp.svar === "object" && flytt.has(sp.svar.kort) ? Object.assign({}, sp.svar, { kort: ny(sp.svar.kort) }) : null;
+    if (sp.fase === "svar" && !svar) return null;
+    const plass = Number.isInteger(sp.plass) && sp.plass >= 0 && sp.plass <= linje.length ? sp.plass : null;
+    return Object.assign(sp, { deltakere: 1, tur: 0, anker: fasit[0], bunke: fasit.slice(1), linjer: [linje], brukt, kort, svar, plass, res, treff: [riktige(res)], forsok: [res.length], ferdig: res.length >= Dag.ANTALL });
+  }
+
+  // Dates in the edition's own words, from the date text alone. Word lists, not Intl: browsers and
+  // Node versions write the same date differently («9. desember» or «9 desember»).
+  const UKEDAG = [R.t("søndag"), R.t("mandag"), R.t("tirsdag"), R.t("onsdag"), R.t("torsdag"), R.t("fredag"), R.t("lørdag")];
+  const MANED = [R.t("januar"), R.t("februar"), R.t("mars"), R.t("april"), R.t("mai"), R.t("juni"), R.t("juli"), R.t("august"), R.t("september"), R.t("oktober"), R.t("november"), R.t("desember")];
+  const maned = (tekst) => MANED[Number(tekst.slice(5, 7)) - 1];
+  const ukedagNavn = (tekst) => UKEDAG[new Date(datoNr(tekst) * 86400000).getUTCDay()];
+  const storForbokstav = (t) => t.charAt(0).toLocaleUpperCase(R.lokale) + t.slice(1);
+  const langDato = (tekst) => storForbokstav(`${ukedagNavn(tekst)} ${R.t("{dag}. {maned}", { dag: Number(tekst.slice(8, 10)), maned: maned(tekst) })}`); // «Torsdag 10. desember»
+  const kortDato = (tekst) => R.t("{dag}.{mnd}", { dag: Number(tekst.slice(8, 10)), mnd: Number(tekst.slice(5, 7)) });
+  // The date as a little calendar page (the button on home and the head of the round).
+  const kalender = (tekst) => `<span class="tm-kal" aria-hidden="true"><small>${esc(maned(tekst).slice(0, 3))}</small><b>${Number(tekst.slice(8, 10))}</b></span>`;
+
+  // Seconds to the next day's cards (midnight in the edition's time zone; 23 or 25 hours twice a year).
+  function sekunderTilNy() {
+    const na = Date.now();
+    const deler = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: R.tidssone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(na))
+      .forEach((p) => (deler[p.type] = Number(p.value)));
+    let igjen = 86400 - ((deler.hour % 24) * 3600 + deler.minute * 60 + deler.second);
+    const dag = R.dag(new Date(na)).nr;
+    if (R.dag(new Date(na + igjen * 1000)).nr === dag) igjen += 3600;
+    else if (igjen > 3600 && R.dag(new Date(na + (igjen - 3600) * 1000)).nr !== dag) igjen -= 3600;
+    return Math.max(1, igjen);
+  }
+  const klokkeTekst = (s) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const nedtellingHtml = () => `<p class="tm-nedtelling">${esc(R.t("Ny tidslinje om"))} <b>${klokkeTekst(sekunderTilNy())}</b></p>`;
+  let nedtellingId = null;
+  function startNedtelling() {
+    clearInterval(nedtellingId);
+    const dag = R.dag().nr;
+    nedtellingId = setInterval(() => {
+      const el = R.$(".tm-nedtelling b");
+      if (!el) return clearInterval(nedtellingId);
+      if (R.dag().nr !== dag) {
+        clearInterval(nedtellingId);
+        return R.S.skjerm === "dagslutt" ? R.gaTil("hjem") : R.vis(); // a new day's cards are ready
+      }
+      el.textContent = klokkeTekst(sekunderTilNy());
+    }, 1000);
+    R.vedForlat(() => clearInterval(nedtellingId));
+  }
+
+  // The head of the round: the date, which card of six, and a pip per card (green right, red wrong).
+  function dagHodeHtml(sp) {
+    const na = Math.min(sp.res.length + (sp.fase === "svar" ? 0 : 1), Dag.ANTALL);
+    const n = riktige(sp.res);
+    const pips = Array.from({ length: Dag.ANTALL }, (_, j) => `<i class="${j < sp.res.length ? (sp.res[j] ? "ja" : "nei") : j === sp.res.length && sp.fase === "plasser" ? "na" : ""}"></i>`).join("");
+    return `<div class="tm-hode tm-hode-dag">
+      ${kalender(sp.dato)}
+      <div class="tm-hvem"><p class="etikett">${esc(langDato(sp.dato))}</p><h1 id="skjerm-tittel">${esc(R.t("Kort {n} av {av}", { n: na, av: Dag.ANTALL }))}</h1></div>
+      <div class="tm-mal" role="img" aria-label="${esc(sp.res.length ? R.t("{n} av {av} riktige så langt", { n, av: sp.res.length }) : R.t("Ingen kort sjekket ennå"))}"><span class="tm-pips tm-dagpips" aria-hidden="true">${pips}</span><span class="tm-mal-tall" aria-hidden="true">${n}<small>/${Dag.ANTALL}</small></span></div>
+    </div>`;
+  }
+
+  // The share: the date, the score and a ✓/✗ per card – never a card, a year or a name.
+  const ADRESSE = (document.querySelector('link[rel="canonical"]') || { href: "https://rusj.no/tidsmaskinen/" }).href;
+  const spillNavn = () => (R.app && R.app.navn) || (window.RUSJ_SPILL || {}).navn; // in this edition
+  function dagDeling(S, dato) {
+    const lost = S.daglig.dager[dato];
+    if (!lost) return null;
+    const rekke = dato === R.dag().tekst ? dagRekke(S) : 0;
+    const dager = rekke > 1 ? R.t("{n} dager på rad", { n: rekke }) : "";
+    const rad = radTekst(lost.rad);
+    const tekst = `⏳ ${spillNavn()} · ${R.t("Dagens tidslinje")} ${kortDato(dato)} · ${resTekst(lost.n)} ${rad}${dager ? ` · 🔥 ${dager}` : ""}. ${R.t("Klarer du flere?")}`;
+    const linjer = [resTekst(lost.n), rad];
+    if (dager) linjer.push(`🔥 ${dager}`);
+    return { tittel: R.t("{spill} – dagens tidslinje", { spill: spillNavn() }), tekst, url: ADRESSE + "#utfordring", kort: { tittel: R.t("Dagens tidslinje {dato}", { dato: kortDato(dato) }), linjer } };
+  }
+
+  function dagSluttSkjerm(S) {
+    const d = R.dag();
+    const sp = S.dag && S.dag.ferdig ? S.dag : null;
+    const dato = sp ? sp.dato : d.tekst;
+    const lost = S.daglig.dager[dato];
+    const alle = `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`;
+    const til = R.ui.lenke(R.t("Til {spill}", { spill: spillNavn() }), "tilbake");
+    if (!lost)
+      return `
+        <h1 id="skjerm-tittel">${esc(R.t("Dagens tidslinje"))}</h1>
+        <p class="ingress">${esc(R.t("Dagens kort er klare!"))}</p>
+        ${R.ui.dokk(R.ui.knapp(R.t("Dagens tidslinje"), "dagens"), R.ui.lenkerad(til, alle))}`;
+    const n = lost.n;
+    const idag = dato === d.tekst;
+    const rekke = idag ? dagRekke(S) : 0;
+    const tittel = n === Dag.ANTALL ? R.t("Alle seks på riktig plass!") : n >= 4 ? R.t("Godt jobba!") : n >= 2 ? R.t("Godt forsøk!") : R.t("Historien var vrien i dag!");
+    const rad = Array.from(lost.rad)
+      .map((r, j) => `<li class="${r === "1" ? "ja" : "nei"}" style="animation-delay: ${j * 90}ms"><span aria-hidden="true">${r === "1" ? "✓" : "✗"}</span><span class="vh">${esc(r === "1" ? R.t("Kort {n}: riktig", { n: j + 1 }) : R.t("Kort {n}: feil", { n: j + 1 }))}</span></li>`)
+      .join("");
+    // All seven cards in the order of time: the start card, then ✓ or ✗ for each card placed.
+    const kort = sp
+      ? [sp.anker, ...sp.bunke]
+          .map((k, j) => ({ k, j }))
+          .sort((x, y) => ALLE[x.k].a - ALLE[y.k].a)
+          .map(({ k, j }) => {
+            const merke = j === 0 ? `<em>${esc(R.t("Start"))}</em>` : sp.res[j - 1] ? '<i class="ja" aria-hidden="true">✓</i>' : '<i class="nei" aria-hidden="true">✗</i>';
+            const vh = j === 0 ? R.t("startkortet") : sp.res[j - 1] ? R.t("riktig") : R.t("feil");
+            return `<li style="--kf: ${KAT[ALLE[k].k].farge}"><b>${esc(aarTekst(ALLE[k].a))}</b><span>${esc(ALLE[k].t)}<span class="vh"> – ${esc(vh)}</span></span>${merke}</li>`;
+          })
+          .join("")
+      : "";
+    return `
+      ${R.ui.banner({ klasse: "aksent", etikett: `${R.t("Dagens tidslinje")} · ${langDato(dato)}`, tittel, tekst: R.t("{n} av {av} kort på riktig plass.", { n, av: Dag.ANTALL }), stemning: n >= 5 ? "jubel" : n <= 1 ? "lei" : "" })}
+      <ol class="tm-dagrad" aria-label="${esc(R.t("Kortene dine"))}">${rad}</ol>
+      <div class="tm-dagboks">
+        ${rekke ? `<p class="tm-dagrekke"><span aria-hidden="true">🔥</span> ${esc(R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") }))}</p>` : ""}
+        ${idag ? nedtellingHtml() : ""}
+      </div>
+      ${kort ? `<section class="seksjon"><div class="seksjon-hode"><h2>${esc(R.t("Dagens kort"))}</h2></div><ol class="tm-mini tm-dagkort">${kort}</ol><p class="hjelp">${esc(R.t("Alle i hele landet har de samme kortene i dag."))}</p></section>` : ""}
+      ${R.ui.flereSpill({ antall: 1 })}
+      ${R.ui.dokk(R.ui.knapp(R.t("Del resultatet"), "del-dag", { ikon: "📤" }), R.ui.lenkerad(til, alle))}`;
+  }
+
   // ---------- On the net (R.nett, rusj/kit/nett.js) ----------
   // Moves from the seat whose turn it is: { sjekk: g } puts the card in gap g of its timeline and
   // checks the year; { neste: 1 } after that passes the turn (the next card is drawn) or ends the
@@ -885,7 +1211,7 @@
     pagar,
     nett: NETT,
 
-    tilstand: () => ({ antall: 3, oppsett: standardOppsett(), spill: null }),
+    tilstand: () => ({ antall: 3, oppsett: standardOppsett(), spill: null, dag: null, daglig: tomLogg() }),
 
     // Repair saved settings and drop a saved game that no longer fits the cards.
     lastet(S) {
@@ -922,6 +1248,31 @@
         Array.isArray(sp.forsok) &&
         (!sp.ferdig || (erRekord(sp) ? true : Array.isArray(sp.vinnere) && sp.vinnere.length > 0));
       if (!ok) S.spill = null;
+
+      // Today's round and the log of the days played (a round from another day is gone).
+      const d = S.daglig;
+      if (!d || typeof d !== "object" || !d.dager || typeof d.dager !== "object" || Array.isArray(d.dager)) S.daglig = tomLogg();
+      else {
+        for (const f of ["rekke", "beste", "sistNr"]) if (!Number.isInteger(d[f]) || d[f] < 0) d[f] = 0;
+        for (const k of Object.keys(d.dager)) {
+          const e = d.dager[k];
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !e || typeof e !== "object" || !Number.isInteger(e.n) || typeof e.rad !== "string" || !/^[01]{6}$/.test(e.rad) || e.n !== riktige(Array.from(e.rad, (x) => x === "1"))) delete d.dager[k];
+        }
+      }
+      S.dag = gyldigDag(S.dag);
+      const idag = R.dag().tekst;
+      const lost = S.daglig.dager[idag];
+      if (S.skjerm === "dag" && !(S.dag && !S.dag.ferdig)) S.skjerm = lost ? "dagslutt" : "hjem";
+      if (S.skjerm === "dagslutt" && !lost) S.skjerm = "hjem";
+      // The front page hears again on every load (the kit keeps it idempotent).
+      if (lost) R.dagligFerdig({ vunnet: true, rekke: S.daglig.rekke, res: resTekst(lost.n) });
+      else if (S.dag && S.dag.res.length) R.dagligIGang({ tekst: `${S.dag.res.length}/${Dag.ANTALL}` });
+    },
+
+    // rusj.no/tidsmaskinen/#dagens (the front page's «Dagens»): today's round, or its result.
+    vedHash(S, hash) {
+      if (hash !== "dagens") return null;
+      return apneDagens(S);
     },
 
     regler: {
@@ -937,6 +1288,7 @@
         R.t("Rekordjakt: én tidslinje – hvor mange klarer du på rad før første feil?"),
         R.t("Lag mot lag: snakk sammen og bli enige før dere sjekker året."),
         R.t("Det er lov å flytte kortet så mye dere vil før dere trykker «Sjekk året»."),
+        R.t("Dagens tidslinje: sju kort, de samme for alle i hele landet i dag. Du har ett forsøk – og når du deler resultatet, røper du ikke kortene."),
       ],
     },
 
@@ -945,14 +1297,44 @@
         tilbake: "portal",
         vis: (S) => {
           const sp = S.spill;
+          const fortsettTekst = sp ? (erRekord(sp) ? R.t("Fortsett · {n} på rad", { n: sp.rekke }) : R.t("Fortsett · runde {n}", { n: sp.runde })) : "";
+          const ekstra = (sp && sp.ferdig ? R.ui.knapp2(erRekord(sp) ? R.t("Se resultatet") : R.t("Til kåringen"), "resultat") : "") + (R.nett ? R.nett.knapp() : "");
+          const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
+          // «Dagens tidslinje» is the big button until today's round is done (a game in progress
+          // keeps «Fortsett» on top); then the day's score, the streak and the time to the next.
+          const d = R.dag();
+          const lost = S.daglig.dager[d.tekst];
+          const r = dagRekke(S);
+          let knapper;
+          if (!lost) {
+            const dag = iDag(S);
+            const pa = !!(dag && dag.res.length);
+            const under = pa
+              ? R.t("{n} av {av} kort · ett forsøk", { n: dag.res.length, av: Dag.ANTALL })
+              : `${storForbokstav(ukedagNavn(d.tekst))} · ${r > 0 ? `🔥 ${R.t("{dager} på rad", { dager: R.flertall(r, "dag", "dager") })}` : R.t("ett forsøk")}`;
+            const forst = !pagar(S);
+            const dagKnapp = (forst ? R.ui.knapp : R.ui.knapp2)("", "dagens", {
+              variant: forst ? "stor" : "",
+              tekstHtml: `${kalender(d.tekst)}<span class="tm-dagknapp"><b>${esc(pa ? R.t("Fortsett dagens tidslinje") : R.t("Dagens tidslinje"))}</b><small>${esc(under)}</small></span>`,
+            });
+            knapper = forst ? dagKnapp + R.ui.knapp2(R.t("Start spill"), "nytt") + ekstra + regler : R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: dagKnapp + ekstra + regler });
+          } else {
+            knapper = R.ui.startKnapper({
+              pagar: pagar(S),
+              fortsettTekst,
+              ekstraHtml:
+                ekstra +
+                `<div class="tm-dagferdig"><p class="tm-daglinje">✓ ${esc(R.t("Dagens tidslinje: {res}", { res: resTekst(lost.n) }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
+                R.ui.lenkerad(R.ui.lenke(R.t("Dagens resultat"), "dagens"), R.ui.lenke(R.t("Del resultatet"), "del-dag")) +
+                nedtellingHtml() +
+                "</div>" +
+                regler,
+            });
+          }
           return R.ui.spillhjem({
             // Non-breaking spaces keep the last three words together, so «tidslinja.» never stands alone.
             slagordHtml: `${esc(R.t("Når skjedde det?"))}<br><em>${esc(R.t("Legg hendelsen på riktig plass i tidslinja.")).replace(/ (\S+) (\S+)$/, "&nbsp;$1&nbsp;$2")}</em>`,
-            knapperHtml: R.ui.startKnapper({
-              pagar: pagar(S),
-              fortsettTekst: sp ? (erRekord(sp) ? R.t("Fortsett · {n} på rad", { n: sp.rekke }) : R.t("Fortsett · runde {n}", { n: sp.runde })) : "",
-              ekstraHtml: (sp && sp.ferdig ? R.ui.knapp2(erRekord(sp) ? R.t("Se resultatet") : R.t("Til kåringen"), "resultat") : "") + (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
-            }),
+            knapperHtml: knapper,
             merker: [
               ["1–10", R.t("spillere")],
               [String(ALLE.length), R.t("hendelser")],
@@ -960,7 +1342,10 @@
             ],
           });
         },
-        inn: () => R.slippVaken(),
+        inn(S) {
+          R.slippVaken();
+          if (S.daglig.dager[R.dag().tekst]) startNedtelling();
+        },
       },
 
       oppsett: {
@@ -1045,6 +1430,43 @@
         ut: () => avbrytDra(),
       },
 
+      // Today's round: the turn screen with the day's timeline (S.dag).
+      dag: {
+        tittel: R.t("Dagens tidslinje"),
+        tilbake: "hjem",
+        vis: (S) =>
+          S.dag
+            ? turSkjerm(S)
+            : `<h1 id="skjerm-tittel">${esc(R.t("Dagens tidslinje"))}</h1>${R.ui.dokk(R.ui.knapp(R.t("Dagens tidslinje"), "dagens"))}`,
+        inn() {
+          R.holdVaken();
+          R.vedForlat(avbrytDra);
+        },
+        ut: () => avbrytDra(),
+      },
+
+      // The day's result: from the log (and the day's cards while the round is kept), so it shows
+      // the same after a reload or #dagens.
+      dagslutt: {
+        tittel: R.t("Dagens tidslinje"),
+        tilbake: "hjem",
+        vis: dagSluttSkjerm,
+        inn(S) {
+          R.slippVaken();
+          startNedtelling();
+          if (!nyttDagsresultat) return;
+          nyttDagsresultat = false;
+          const lost = S.dag && S.daglig.dager[S.dag.dato];
+          if (lost && lost.n >= 5) {
+            R.lyd.fanfare();
+            R.konfetti();
+            const fortsatt = R.vakt();
+            setTimeout(() => fortsatt() && R.visInstallTips(), 2400);
+          } else if (lost && lost.n >= 3) R.lyd.riktig();
+          else R.lyd.pling();
+        },
+      },
+
       slutt: {
         // «Kåringen» only when someone is ranked; a record hunt alone is named after the mode.
         tittel: (S) => (S.spill && erRekord(S.spill) ? R.t("Rekordjakt") : R.t("Kåringen")),
@@ -1059,6 +1481,19 @@
     },
 
     handlinger: (H = {
+      // «Dagens tidslinje» (home, #dagens): the day it is when tapped – never yesterday's cards.
+      dagens(el, e, S) {
+        const skjerm = apneDagens(S);
+        if (!skjerm) return R.toast(R.t("Fant ikke dagens kort"));
+        R.lyd.pop();
+        R.gaTil(skjerm);
+        if (skjerm === "dag" && S.dag.fase === "plasser") siKort(S.dag);
+      },
+      "del-dag"(el, e, S) {
+        const dato = S.skjerm === "dagslutt" && S.dag && S.dag.ferdig ? S.dag.dato : R.dag().tekst;
+        const d = dagDeling(S, dato);
+        if (d) R.del(d.tittel, d.tekst, d.url, { kort: d.kort });
+      },
       async nytt(el, e, S) {
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S))) || !fortsatt()) return;
@@ -1116,7 +1551,7 @@
 
       // Tap a gap: the card flies there. It can be moved until «Sjekk året».
       plasser(el, e, S) {
-        const sp = S.spill;
+        const sp = spNa(S);
         if (!sp || sp.fase !== "plasser" || opptatt || dra || performance.now() - sluppet < 400 || !kanSpille(sp)) return;
         const g = Number(el.dataset.v);
         if (!Number.isInteger(g) || g < 0 || g > sp.linjer[sp.tur].length || g === sp.plass) return;
@@ -1129,8 +1564,8 @@
       },
 
       async sjekk(el, e, S) {
-        const sp = S.spill;
-        if (!sp || sp.fase !== "plasser" || sp.plass == null || opptatt || dra) return;
+        const sp = spNa(S);
+        if (!sp || sp.fase !== "plasser" || sp.plass == null || opptatt || dra || sp.ferdig) return;
         // On the net the check goes to the room with the gap; the year rolls in when it comes back.
         if (paNett(sp)) return void (kanSpille(sp) && R.nett.send({ sjekk: sp.plass }));
         const t = sp.tur;
@@ -1147,6 +1582,7 @@
           if (erRekord(sp)) sp.rekke += 1;
         }
         sp.fase = "svar";
+        if (erDag(sp)) dagSjekket(S, sp, riktig);
         R.lagre();
         opptatt = true;
         const fortsatt = R.vakt();
@@ -1155,17 +1591,18 @@
         } finally {
           opptatt = false;
         }
-        if (!fortsatt() || R.S.spill !== sp) return;
+        if (!fortsatt() || spNa(R.S) !== sp) return;
         R.vis();
-        const mal = riktig && !erRekord(sp) && linje.length >= sp.mal;
+        const mal = riktig && !erRekord(sp) && !erDag(sp) && linje.length >= sp.mal;
         if (mal) R.lyd.fanfare();
         iSikte(R.$("#skjerm .tm-fersk, #skjerm .tm-spokelse"));
         R.si(`${riktig ? R.t("Riktig!") : R.t("Feil plass.")} ${h.t}: ${aarTekst(h.a)}.`);
       },
 
       neste(el, e, S) {
-        const sp = S.spill;
+        const sp = spNa(S);
         if (!sp || sp.fase !== "svar" || opptatt) return;
+        if (erDag(sp)) return dagNeste(S, sp);
         if (paNett(sp)) {
           if (sp.ferdig) return R.gaTil("slutt");
           return void (kanSpille(sp) && R.nett.send({ neste: 1 }));
