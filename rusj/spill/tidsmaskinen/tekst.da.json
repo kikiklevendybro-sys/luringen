@@ -187,5 +187,6 @@
   "november": "november",
   "desember": "december",
   "{dag}. {maned}": "{dag}. {maned}",
-  "{dag}.{mnd}": "{dag}/{mnd}"
+  "{dag}.{mnd}": "{dag}/{mnd}",
+  "Ingen kort sjekket ennå": "Ingen kort tjekket endnu"
 }

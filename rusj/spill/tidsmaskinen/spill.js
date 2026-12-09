@@ -987,7 +987,7 @@
     return `<div class="tm-hode tm-hode-dag">
       ${kalender(sp.dato)}
       <div class="tm-hvem"><p class="etikett">${esc(langDato(sp.dato))}</p><h1 id="skjerm-tittel">${esc(R.t("Kort {n} av {av}", { n: na, av: Dag.ANTALL }))}</h1></div>
-      <div class="tm-mal" role="img" aria-label="${esc(R.t("{n} av {av} riktige så langt", { n, av: sp.res.length }))}"><span class="tm-pips tm-dagpips" aria-hidden="true">${pips}</span><span class="tm-mal-tall" aria-hidden="true">${n}<small>/${Dag.ANTALL}</small></span></div>
+      <div class="tm-mal" role="img" aria-label="${esc(sp.res.length ? R.t("{n} av {av} riktige så langt", { n, av: sp.res.length }) : R.t("Ingen kort sjekket ennå"))}"><span class="tm-pips tm-dagpips" aria-hidden="true">${pips}</span><span class="tm-mal-tall" aria-hidden="true">${n}<small>/${Dag.ANTALL}</small></span></div>
     </div>`;
   }
 
