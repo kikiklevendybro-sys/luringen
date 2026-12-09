@@ -151,6 +151,25 @@ test("Golfballen: a new page's room has eight seats; an old page (no maks, or fe
   assert.equal(inne[7].av("rom")[0].du, 7);
 });
 
+test("Golfballen: a room made with an odd maks (a string, null, a fraction, a negative, seven) gets the old cap of four", async () => {
+  for (const maks of ["8", null, 8.5, -1, 7]) {
+    const r = await romMedVert("golfballen", { maks });
+    assert.equal(r.vert.siste.maks, 4, String(maks));
+    assert.equal((await r.ctx.storage.get("rom")).maks, 4, String(maks));
+  }
+});
+
+test("Golfballen: a seat freed in an eight-room before the start is still «full» for an old page", async () => {
+  const r = await romMedVert("golfballen", { maks: 8 });
+  const b = await golfInn(r, 8, "Testspiller B");
+  await b.send({ h: "forlat" });
+  assert.equal((await r.ctx.storage.get("rom")).seter.length, 1);
+  const gammel = await golfInn(r, undefined, "Testspiller X");
+  assert.deepEqual(gammel.siste, { h: "feil", kode: "full" });
+  assert.equal((await r.ctx.storage.get("rom")).seter.length, 1, "the old page took no seat");
+  assert.equal((await r.ctx.storage.get("rom")).maks, 8, "the cap stays");
+});
+
 test("Golfballen: taking a seat back with its token works as before – for an old page in a four-room and a new page in an eight-room alike", async () => {
   const fire = await romMedVert("golfballen");
   const gammel = await golfInn(fire, undefined, "Testspiller B");
