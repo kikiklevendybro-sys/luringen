@@ -47,8 +47,8 @@ function lagPilot(t) {
   };
 }
 
-test("twelve levels: ten wide, at most nine rows, known bricks, enough to break, and named", () => {
-  assert.equal(M.BRETT.length, 12);
+test("forty levels: ten wide, at most nine rows, known bricks, enough to break, and named", () => {
+  assert.equal(M.BRETT.length, 40);
   const navn = new Set();
   for (const [n, rader] of M.BRETT) {
     assert.ok(n && !navn.has(n), n);
@@ -211,9 +211,9 @@ test("three lost balls end the game", () => {
   assert.deepEqual(j(M.steg(st)), []);
 });
 
-test("an autopilot clears all twelve levels; the ball never ends up in a brick or outside the board", () => {
+test("an autopilot clears all forty levels; the ball never ends up in a brick or outside the board", () => {
   const t = lcg(2026);
-  for (let nr = 1; nr <= 12; nr++) {
+  for (let nr = 1; nr <= M.BRETT.length; nr++) {
     const st = M.nytt(nr * 31, nr);
     const pilot = lagPilot(t);
     let steg = 0;
@@ -242,6 +242,37 @@ test("an autopilot clears all twelve levels; the ball never ends up in a brick o
     const { poeng, liv } = st;
     assert.ok(M.neste(st) && st.brett === nr + 1 && st.poeng === poeng && st.liv === liv && st.venter && !st.klart);
   }
+});
+
+test("levels 13–40 get harder gently: the autopilot needs a few more paddle hits from level to level", () => {
+  // The paddle hits it takes the autopilot to clear a level (eight seeds each) – a measure of how
+  // long a player must keep the ball alive. Speed tops out at level 11, so from there on only the
+  // wall makes a level harder.
+  const slag = (nr) => {
+    let sum = 0;
+    for (let s = 0; s < 8; s++) {
+      const t = lcg(1000 + s * 77 + nr);
+      const st = M.nytt(nr * 31 + s * 1009, nr);
+      const pilot = lagPilot(t);
+      for (let steg = 0; !st.klart && steg < 15 * 60 * M.HZ; steg++) {
+        if (st.venter) {
+          M.styr(st, 60 + t() * 180);
+          M.skyt(st);
+        }
+        sum += pilot(st).filter((h) => h.type === "racket").length;
+        if (st.over) Object.assign(st, { over: false, liv: 3, venter: true, baller: [{ x: st.padX, y: M.PY - M.BR - 0.5, px: st.padX, py: M.PY - M.BR - 0.5, vx: 0, vy: 0 }] });
+      }
+      assert.ok(st.klart, `level ${nr}, seed ${s}: not cleared`);
+    }
+    return sum / 8;
+  };
+  const m = [];
+  for (let nr = 13; nr <= 40; nr++) m.push(slag(nr));
+  const snitt = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  for (let i = 1; i < m.length; i++) assert.ok(m[i] <= m[i - 1] * 1.3, `level ${13 + i} jumps: ${m[i - 1]} → ${m[i]}`);
+  for (let i = 5; i < m.length; i++) assert.ok(snitt(m.slice(i - 4, i + 1)) >= snitt(m.slice(i - 5, i)) - 2, `the curve drops at level ${13 + i}`);
+  assert.ok(snitt(m.slice(-4)) > 1.6 * snitt(m.slice(0, 4)), "the last levels are not much harder than the first new ones");
+  assert.equal(Math.max(...m), m[m.length - 1], "the final is the hardest of the new levels");
 });
 
 test("the same seed and the same moves give the same game; frame rate does not matter", () => {
