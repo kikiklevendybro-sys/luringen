@@ -1221,7 +1221,9 @@
           visRegelvariant(pa ? sp.variant : S.oppsett.variant);
           const rek = ["vanlig", "maxi"].filter((v) => S.rekord[v]);
           const fortsettTekst = pa ? (alleFulle(sp) ? R.t("Fortsett · se kåringen") : R.t("Fortsett · runde {n} av {alle}", { n: runde(sp), alle: VAR(sp).alle.length })) : "";
-          const ekstra = (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const nett = R.nett ? R.nett.knapp() : "";
+          const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const ekstra = nett + regler;
           const d = R.dag();
           const lost = S.daglig.dager[d.tekst];
           const r = dagRekke(S);
@@ -1243,11 +1245,12 @@
             // Done today: the result, «Del» and the time to the next dice – no new try.
             const res = [R.flertall(lost.poeng, "poeng", "poeng"), lost.bonus ? R.t("bonus") : "", lost.yatzy ? R.t("Yatzy!") : ""].filter(Boolean).join(" · ");
             knapper =
-              R.ui.startKnapper({ pagar: pa, fortsettTekst, ekstraHtml: ekstra }) +
+              R.ui.startKnapper({ pagar: pa, fortsettTekst, ekstraHtml: nett }) +
               `<div class="tg-dagferdig"><p class="tg-daglinje">✓ ${esc(R.t("Dagens Yatzy: {res}", { res }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
               R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), R.ui.lenke(R.t("Del"), "del-dag")) +
               nedtellingHtml() +
-              `</div>`;
+              `</div>` +
+              regler;
           }
           return (
             R.ui.spillhjem({
