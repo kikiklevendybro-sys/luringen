@@ -6,7 +6,13 @@
 // untouched (test/nett-kamp.mjs). Part 2, three phones, four cards: each looks at its own bottom two
 // (the others never see them, nor a card drawn from the pile); C draws a card and leaves with it in
 // hand – the card goes on the discards, C's turns are skipped – and A and B play the hole out; C is
-// not in the result.
+// not in the result. Part 3, eight phones (A, B and C again and five more), six cards: two decks
+// (104 different cards, the same deal on all eight), the others in the compact grid of small boards
+// on every phone – only cards face up are ever shown, the card drawn from the pile only to the one
+// who drew it – a board opened in full follows the game while another seat plays, one phone reloads
+// mid-hole and replays the whole list, and all eight see the same «Kåringen». Part 3 runs only when
+// the rooms give Golfballen five seats or more (nett/src/oppsett.js): the page goes out first and
+// the rooms follow later, and until then the part is skipped with a line saying so.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { nettKamp } from "../nett-kamp.mjs";
@@ -195,6 +201,155 @@ export default async function (t) {
   await a.bilde("kaaring-to-igjen");
   await b.bilde("kaaring-to-igjen");
   await t.forlat(b);
+  await a.vent(`document.querySelector('#ark [data-h="nett-forlat"]')`, 8000);
+  await a.klikk('#ark [data-h="nett-forlat"]');
+  await a.ventSkjerm("hjem");
+
+  await atteMobiler(t, a, b, c);
+}
+
+// One quick step for p (a hole for eight is long): turn two at random, draw from the pile, put the
+// card on the first hidden place – every turn turns one card, so the hole ends after a few rounds.
+async function rask(p) {
+  await p.vent(ROLIG, 15000);
+  const sp = await p.spill();
+  const meg = await p.nettMeg();
+  const r = sp.r;
+  const endret = `${TILSTAND} !== ${JSON.stringify(await p.js(TILSTAND))}`;
+  if (r.startSnudd[meg] < 2) {
+    await p.trekk('#skjerm .dokk [data-h="startsnu"]', endret);
+    return "start";
+  }
+  if (r.hand == null) {
+    await p.trekk('#skjerm .gb-stokk[data-h="trekk"]', endret);
+    return "trekk";
+  }
+  const skjult = r.rutenett[meg].findIndex((x) => !x.opp);
+  if (skjult >= 0) {
+    await p.trekk(`#skjerm .gb-meg [data-h="bytt"][data-v="${skjult}"]`, endret);
+    return "bytt";
+  }
+  await p.trekk('#skjerm .dokk [data-h="kast"]', endret);
+  return "kast";
+}
+
+// ---------- Part 3: eight phones, six cards, two decks ----------
+async function atteMobiler(t, a, b, c) {
+  await a.apne();
+  await a.js(`localStorage.setItem(${JSON.stringify(t.nokkel("golfballen.v1"))}, JSON.stringify({ antall: 2, oppsett: { modus: "mobil", mobiler: 1, niva: 2, var: "seks", hull: 1, toer: true, snu: false }, spill: null, rekord: {} }))`);
+  await a.lastSide(a.side, "document.querySelector('#skjerm h1')");
+  const lenke = await t.lagRom(a, null, { kallenavn: "Testspiller A" });
+  // The seats the room gives («1 av N» in the waiting room).
+  const maks = Number((await a.tekst("#skjerm .seksjon-hode .tall")).match(/(\d+)\D*$/)[1]);
+  if (maks < 5) {
+    console.log(`  – Golfballen del 3 (åtte mobiler) hoppet over: rommene gir høyst ${maks} plasser (nett/src/oppsett.js). Den kjører når rom-tjenesten gir 5 eller flere.`);
+    await t.forlat(a);
+    return;
+  }
+  t.sjekk(maks === 8, `Rommet gir ${maks} plasser, ikke 8`);
+  const nye = [];
+  for (const navn of ["D4", "E5", "F6", "G7", "H8"]) nye.push(await t.telefon(navn, { rolig: true }));
+  const alle = [a, b, c, ...nye];
+  const NAVN = ["Testspiller A", "Testspiller B", "Testspiller C", "Testspiller D", "Testspiller E", "Testspiller F", "Testspiller G", "Testspiller H"];
+  for (let i = 1; i < 8; i++) await t.bliMed(alle[i], lenke, NAVN[i]);
+  // The eighth seat fills the room: the match begins by itself.
+  for (const p of alle) await p.ventSkjerm("spill", 20000);
+  for (let i = 0; i < 8; i++) t.sjekk((await alle[i].nettMeg()) === i, `${alle[i].navn} har ikke plass ${i + 1}`);
+  const kort = (r) => [].concat(...r.rutenett.map((g) => g.map((x) => x.k)), r.stokk, r.kast, r.hand != null ? [r.hand] : []);
+  const s0 = await a.spill();
+  const k0 = kort(s0.r);
+  t.sjekk(s0.n === 8 && k0.length === 104 && new Set(k0).size === 104 && s0.r.stokk.length === 55, `Åtte mobiler har ikke to kortstokker (${s0.n} spillere, ${k0.length} kort)`);
+  const delt = JSON.stringify(s0.r.rutenett);
+  for (const p of alle.slice(1)) t.sjekk(JSON.stringify((await p.spill()).r.rutenett) === delt, `${p.navn} fikk en annen utdeling`);
+  for (const p of [a, nye[4]]) {
+    t.sjekk((await p.js(`document.querySelectorAll("#skjerm .gb-andre.tett .gb-tett").length`)) === 7, `${p.navn} viser ikke de sju andre som små brett`);
+    t.sjekk(await p.js(`(() => { const n = document.querySelector("#skjerm .gb-meg .gb-nett").getBoundingClientRect(); const d = document.querySelector("#skjerm .dokk").getBoundingClientRect(); return innerWidth > innerHeight || n.bottom <= d.top + 1; })()`), `${p.navn}: rutenettet ligger bak handlingsfeltet`);
+  }
+  await a.bilde("atte-start");
+  await nye[4].bilde("atte-start");
+
+  // Only what may be seen: on every phone the others' small boards show exactly their face-up cards,
+  // my own grid my face-up cards, and a card drawn from the pile only on the phone that drew it.
+  const bareApne = async (q, sp) => {
+    const meg = await q.nettMeg();
+    const andre = sp.r.rutenett.reduce((n, g, i) => n + (i === meg ? 0 : g.filter((x) => x.opp).length), 0);
+    const mine = sp.r.rutenett[meg].filter((x) => x.opp).length;
+    const vist = await q.js(`[document.querySelectorAll("#skjerm .gb-andre .sk-opp").length, document.querySelectorAll("#skjerm .gb-meg .sk-opp").length, !!document.querySelector("#skjerm .gb-handkort.sk-opp")]`);
+    return vist[0] === andre && vist[1] === mine && vist[2] === (sp.r.hand != null && sp.r.fra === "stokk" ? sp.r.tur === meg : sp.r.hand != null);
+  };
+
+  let sett = 0;
+  let fulgte = false;
+  let tilbake = false;
+  const sist = new Map();
+  for (let n = 0; n < 500; n++) {
+    const sp = await a.spill();
+    if (sp.r.fase === "ferdig") break;
+    let p = null;
+    for (const q of alle) if (await q.minTur()) p = q;
+    if (!p) {
+      await t.sov(200);
+      continue;
+    }
+    const meg = await p.nettMeg();
+    if (!tilbake && sp.r.turer.every((x) => x >= 1) && p !== nye[2]) {
+      // A phone closes its tab mid-hole and comes back: the whole list is replayed, two decks and all.
+      tilbake = true;
+      await t.gjenoppkoble(nye[2], a, nokkel);
+      continue;
+    }
+    // While p plays, D4 has p's board open in full: it follows the swap.
+    const folg = !fulgte && sp.r.hand != null && sp.r.fra === "stokk" && sp.r.tur === meg && p !== nye[0] && sp.r.rutenett[meg].some((x) => !x.opp);
+    if (folg) {
+      await nye[0].klikk(`#skjerm .gb-andre .gb-tett[data-v="${meg}"]`);
+      await nye[0].vent(`document.querySelector("#ark:not([hidden]) .gb-se")`, 5000);
+      t.sjekk((await nye[0].js(`document.querySelectorAll("#ark .gb-se .sk-opp").length`)) === sp.r.rutenett[meg].filter((x) => x.opp).length, "Det store brettet viser andre kort enn de åpne");
+    }
+    const vent = (sist.get(p) || 0) + 600 - Date.now();
+    if (vent > 0) await t.sov(vent);
+    sist.set(p, Date.now());
+    const type = await rask(p);
+    const mal = JSON.stringify(nokkel(await p.spill()));
+    for (const q of alle) {
+      if (q === p) continue;
+      let ok = false;
+      for (let i = 0; i < 40 && !ok; i++) {
+        ok = JSON.stringify(nokkel(await q.spill())) === mal;
+        if (!ok) await t.sov(200);
+      }
+      t.sjekk(ok, `${q.navn} er uenig med ${p.navn} etter steg ${n}`);
+    }
+    if (folg) {
+      fulgte = true;
+      const apne = (await p.spill()).r.rutenett[meg].filter((x) => x.opp).length;
+      await nye[0].vent(`document.querySelectorAll("#ark .gb-se .sk-opp").length === ${apne}`, 5000).catch(() => t.feil("Det store brettet fulgte ikke med da kortet ble byttet"));
+      await nye[0].bilde("atte-stort-brett");
+      await nye[0].klikk('#ark [data-h="lukk-ark"]');
+    }
+    if (type === "trekk" && sett < 3) {
+      sett++;
+      await t.sov(300);
+      const etter = await p.spill();
+      for (const q of alle) t.sjekk(await bareApne(q, etter), `${q.navn} viser kort som skal være skjult (eller mangler et åpent)`);
+      if (sett === 2) {
+        await p.bilde("atte-trakk");
+        await alle.find((q) => q !== p).bilde("atte-andre-trakk");
+      }
+    }
+  }
+  t.sjekk(tilbake && fulgte && sett === 3, `Åtte-mobilers-delen ble ikke fullført (tilbake ${tilbake}, brett ${fulgte}, skjult ${sett})`);
+  const slutt = await a.spill();
+  t.sjekk(slutt.r.fase === "ferdig" && slutt.r.resultat.length === 8 && kort(slutt.r).length === 104, "Hullet for åtte ble ikke ferdig");
+  for (const p of alle) {
+    await p.vent(`document.querySelector('#skjerm [data-h="kaaring"]')`, 10000);
+    await p.klikk('#skjerm [data-h="kaaring"]');
+    await p.ventSkjerm("slutt");
+  }
+  for (const p of alle.slice(1)) t.sjekk(JSON.stringify(nokkel(await p.spill())) === JSON.stringify(nokkel(await a.spill())), `${p.navn} er uenig om slutten`);
+  t.sjekk((await a.js(`document.querySelectorAll("#skjerm .gb-plasser li").length`)) === 8, "Kåringen viser ikke alle åtte");
+  await a.bilde("atte-kaaring");
+  await nye[4].bilde("atte-kaaring");
+  for (const p of alle.slice(1)) await t.forlat(p);
   await a.vent(`document.querySelector('#ark [data-h="nett-forlat"]')`, 8000);
   await a.klikk('#ark [data-h="nett-forlat"]');
   await a.ventSkjerm("hjem");

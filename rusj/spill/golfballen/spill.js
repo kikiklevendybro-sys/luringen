@@ -1,6 +1,7 @@
-/* Golfballen — the card game golf, for 2–4 players: you against one to three phone players, or two
-   to four people on one phone. Everyone has a grid of six cards face down (two rows of three; or four
-   in a square). On your turn draw from the pile or take the top discard, and swap it with a card in
+/* Golfballen — the card game golf, for 2–8 players: you against one to three phone players, or two
+   to eight people on one phone (or on a phone each, online). Up to four play with one deck; from five,
+   two decks are shuffled together (104 cards). Everyone has a grid of six cards face down (two rows of
+   three; or four in a square). On your turn draw from the pile or take the top discard, and swap it with a card in
    your grid (the old one is discarded) – or throw a drawn card away. Two equal cards in a column
    score nothing. Six cards: turn two at the start; when someone has all cards face up, the others
    get one more turn. Four cards: look at the bottom two once, new cards go face down, and you knock
@@ -12,6 +13,7 @@
   // ---------- Playing cards ----------
   // The same card look in Kortkongen, Bussen and Pyramiden (copied, the games share no files).
   // A card is 0–51: suit = floor(k / 13) (0 spar, 1 hjerter, 2 ruter, 3 kløver), value = k % 13 + 1.
+  // With two decks the ids run 0–103 and card k looks like card k % 52 (each id is still one card).
   // KORT.html(k, { opp, stor, klasse, stil, attr, tag }) gives a flippable card; the face is an SVG
   // that scales with the card's width (--kb). "stor" = classic face with pips and portraits; without
   // it the compact face for small cards: a big index on top, one big symbol below.
@@ -36,7 +38,7 @@
     const ROD = "#dc2440";
     const SVART = "#1b1230";
     const BLEKK = "#1b1230";
-    const sortAv = (k) => (k / 13) | 0;
+    const sortAv = (k) => ((k % 52) / 13) | 0;
     const verdiAv = (k) => (k % 13) + 1;
     const erRod = (k) => SORTER[sortAv(k)].rod;
     const farge = (k) => (erRod(k) ? ROD : SVART);
@@ -80,6 +82,7 @@
 
     const cache = {};
     function svg(k, stor) {
+      k %= 52; // (the second deck looks the same)
       const nokkel = (stor ? "s" : "l") + k;
       if (cache[nokkel]) return cache[nokkel];
       const s = sortAv(k);
@@ -136,6 +139,11 @@
     const verdiAv = (k) => (k % 13) + 1;
     const ANTALL = { seks: 6, fire: 4 };
     const KOLONNER = { seks: 3, fire: 2 };
+    // Up to four players share one deck (0–51, as always: the same shuffle from the same seed); from
+    // five, two decks are shuffled together (0–103, card k has the value and suit of k % 52), as card
+    // golf is usually played. Eight with six cards: 48 dealt and one discard leave 55 to draw.
+    const MAKS_SPILLERE = 8;
+    const antallKort = (n) => (n > 4 ? 104 : 52);
     // A hole nobody ends stops by itself after this many turns each (the others get one more).
     const MAKS_TURER = 30;
 
@@ -183,12 +191,12 @@
       return ut;
     };
 
-    // o: { n (2–4), var, regler: { toer, snu }, giver }
+    // o: { n (2–8), var, regler: { toer, snu }, giver }
     function nyRunde(o, rng) {
       const n = o.n;
       const v = o.var === "fire" ? "fire" : "seks";
       const m = ANTALL[v];
-      const stokk = bland(Array.from({ length: 52 }, (_, i) => i), rng);
+      const stokk = bland(Array.from({ length: antallKort(n) }, (_, i) => i), rng);
       const rutenett = Array.from({ length: n }, () => []);
       for (let i = 0; i < m; i++) for (let p = 0; p < n; p++) rutenett[p].push({ k: stokk.pop(), opp: false });
       const g = o.regler || {};
@@ -350,20 +358,22 @@
       return true;
     }
 
-    // Every card exactly once (for checking a restored hole).
+    // Every card exactly once (for checking a restored hole): 52 cards for two to four players (also
+    // a hole saved before two decks came in), 104 from five.
     function hel(r) {
-      if (!r || !Number.isInteger(r.n) || r.n < 2 || r.n > 4 || !ANTALL[r.var] || !r.regler) return false;
+      if (!r || !Number.isInteger(r.n) || r.n < 2 || r.n > MAKS_SPILLERE || !ANTALL[r.var] || !r.regler) return false;
       const m = ANTALL[r.var];
       for (const f of ["rutenett", "kjent", "offentlig"]) if (!Array.isArray(r[f]) || r[f].length !== r.n || !r[f].every((a) => Array.isArray(a) && a.length === m)) return false;
       if (!Array.isArray(r.stokk) || !Array.isArray(r.kast) || !Array.isArray(r.turer) || !Array.isArray(r.startSnudd) || !Array.isArray(r.tittet)) return false;
       if (!r.rutenett.every((g) => g.every((c) => c && Number.isInteger(c.k)))) return false;
       const alle = [].concat(...r.rutenett.map((g) => g.map((c) => c.k)), r.stokk, r.kast, r.hand != null ? [r.hand] : []);
-      if (alle.length !== 52 || new Set(alle).size !== 52 || !alle.every((k) => Number.isInteger(k) && k >= 0 && k < 52)) return false;
+      const N = antallKort(r.n);
+      if (alle.length !== N || new Set(alle).size !== N || !alle.every((k) => Number.isInteger(k) && k >= 0 && k < N)) return false;
       if (!["spill", "ferdig"].includes(r.fase)) return false;
       return Number.isInteger(r.tur) && r.tur >= 0 && r.tur < r.n;
     }
 
-    return { verdiAv, ANTALL, KOLONNER, MAKS_TURER, verdi, kolonner, makker, bland, poengFor, poeng, par, nyRunde, iTur, startKlar, klar, kanTrekke, kanTa, kanBanke, kanKaste, kanBytte, kanSnu, kanStartSnu, kanTitte, startSnu, titt, trekk, ta, bytt, kast, snu, bank, avslutt, hel };
+    return { verdiAv, ANTALL, KOLONNER, MAKS_TURER, MAKS_SPILLERE, antallKort, verdi, kolonner, makker, bland, poengFor, poeng, par, nyRunde, iTur, startKlar, klar, kanTrekke, kanTa, kanBanke, kanKaste, kanBytte, kanSnu, kanStartSnu, kanTitte, startSnu, titt, trekk, ta, bytt, kast, snu, bank, avslutt, hel };
   })();
 
   // ---------- The phone players ----------
@@ -385,7 +395,7 @@
       if (r.hand != null && r.tur === p) sett.add(r.hand);
       let sum = 0;
       let n = 0;
-      for (let k = 0; k < 52; k++)
+      for (let k = 0; k < Golf.antallKort(r.n); k++)
         if (!sett.has(k)) {
           sum += verdi(k, r.regler);
           n++;
@@ -564,7 +574,7 @@
 
   const esc = R.esc;
   const { verdiAv } = Golf;
-  const sortAv = (k) => (k / 13) | 0;
+  const sortAv = KORT.sortAv; // (two decks: card k is k % 52)
   // Every text goes through R.t (rusj/SPRAK.md): the key is the Norwegian text.
   const NIVANAVN = { 1: R.t("Lett"), 2: R.t("Middels"), 3: R.t("Vanskelig") };
   const NIVATEKST = {
@@ -573,6 +583,7 @@
     3: R.t("Mobilen regner, holder på kort du venter på, og går ikke ut før den leder. Klarer du å slå den?"),
   };
   const HULL = [1, 5, 9];
+  const MAKS = Golf.MAKS_SPILLERE; // people on one phone or online (against the phone: you and 1–3)
   const VERDIORD = ["", R.t("ess"), R.t("to"), R.t("tre"), R.t("fire"), R.t("fem"), R.t("seks"), R.t("sju"), R.t("åtte"), R.t("ni"), R.t("ti"), R.t("knekt"), R.t("dame"), R.t("konge")];
   const FARGENAVN = [R.t("spar"), R.t("hjerter"), R.t("ruter"), R.t("kløver")];
   // «hjerter sju», «spar dame»
@@ -682,7 +693,7 @@
 
   function nyKamp(S) {
     const o = S.oppsett;
-    const n = o.modus === "mobil" ? 1 + o.mobiler : R.klamp(S.antall || 2, 2, 4);
+    const n = o.modus === "mobil" ? 1 + o.mobiler : R.klamp(S.antall || 2, 2, MAKS);
     S.spill = {
       id: R.nyttFro() % 1e9,
       modus: o.modus,
@@ -830,14 +841,18 @@
       .join("")}</div>`;
   }
 
-  // The others: name, points so far and their grid, small.
+  // The others: name, points so far and their grid, small. From five players (four others or more)
+  // they sit in a compact grid of small boards, two rows at most, and a tap on one shows it in full
+  // (seArk) – the same as the small one shows: the cards face up, the points; never a hidden card.
   function andreHtml(sp) {
     const r = sp.r;
     const vis = meg(sp);
     const ferdig = hullFerdig(sp);
     const seter = [];
     for (let d = 1; d < sp.n; d++) seter.push((vis + d) % sp.n);
-    return `<ul class="gb-andre seter-${seter.length}" aria-label="${esc(R.t("Rundt bordet"))}">${seter
+    const tett = seter.length > 3;
+    const kol = seter.length <= 4 ? seter.length : seter.length <= 6 ? 3 : 4;
+    return `<ul class="gb-andre ${tett ? `tett kol-${kol}${seter.length <= kol ? " rad-1" : ""}` : `seter-${seter.length}`}" aria-label="${esc(R.t("Rundt bordet"))}">${seter
       .map((p) => {
         const aktiv = !ferdig && p === r.tur;
         const tenker = aktiv && (!erMenneske(sp, p) || paNett(sp));
@@ -846,13 +861,68 @@
         const linje = borte ? R.t("Forlot kampen") : ferdig ? R.t("Hullet: {n}", { n: medFortegn(synlig) }) : r.var === "seks" ? R.t("Synlig: {n}", { n: medFortegn(synlig) }) : R.t("Totalt: {n}", { n: sum(sp, p) });
         const apne = r.rutenett[p].filter((x) => x.opp).length;
         const etikett = r.var === "seks" || ferdig ? R.t("{navn}: {apne} av {alle} kort åpne, {poeng} poeng synlig.", { navn: navn(sp, p), apne, alle: r.rutenett[p].length, poeng: synlig }) : R.t("{navn}: alle kortene ligger skjult.", { navn: navn(sp, p) });
-        return `<li class="gb-sete${aktiv ? " aktiv" : ""}${r.slutt === p ? " ute" : ""}${borte ? " borte" : ""}">
-          <span class="gb-hode"><span class="gb-ava">${avatar(sp, p)}${tenker ? '<span class="gb-tenker" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}</span>
+        const ava = `<span class="gb-ava">${avatar(sp, p)}${tenker ? '<span class="gb-tenker" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}</span>`;
+        const kl = `gb-sete${aktiv ? " aktiv" : ""}${r.slutt === p ? " ute" : ""}${borte ? " borte" : ""}`;
+        if (tett) {
+          // The points as a number only (what it is: in the label, and in full on the tap).
+          const tall = borte ? "–" : ferdig || r.var === "seks" ? medFortegn(synlig) : String(sum(sp, p));
+          const ord = [etikett];
+          if (borte || (r.var === "fire" && !ferdig)) ord.push(linje + ".");
+          if (aktiv) ord.push(R.t("Har turen") + ".");
+          ord.push(R.t("Trykk for å se kortene større."));
+          return `<li class="${kl}"><button class="gb-tett" data-h="se" data-v="${p}" aria-label="${esc(ord.join(" "))}">
+            <span class="gb-tett-bord">${ava}${rutenettHtml(sp, p, { liten: true, par: Golf.par(r, p) })}</span>
+            <span class="gb-tett-linje"><b class="gb-navn">${esc(navn(sp, p))}</b><span class="gb-tett-tall">${esc(tall)}</span></span>
+          </button></li>`;
+        }
+        return `<li class="${kl}">
+          <span class="gb-hode">${ava}
           <span class="gb-info"><b class="gb-navn">${esc(navn(sp, p))}</b><span class="gb-linje">${esc(linje)}</span></span></span>
           <span class="gb-mini" role="img" aria-label="${esc(etikett)}">${rutenettHtml(sp, p, { liten: true, par: Golf.par(r, p) })}</span>
         </li>`;
       })
       .join("")}</ul>`;
+  }
+
+  // One player's board in full, in a sheet (a tap on a small board when many play). It follows the
+  // game while it is open (oppdaterSe after every redraw).
+  function brettTekst(sp, p) {
+    const r = sp.r;
+    const c = Golf.kolonner(r);
+    const g = r.rutenett[p];
+    const rad = (fra) => g
+      .slice(fra, fra + c)
+      .map((x) => (x.opp ? kortnavn(x.k) : R.t("skjult")))
+      .join(", ");
+    return R.t("Øverst: {a}. Nederst: {b}.", { a: rad(0), b: rad(c) });
+  }
+  function seInnhold(sp, p) {
+    const r = sp.r;
+    const ferdig = hullFerdig(sp);
+    const synlig = Golf.poeng(r, p, ferdig);
+    const deler = [];
+    if ((sp.ute || []).includes(p)) deler.push(R.t("Forlot kampen"));
+    else if (!ferdig && p === r.tur) deler.push(R.t("Har turen"));
+    if (ferdig) deler.push(R.t("Hullet: {n}", { n: medFortegn(synlig) }));
+    else if (r.var === "seks") deler.push(R.t("Synlig: {n}", { n: medFortegn(synlig) }));
+    deler.push(R.t("Totalt: {n}", { n: sum(sp, p) }));
+    return `<p class="gb-se-linje">${esc(deler.join(" · "))}</p>
+      <div class="gb-se-brett" role="img" aria-label="${esc(brettTekst(sp, p))}">${rutenettHtml(sp, p, { par: Golf.par(r, p) })}</div>`;
+  }
+  const seArk = (sp, p) => `<div class="gb-se" data-sete="${p}">
+      <h2 id="ark-tittel" class="gb-se-hode">${avatar(sp, p, "stor")}<span>${esc(navn(sp, p))}</span></h2>
+      <div class="gb-se-innhold">${seInnhold(sp, p)}</div>
+      <button class="knapp" data-h="lukk-ark">${esc(R.t("Lukk"))}</button>
+    </div>`;
+  function oppdaterSe() {
+    const boks = document.querySelector("#ark-innhold .gb-se");
+    if (!boks) return;
+    const S = R.S;
+    const sp = S && S.spill;
+    if (!sp || !sp.r || sp.port || S.skjerm !== "spill") return R.lukkArk();
+    const inni = boks.querySelector(".gb-se-innhold");
+    const p = Number(boks.dataset.sete);
+    if (inni && Number.isInteger(p) && p >= 0 && p < sp.n) inni.innerHTML = seInnhold(sp, p);
   }
 
   // The pile, the card in hand and the discards.
@@ -907,7 +977,7 @@
     const totalt = R.t("Totalt: {n}", { n: sum(sp, p) });
     return `<section class="gb-meg${minTur ? " min-tur" : ""}${r.hand != null && minTur ? " bytter" : ""}" aria-label="${esc(sp.modus === "flere" ? R.t("Kortene til {navn}", { navn: navn(sp, p) }) : R.t("Kortene dine"))}">
       ${rutenettHtml(sp, p, { knapper, vis, par: Golf.par(r, p) })}
-      <p class="gb-status">${sp.modus === "flere" ? `<b>${esc(navn(sp, p))}</b> · ` : ""}${linje ? `${esc(linje)} · ` : ""}${esc(totalt)}</p>
+      <p class="gb-status">${[...(sp.modus === "flere" ? [`<b>${esc(navn(sp, p))}</b>`] : []), ...(linje ? [`<span>${esc(linje)}</span>`] : []), `<span>${esc(totalt)}</span>`].join('<span class="gb-skille"> · </span>')}</p>
     </section>`;
   }
 
@@ -916,7 +986,8 @@
     const r = sp.r;
     const rekke = inne(sp).sort((a, b) => r.resultat[a] - r.resultat[b] || sum(sp, a) - sum(sp, b));
     const best = Math.min(...rekke.map((p) => r.resultat[p]));
-    return `<ol class="gb-hullres" aria-label="${esc(R.t("Poeng for hullet"))}">${rekke
+    // (From five players in two columns.)
+    return `<ol class="gb-hullres${sp.n > 4 ? " tett" : ""}" aria-label="${esc(R.t("Poeng for hullet"))}">${rekke
       .map((p) => `<li class="${r.resultat[p] === best ? "best" : ""}">${avatar(sp, p)}<b>${esc(navn(sp, p))}</b><span class="gb-hp">${esc(medFortegn(r.resultat[p]))}</span><span class="gb-sum">${esc(R.t("Totalt: {n}", { n: sum(sp, p) }))}</span></li>`)
       .join("")}</ol>`;
   }
@@ -1004,6 +1075,20 @@
   // its turns pass (they still count down «one more turn each»), its grid stays on the table out of
   // play, and it drops out of the results.
   const hullRng = (fro) => (k) => R.rng(((fro >>> 0) ^ R.hash("golfballen:" + k)) >>> 0);
+  // The room's list holds 2000 moves. Five or more playing nine holes can come near it: from 1700
+  // moves the next hole is not dealt, and the match goes to «Kåringen»; from 1990 it stops at once,
+  // whatever the move (one the game ignores counts in the room's list too), and a hole not played
+  // out does not count – as when too few are left (borte). sp.forLang: "etter" | "midt". Two to
+  // four never stop early, exactly as before, so they agree with phones that have the old page.
+  const NETT_TAK = 1700;
+  const NETT_STOPP = 1990;
+  const forLangt = (sp, okt) => sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_STOPP && !kampFerdig(sp);
+  function forLang(S, live) {
+    const sp = S.spill;
+    sp.ferdig = true;
+    sp.forLang = hullFerdig(sp) ? "etter" : "midt";
+    if (live) R.gaTil("slutt");
+  }
   let bygget = false; // the match was just rebuilt from the room's list (see etter)
 
   // Skip the turns of seats that left, as if each had passed (the same on every phone).
@@ -1032,7 +1117,7 @@
 
   const NETT = {
     min: 2,
-    maks: 4,
+    maks: MAKS,
     oppsett: (S) => ({ var: S.oppsett.var, hull: S.oppsett.hull, toer: !!S.oppsett.toer, snu: !!S.oppsett.snu }),
     oppsettTekst: (o) => {
       const x = o || {};
@@ -1041,7 +1126,7 @@
     },
     start(S, okt) {
       const o = okt.oppsett || {};
-      const n = R.klamp(okt.antall || 2, 2, 4);
+      const n = R.klamp(okt.antall || 2, 2, MAKS);
       const v = o.var === "fire" ? "fire" : "seks";
       const forste = ((okt.kamp || 1) - 1) % n; // who begins moves on one seat per match
       S.spill = {
@@ -1069,11 +1154,14 @@
     },
     trekk(S, t, sete, okt) {
       const sp = S.spill;
-      if (!paNett(sp) || sp.ferdig || !sp.r || !t || typeof t !== "object" || Array.isArray(t) || sp.ute.includes(sete)) return;
-      const r = sp.r;
+      if (!paNett(sp) || sp.ferdig || !sp.r) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
+      if (forLangt(sp, okt)) return forLang(S, live);
+      if (!t || typeof t !== "object" || Array.isArray(t) || sp.ute.includes(sete)) return;
+      const r = sp.r;
       if ("hull" in t) {
         if (!hullFerdig(sp) || kampFerdig(sp) || t.hull !== sp.hullNr + 1) return;
+        if (sp.n > 4 && Number.isInteger(okt.n) && okt.n >= NETT_TAK) return forLang(S, live);
         nyttHull(S, hullRng(okt.fro));
         hoppUte(sp);
         if (hullFerdig(sp)) ferdigHull(S, !live);
@@ -1113,6 +1201,7 @@
       sp.ute.push(sete);
       if (sp.ferdig || kampFerdig(sp)) return;
       const live = !okt.gjenspill && S.skjerm === "spill";
+      if (forLangt(sp, okt)) return forLang(S, live);
       if (inne(sp).length < 2) {
         // Too few left to play on (the room ends such a match itself): over, the hole being played
         // does not count.
@@ -1171,7 +1260,7 @@
       if (!HULL.includes(o.hull)) o.hull = 9;
       o.toer = !!o.toer;
       o.snu = !!o.snu;
-      S.antall = R.klamp(S.antall || 2, 2, 4);
+      S.antall = R.klamp(S.antall || 2, 2, MAKS);
       if (!S.rekord || typeof S.rekord !== "object") S.rekord = {};
       const sp = S.spill;
       if (sp) {
@@ -1203,6 +1292,7 @@
         R.t("Husregel «Toer minus to»: Slår du den av, teller toeren 2."),
         R.t("Husregel «Snu når du kaster» (seks kort): Kaster du kortet du trakk, snur du ett av de skjulte kortene dine."),
         R.t("Flere på én mobil: Med seks kort er alt åpent, så dere sender bare mobilen videre. Med fire kort skjules kortene mellom hver tur."),
+        R.t("Fem spillere eller flere: To kortstokker blandes sammen, så det blir nok kort å trekke. Da kan to kort være helt like."),
       ],
     },
 
@@ -1222,7 +1312,7 @@
                 ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
               }),
               merker: [
-                ["1–4", R.t("spillere")],
+                [`1–${MAKS}`, R.t("spillere")],
                 ["3", R.t("nivåer")],
                 ["0", R.t("reklame")],
               ],
@@ -1246,7 +1336,7 @@
                 "modus",
                 [
                   { v: "mobil", ikon: "🤖", tittel: R.t("Mot mobilen"), tekst: R.t("Du mot 1–3 mobilspillere") },
-                  { v: "flere", ikon: "👥", tittel: R.t("Flere på én mobil"), tekst: R.t("2–4 spillere sender mobilen rundt") },
+                  { v: "flere", ikon: "👥", tittel: R.t("Flere på én mobil"), tekst: R.t("2–8 spillere sender mobilen rundt") },
                 ],
                 o.modus,
               )}
@@ -1262,7 +1352,7 @@
                     ${R.ui.seg("niva", [[1, NIVANAVN[1]], [2, NIVANAVN[2]], [3, NIVANAVN[3]]], o.niva, { etikett: R.t("Nivå") })}
                     <p class="hjelp">${esc(NIVATEKST[o.niva])}</p>
                   </section>`
-                : R.ui.spillere({ min: 2, max: 4, tittel: R.t("Hvem spiller?") })
+                : R.ui.spillere({ min: 2, max: MAKS, tittel: R.t("Hvem spiller?"), hjelp: S.antall > 4 ? R.t("Fem eller flere: dere spiller med to kortstokker.") : "" })
             }
             <section class="seksjon">
               <h2>${esc(R.t("Hvor mange kort?"))}</h2>
@@ -1294,6 +1384,7 @@
         },
         etter() {
           planleggMobil();
+          oppdaterSe();
         },
         ut() {
           stoppMobil();
@@ -1322,6 +1413,7 @@
           const rader = inne(sp).sort((a, b) => summer[a] - summer[b]);
           return `
             ${R.ui.banner({ tittel, etikett, tekst, stemning: mobilVant || !hull ? "lei" : "jubel" })}
+            ${sp.forLang ? `<p class="hjelp gb-forlang">${esc(sp.forLang === "midt" ? R.t("Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull. Det hullet teller ikke.") : R.t("Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet."))}</p>` : ""}
             <ol class="gb-plasser" aria-label="${esc(R.t("Resultatet"))}">${rader
               .map((p) => `<li class="${summer[p] === best && hull ? "best" : ""}"><span class="gb-nr">${1 + rader.filter((q) => summer[q] < summer[p]).length}</span>${avatar(sp, p)}<b>${esc(navn(sp, p))}</b><span class="gb-sum">${esc(medFortegn(summer[p]))}</span></li>`)
               .join("")}</ol>
@@ -1370,7 +1462,7 @@
       },
       modus(el, e, S) {
         S.oppsett.modus = el.dataset.v === "flere" ? "flere" : "mobil";
-        if (S.oppsett.modus === "flere") S.antall = R.klamp(S.antall || 2, 2, 4);
+        if (S.oppsett.modus === "flere") S.antall = R.klamp(S.antall || 2, 2, MAKS);
         R.vis();
       },
       mobiler(el, e, S) {
@@ -1399,7 +1491,7 @@
         R.vis();
       },
       start(el, e, S) {
-        S.antall = R.klamp(S.antall || 2, 2, 4);
+        S.antall = R.klamp(S.antall || 2, 2, MAKS);
         nyKamp(S);
         R.lyd.snu();
         R.gaTil("spill");
@@ -1563,6 +1655,13 @@
         R.gaTil("spill");
       },
       vent() {},
+      // A tap on a small board (many players): that player's board in full.
+      se(el, e, S) {
+        const sp = S.spill;
+        const p = Number(el.dataset.v);
+        if (!sp || !sp.r || sp.port || !Number.isInteger(p) || p < 0 || p >= sp.n) return;
+        R.ark(seArk(sp, p));
+      },
       kaaring(el, e, S) {
         if (S.spill && !S.spill.ferdig && kampFerdig(S.spill)) avsluttKamp(S);
       },

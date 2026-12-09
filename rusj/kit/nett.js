@@ -152,8 +152,9 @@
     ws.onopen = () => {
       if (N.ws !== ws) return;
       N.sist = Date.now();
-      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn });
-      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}) });
+      // maks: the most seats this page can play, so the room can tell an old page from a new one.
+      if (forst === "lag") sendRaa({ h: "lag", spill: APP.id, oppsett: N.oppsett, fro: N.fro, navn: N.navn, maks: DEF.maks });
+      else sendRaa({ h: "bli", navn: N.navn, ...(N.token ? { token: N.token } : {}), maks: DEF.maks });
       // Keep the line open, and notice a line that died quietly (a phone that slept).
       N.pingId = setInterval(() => {
         if (Date.now() - N.sist > 70000) {
@@ -247,6 +248,10 @@
       return visFeil("borte");
     }
     lagreOkt();
+    // More seats in the room than this page knows of: the page is an old copy (from the cache) and
+    // would deal for too few, or not know its own seat. It does not play: a reload brings the new
+    // page, and the session just saved takes it back into the same seat.
+    if (Number.isInteger(m.maks) && Number.isInteger(DEF.maks) && m.maks > DEF.maks) return visFeil("utdatert");
     N.borteVist = new Set(m.seter.map((s, i) => (s.borte ? i : -1)).filter((i) => i >= 0));
     glemFrakoblet();
     if (!N.rom.startet) {
@@ -731,6 +736,7 @@
     erstattet: [R.t("Kampen er åpnet et annet sted"), R.t("Den samme plassen ble åpnet i en annen fane eller på en annen mobil. Fortsett der.")],
     frakoblet: [R.t("Du er ikke på nett"), R.t("Å spille med en venn på nett trenger internett. Alt annet i spillet virker uten.")],
     nett: [R.t("Fikk ikke kontakt"), R.t("Vi fikk ikke kontakt med rusj sin tjener. Sjekk nettet og prøv igjen om litt.")],
+    utdatert: [R.t("Siden er for gammel"), R.t("Rommet er nyere enn siden på mobilen din. Last inn siden på nytt.")],
   };
 
   function visNett() {
@@ -809,13 +815,14 @@
     }
     const [tittel, tekst] = FEIL[N.feil] || FEIL.nett;
     const igjen = N.feil === "nett" || N.feil === "frakoblet";
+    const hoved = N.feil === "utdatert" ? R.ui.knapp(R.t("Last inn på nytt"), "nett-last") : igjen ? R.ui.knapp(R.t("Prøv igjen"), "nett-igjen") : "";
     return `
       <div class="nett-midt">
         ${R.ui.figur(null, { stemning: "lei" })}
         <h1 id="skjerm-tittel">${esc(tittel)}</h1>
         <p class="ingress">${esc(tekst)}</p>
       </div>
-      ${R.ui.dokk(igjen ? R.ui.knapp(R.t("Prøv igjen"), "nett-igjen") : "", R.ui.lenkerad(R.ui.lenke(R.t("Til {spill}", { spill: spillNavn() }), "nett-ut")))}`;
+      ${R.ui.dokk(hoved, R.ui.lenkerad(R.ui.lenke(R.t("Til {spill}", { spill: spillNavn() }), "nett-ut")))}`;
   }
 
   // ---------- Wrapping Rusj.start ----------
@@ -939,6 +946,32 @@
       "nett-ut": () => {
         glemOkt();
         ut();
+      },
+      // The page is too old for the room: load it anew (the session brings it back into its seat).
+      // The new page may not be in the service worker yet: ask it to look now, and reload when the
+      // new worker has taken over (it fetches the open page before it does), or after about 5 s –
+      // so the first tap brings the new page. Nothing new to fetch, or no worker: at once.
+      "nett-last": async () => {
+        const sw = navigator.serviceWorker;
+        try {
+          const reg = sw && (await sw.getRegistration());
+          if (reg) {
+            await new Promise((ferdig) => {
+              const tid = setTimeout(ferdig, 5000);
+              const na = () => {
+                clearTimeout(tid);
+                ferdig();
+              };
+              sw.addEventListener("controllerchange", na, { once: true });
+              reg.update().then(() => {
+                if (!reg.installing && !reg.waiting) na();
+              }, na);
+            });
+          }
+        } catch (e) {
+          /* load it anyway */
+        }
+        location.reload();
       },
       "nett-igjen": () => {
         N.forsok = 0;

@@ -106,6 +106,10 @@
   --kb-bunke: 64px;
   --kb-nett: 74px;
   --kb-mini: 20px;
+  --kb-tett-3: 19px;
+  --kb-tett-4: 15px;
+  --kb-tett-rad: 15px;
+  --ava-tett: 20px;
 }
 
 /* One tight column (the kit's 22 px between parts is for forms). */
@@ -155,6 +159,178 @@
   justify-content: center;
   gap: 12px;
   padding: 6px 12px 6px 6px;
+}
+
+/* From five players: the others in a compact grid (three or four across, two rows at most). Each
+   is a button: the avatar beside a small board, the name and the points under it; a tap opens the
+   board in full (.gb-se). */
+.gb-andre.tett {
+  grid-template-columns: repeat(var(--kol), minmax(0, 1fr));
+  gap: 5px;
+}
+
+.gb-andre.kol-3 {
+  --kol: 3;
+  --kb-tett: var(--kb-tett-3);
+}
+
+.gb-andre.kol-4 {
+  --kol: 4;
+  --kb-tett: var(--kb-tett-4);
+}
+
+/* (Four others fit in one row: their cards may be a little larger.) */
+.gb-andre.tett.rad-1 {
+  --kb-tett: var(--kb-tett-rad);
+}
+
+.gb-andre.tett .gb-sete {
+  display: block;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.gb-tett {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px 4px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gb-tett:focus-visible {
+  outline: 3px solid var(--lampe);
+  outline-offset: 2px;
+}
+
+.gb-tett-bord {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.gb-tett .gb-ava .avatar {
+  width: var(--ava-tett);
+  height: var(--ava-tett);
+  font-size: calc(var(--ava-tett) * 0.55);
+}
+
+.gb-tett .gb-tenker {
+  right: -4px;
+  bottom: -6px;
+  padding: 2px 3px;
+}
+
+.gb-tett .gb-tenker i {
+  width: 3px;
+  height: 3px;
+}
+
+.gb-tett .gb-nett.liten {
+  gap: 2px;
+  --kortbredde: var(--kb-tett);
+}
+
+.gb-tett-linje {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.gb-tett .gb-navn {
+  min-width: 0;
+  font-size: 0.74rem;
+}
+
+.gb-tett-tall {
+  flex: none;
+  color: var(--tekst-2);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-sete.aktiv .gb-tett-tall {
+  color: var(--tekst);
+}
+
+/* Many players: my grid a little smaller and my points beside it (one per line), so the table, the
+   message and my grid fit above the dock. */
+.skjerm-spill:has(.gb-andre.tett):not(:has(.gb-hullres)) {
+  --kb-nett: 64px;
+}
+
+.skjerm-spill:has(.gb-andre.tett) .gb-meg {
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: center;
+  column-gap: 14px;
+}
+
+.skjerm-spill:has(.gb-andre.tett) .gb-status {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.skjerm-spill:has(.gb-andre.tett) .gb-skille {
+  display: none;
+}
+
+/* One player's board in full (the sheet). */
+.gb-se {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  --kortbredde: 64px;
+}
+
+.gb-se-hode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.gb-se-hode span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gb-se-innhold {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.gb-se-linje {
+  margin: 0;
+  color: var(--tekst-2);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.gb-se .gb-nett {
+  --kortbredde: 64px;
+}
+
+.gb-se > .knapp {
+  width: 100%;
 }
 
 .gb-sete.aktiv {
@@ -601,6 +777,51 @@ button.gb-plass.aktiv > .sk-kort {
   font-size: 1.15rem;
 }
 
+/* From five players: the hole's points in two columns (avatar, name and total, the hole's points);
+   the pile is put away while the points show. */
+.skjerm-spill:has(.gb-hullres.tett) .gb-bord {
+  display: none;
+}
+
+.gb-hullres.tett {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gb-hullres.tett li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "ava navn hp" "ava sum hp";
+  align-items: center;
+  gap: 1px 6px;
+  min-height: 0;
+  padding: 4px 10px 4px 5px;
+}
+
+.gb-hullres.tett .avatar {
+  grid-area: ava;
+}
+
+.gb-hullres.tett b {
+  grid-area: navn;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+
+.gb-hullres.tett .gb-hp {
+  grid-area: hp;
+}
+
+.gb-hullres.tett .gb-sum {
+  grid-area: sum;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.74rem;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .gb-nr {
   flex: none;
   width: 1.6em;
@@ -705,9 +926,16 @@ button.gb-plass.aktiv > .sk-kort {
     --kb-bunke: 70px;
     --kb-nett: 82px;
     --kb-mini: 22px;
+    --kb-tett-3: 18px;
+    --kb-tett-4: 18px;
+    --kb-tett-rad: 18px;
+    --ava-tett: 22px;
   }
   .skjerm-spill:has(.gb-hullres) {
     --kb-nett: 60px;
+  }
+  .skjerm-spill:has(.gb-andre.tett):not(:has(.gb-hullres)) {
+    --kb-nett: 70px;
   }
 }
 
@@ -716,6 +944,9 @@ button.gb-plass.aktiv > .sk-kort {
     --kb-bunke: 44px;
     --kb-nett: 47px;
     --kb-mini: 15px;
+    --kb-tett-3: 15px;
+    --kb-tett-4: 13px;
+    --ava-tett: 16px;
   }
   .skjerm-spill:has(.gb-hullres) .gb-plass.par::after,
   .skjerm-spill:has(.gb-hullres) .gb-status {
@@ -731,7 +962,7 @@ button.gb-plass.aktiv > .sk-kort {
     padding: 4px 4px 5px;
     gap: 2px;
   }
-  .gb-andre:not(.seter-3) .gb-sete {
+  .gb-andre:not(.seter-3):where(:not(.tett)) .gb-sete {
     grid-auto-flow: column;
     align-items: center;
     justify-content: center;
@@ -740,6 +971,41 @@ button.gb-plass.aktiv > .sk-kort {
   }
   .gb-andre.seter-3 .gb-ava {
     display: none;
+  }
+  /* Many players on a short phone: everything a notch smaller; what the last player did on one line
+     (the whole text is still read out). */
+  .skjerm-spill:has(.gb-andre.tett) {
+    --kb-bunke: 36px;
+    --kb-tett-3: 12px;
+    --kb-tett-4: 12px;
+    gap: 4px;
+  }
+  .skjerm-spill:has(.gb-andre.tett):not(:has(.gb-hullres)) {
+    --kb-nett: 40px;
+  }
+  .gb-andre.tett {
+    gap: 4px;
+  }
+  .gb-tett {
+    gap: 2px;
+    padding: 4px 3px 3px;
+  }
+  .gb-tett .gb-navn,
+  .gb-tett-tall {
+    font-size: 0.68rem;
+  }
+  .skjerm-spill:has(.gb-andre.tett) .gb-sist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .skjerm-spill:has(.gb-andre.tett) .gb-bord {
+    padding: 4px 0;
+    min-height: calc(var(--kb-bunke) * 1.4 + 8px);
+  }
+  .gb-hullres.tett li {
+    min-height: 0;
+    padding: 3px 8px 3px 4px;
   }
   .gb-ava .avatar {
     width: 26px;
@@ -777,6 +1043,12 @@ button.gb-plass.aktiv > .sk-kort {
   }
 }
 
+@media (max-width: 360px) and (min-height: 701px) {
+  .skjerm-spill:has(.gb-andre.tett):not(:has(.gb-hullres)) {
+    --kb-nett: 52px;
+  }
+}
+
 @media (max-width: 360px) {
   .gb-andre {
     gap: 4px;
@@ -802,8 +1074,7 @@ button.gb-plass.aktiv > .sk-kort {
   .skjerm-spill:has(.gb-hullres) {
     --kb-nett: 30px;
   }
-  .gb-sete,
-  .gb-andre .gb-sete {
+  .gb-andre:where(:not(.tett)) .gb-sete {
     grid-auto-flow: column;
     align-items: center;
     justify-content: center;
@@ -883,5 +1154,8 @@ button.gb-plass.aktiv > .sk-kort {
   }
   html[data-liggende="side"] .gb-hullres {
     grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-liggende="side"] .gb-hullres.tett {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

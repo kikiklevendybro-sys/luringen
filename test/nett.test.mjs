@@ -10,7 +10,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { lagCsp, nettOpprinnelse, nettKilder, NETT_ADRESSE, statOpprinnelse } from "../scripts/rusj.mjs";
-import { SPILL, FORTSETT } from "../nett/src/oppsett.js";
+import { SPILL, FORTSETT, MAKS_BYTES, MAKS_OPPSETT_BYTES } from "../nett/src/oppsett.js";
+import { lesMelding } from "../nett/src/protokoll.js";
 import "../nett/test/rom.test.mjs";
 import "../nett/test/worker.test.mjs";
 import "../nett/test/protokoll.test.mjs";
@@ -54,15 +55,200 @@ test("a test build can point the rooms elsewhere (RUSJ_NETT_ADRESSE), checked th
 const spillJson = (id) => JSON.parse(readFileSync(join(ROT, "rusj/spill", id, "spill.json"), "utf8"));
 const PAANETT = readdirSync(join(ROT, "rusj/spill")).filter((id) => existsSync(join(ROT, "rusj/spill", id, "spill.json")) && spillJson(id).nett === true);
 
+// Games whose page already takes more seats than the rooms give: the page goes out first, the
+// rooms follow a week or two later (a phone with the old page in its cache would take a seat it
+// cannot play). Empty once the rooms have caught up.
+const SIDEN_FORAN = { golfballen: 8 };
+
 test("the games with \"nett\": true are exactly the rooms' games, with the same seats", () => {
   assert.deepEqual(PAANETT.sort(), Object.keys(SPILL).sort());
   for (const id of PAANETT) {
     const { def } = telefon(id, 0);
     assert.ok(def.nett, `${id} has no nett block`);
-    assert.deepEqual([def.nett.min, def.nett.maks], SPILL[id], id);
+    assert.deepEqual([def.nett.min, def.nett.maks], id in SIDEN_FORAN ? [SPILL[id][0], SIDEN_FORAN[id]] : SPILL[id], id);
     for (const f of ["oppsett", "start", "trekk", "skjerm", "tur", "ferdig"]) assert.equal(typeof def.nett[f], "function", `${id}: nett.${f}`);
     // A play-on game (FORTSETT) must know how to take a seat out.
     if (FORTSETT.has(id)) assert.equal(typeof def.nett.borte, "function", `${id}: nett.borte`);
+  }
+});
+
+// A phone with the whole kit and a fake line (WebSocket): what the room says goes to the kit
+// itself, as on a real page. valg.lenke: the address's #nett=…; valg.navigator: more of navigator
+// (a service worker); valg.tidtakere: the timers set (otherwise none run).
+function medSokkel(id, sprak, valg = {}) {
+  const lager = new Map();
+  const sokler = [];
+  class FalskWs {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.sendt = [];
+      this.lukket = false;
+      sokler.push(this);
+    }
+    send(m) {
+      this.sendt.push(m);
+    }
+    close() {
+      this.lukket = true;
+    }
+  }
+  let lastet = 0;
+  const location = { protocol: "https:", origin: "https://rusj.no", pathname: `/${id}/`, hash: valg.lenke || "", search: "", href: `https://rusj.no/${id}/${valg.lenke || ""}`, reload: () => lastet++ };
+  const window = { RUSJ_SPILL: { id, navn: id }, RUSJ_DATA: spillData(id), RUSJ_NETT: ADR, ...(sprak ? { RUSJ_SPRAK: sprak, RUSJ_TEKST: JSON.parse(readFileSync(join(ROT, "rusj/kit", `tekst.${sprak}.json`), "utf8")), RUSJ_TEKST_SPILL: JSON.parse(readFileSync(join(ROT, "rusj/spill", id, `tekst.${sprak}.json`), "utf8")) } : {}), RusjGjengen: { svg: () => "<svg></svg>", logo: () => "<svg></svg>", alle: ["luringen"] }, matchMedia: () => ({ matches: false }), addEventListener() {}, location };
+  window.self = window;
+  window.top = window;
+  const kontekst = {
+    window,
+    localStorage: { getItem: (k) => (lager.has(k) ? lager.get(k) : null), setItem: (k, v) => lager.set(k, String(v)), removeItem: (k) => lager.delete(k) },
+    navigator: { onLine: true, ...valg.navigator },
+    document: { addEventListener() {}, documentElement: { setAttribute() {}, removeAttribute() {} }, querySelector: () => null, querySelectorAll: () => [] },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    location,
+    history: { pushState() {}, replaceState() {}, state: null },
+    console,
+    setTimeout: valg.tidtakere ? (fn, ms) => valg.tidtakere.push({ fn, ms }) : () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    performance,
+    WebSocket: FalskWs,
+    fetch: async () => ({ ok: true, json: async () => ({ kode: "ABC234" }) }),
+  };
+  vm.createContext(kontekst);
+  vm.runInContext(readFileSync(join(ROT, "rusj/kit/rusj.js"), "utf8"), kontekst);
+  const R = window.Rusj;
+  let def = null;
+  R.start = (d) => (def = d);
+  R._nettBytt = () => R.S;
+  R.paNett = () => true;
+  vm.runInContext(readFileSync(join(ROT, "rusj/kit/nett.js"), "utf8"), kontekst);
+  Object.assign(R, { gaTil: (s) => (R.S.skjerm = s), vis() {}, ark() {}, lukkArk() {}, toast() {}, si() {}, vibrer() {}, statistikk() {} });
+  R.S = { skjerm: "hjem" };
+  vm.runInContext(readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8"), kontekst);
+  R.S = Object.assign({ skjerm: "hjem" }, def.tilstand());
+  return { R, def, sokler, lastet: () => lastet, lager };
+}
+
+test("a page older than its room (more seats than it knows) does not play: «This room is newer than the page on your phone», and a button that reloads", async () => {
+  // A room as the rooms give it, with maks seats, this phone in seat `du`.
+  const rom = (id, maks, du, startet) => ({ h: "rom", spill: id, oppsett: {}, fro: 7, kamp: 1, min: 2, maks, startet, ferdig: false, seter: Array.from({ length: du + 1 }, (_, i) => ({ navn: "Testspiller " + "ABCDEFGH"[i] })), logg: [], du, token: "plass" + du });
+  const inn = async (id, maks, du, startet = false, sprak) => {
+    const t = medSokkel(id, sprak);
+    await t.def.handlinger["nett-apne"]();
+    await t.def.handlinger["nett-lag"]();
+    const ws = t.sokler[0];
+    ws.onopen();
+    ws.onmessage({ data: JSON.stringify(rom(id, maks, du, startet)) });
+    return { ...t, ws, html: () => t.def.skjermer.nett.vis(t.R.S) };
+  };
+  // Golfballen's page takes eight: a room of nine is too new for it – in the waiting room and in a
+  // started match alike.
+  for (const startet of [false, true]) {
+    const t = await inn("golfballen", 9, 4, startet);
+    assert.equal(t.R.S.skjerm, "nett");
+    assert.match(t.html(), /Siden er for gammel[\s\S]*Rommet er nyere enn siden på mobilen din\. Last inn siden på nytt\./);
+    assert.match(t.html(), /data-h="nett-last"/);
+    assert.doesNotMatch(t.html(), /data-h="nett-igjen"/);
+    assert.ok(t.ws.lukket, "the line is closed");
+    assert.equal(t.R.S.spill && t.R.S.spill.modus === "nett" ? "spilte" : "nei", "nei", "the old page dealt a match");
+    // The session stays: the reload comes back into the same seat.
+    assert.match([...t.lager.values()].join(" "), /plass4/);
+    await t.def.handlinger["nett-last"]();
+    assert.equal(t.lastet(), 1, "no service worker: loaded at once");
+  }
+  // In the other editions too.
+  assert.match((await inn("golfballen", 9, 1, false, "en")).html(), /This room is newer than the page on your phone\. Reload the page\.[\s\S]*Reload/);
+  assert.match((await inn("golfballen", 9, 1, false, "da")).html(), /Rummet er nyere end siden på din mobil\. Genindlæs siden\.[\s\S]*Genindlæs/);
+  // A room with as many seats as the page takes, or fewer (the rooms not caught up yet): no guard.
+  for (const maks of [8, 4]) {
+    const t = await inn("golfballen", maks, 1);
+    assert.doesNotMatch(t.html(), /for gammel|nyere enn siden|nett-last/);
+    assert.ok(!t.ws.lukket);
+  }
+  const s = await inn("golfballen", 8, 1, true);
+  assert.equal(s.R.S.skjerm, "spill");
+  assert.equal(s.R.S.spill.n, 2);
+  // Another game: a two-seat room for chess is fine, a three-seat one is not.
+  assert.doesNotMatch((await inn("sjakkhesten", 2, 1)).html(), /for gammel/);
+  assert.match((await inn("sjakkhesten", 3, 1)).html(), /for gammel/);
+});
+
+test("«Last inn på nytt» asks the service worker for the new page and reloads once it has taken over (at most about 5 s), so the first tap brings the new page", async () => {
+  // A service worker as the browser has it: update() finds a new worker (or not); the new one takes
+  // over (controllerchange) when the test says so.
+  const medSw = (nyFinnes) => {
+    const lyttere = [];
+    const reg = { installing: null, waiting: null, oppdatert: 0, update: async () => (reg.oppdatert++, nyFinnes && (reg.installing = {}), reg) };
+    const tidtakere = [];
+    const t = medSokkel("golfballen", undefined, { tidtakere, navigator: { serviceWorker: { getRegistration: async () => reg, addEventListener: (h, fn) => h === "controllerchange" && lyttere.push(fn) } } });
+    return { t, reg, tidtakere, overtatt: () => lyttere.splice(0).forEach((fn) => fn()) };
+  };
+  const vent = () => new Promise((ok) => setImmediate(ok));
+  // A new worker: no reload until it has taken over.
+  const a = medSw(true);
+  const ferdigA = a.t.def.handlinger["nett-last"]();
+  await vent();
+  assert.equal(a.reg.oppdatert, 1, "the worker was asked to look for a new page");
+  assert.equal(a.t.lastet(), 0, "reloaded before the new worker took over");
+  assert.ok(a.tidtakere.some((x) => x.ms === 5000), "no limit on the wait");
+  a.overtatt();
+  await ferdigA;
+  assert.equal(a.t.lastet(), 1);
+  // Nothing new to fetch: at once, without waiting.
+  const b = medSw(false);
+  await b.t.def.handlinger["nett-last"]();
+  assert.equal(b.t.lastet(), 1);
+  // A new worker that never takes over: after the time limit.
+  const c = medSw(true);
+  const ferdigC = c.t.def.handlinger["nett-last"]();
+  await vent();
+  assert.equal(c.t.lastet(), 0);
+  c.tidtakere.find((x) => x.ms === 5000).fn();
+  await ferdigC;
+  assert.equal(c.t.lastet(), 1);
+});
+
+test("the kit tells the room the most seats its page can play (maks) in «lag» and «bli»; today's rooms read the message as before, well under the size limit", async () => {
+  for (const [id, maks] of [["golfballen", 8], ["sjakkhesten", 2], ["pekefingeren", 20]]) {
+    // The host makes the room.
+    const v = medSokkel(id);
+    await v.def.handlinger["nett-apne"]();
+    await v.def.handlinger["nett-lag"]();
+    v.sokler[0].onopen();
+    const lag = JSON.parse(v.sokler[0].sendt[0]);
+    assert.equal(lag.h, "lag");
+    assert.equal(lag.maks, maks, id);
+    // A friend joins from the link.
+    const b = medSokkel(id, undefined, { lenke: "#nett=ABC234" });
+    b.def.handlinger["nett-bli"]();
+    b.sokler[0].onopen();
+    const bli = JSON.parse(b.sokler[0].sendt[0]);
+    assert.deepEqual([bli.h, bli.maks], ["bli", maks], id);
+    for (const m of [lag, bli]) assert.deepEqual(lesMelding(JSON.stringify(m)).m, m);
+  }
+  // The biggest «lag» and «bli» a page can send – a setup at its limit, a nickname of 16 four-byte
+  // signs, a token, the longest game name and the most seats – stay under the room's limit.
+  const id = Object.keys(SPILL).sort((a, b) => b.length - a.length)[0];
+  const oppsett = { x: "y".repeat(MAKS_OPPSETT_BYTES - 8) };
+  const navn = "🦊".repeat(16);
+  const storst = [
+    { h: "lag", spill: id, oppsett, fro: 4294967295, navn, maks: 20 },
+    { h: "bli", navn, token: "A".repeat(22), maks: 20 },
+  ];
+  for (const m of storst) {
+    const tekst = JSON.stringify(m);
+    assert.ok(new TextEncoder().encode(tekst).length < MAKS_BYTES, `${m.h}: ${tekst.length}`);
+    assert.ok(lesMelding(tekst).m, m.h);
+  }
+});
+
+test("every game's page takes at least the seats its rooms give, so the kit's «page too old» guard never stops a sound game", () => {
+  for (const id of Object.keys(SPILL)) {
+    const { def } = telefon(id, 0);
+    assert.ok(Number.isInteger(def.nett.maks), `${id}: nett.maks`);
+    assert.ok(def.nett.maks >= SPILL[id][1], `${id}: the page takes ${def.nett.maks}, the rooms give ${SPILL[id][1]}`);
   }
 });
 
@@ -2354,6 +2540,43 @@ function golfTrekk(Mobil, sp, rnd) {
   return { [v.type]: 1 };
 }
 
+// Locked before two decks came in: a room of two to four phones deals exactly as before from the
+// room's seed, and the same list of moves plays the same match (a phone with the old code and one
+// with the new agree).
+test("Golfballen: two to four phones deal and play exactly as with one deck before", async () => {
+  const { createHash } = await import("node:crypto");
+  const avtrykk = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
+  const { Mobil } = regler("golfballen", "Golfballen");
+  const LAST = {};
+  for (const n of [2, 3, 4])
+    for (const v of ["seks", "fire"]) {
+      const r = rom("golfballen", n, { var: v, hull: 5, toer: true, snu: v === "seks" });
+      const a = r.tlf[0];
+      const sp = () => a.S.spill;
+      const delt = [somJson(sp().r)];
+      let rnd = 5 + n;
+      const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+      for (let steg = 0; steg < 6000 && !a.def.nett.ferdig(a.S); steg++) {
+        const tur = a.def.nett.tur(a.S);
+        if (tur == null) {
+          r.trekk(0, { hull: sp().hullNr + 1 });
+          delt.push(somJson(sp().r.rutenett));
+          continue;
+        }
+        r.trekk(tur, golfTrekk(Mobil, sp(), tilf));
+      }
+      LAST[n + v] = [avtrykk(delt), avtrykk([sp().poeng, r.logg.length])];
+    }
+  assert.deepEqual(LAST, {
+    "2seks": ["3381e2c7c068e4ed", "15f78764a326fc1e"],
+    "2fire": ["926a3a3d7b49f0c8", "f45458156d217899"],
+    "3seks": ["1036e22ccedb973c", "207990ceaa71f361"],
+    "3fire": ["2811d6d7465d9cf8", "c616d497e1e61b26"],
+    "4seks": ["7c2cb1108a79e2b1", "4dccd9b3b135c521"],
+    "4fire": ["647489ca4706c6c6", "8eec92bc489afdaf"],
+  });
+});
+
 test("Golfballen: five holes of six-card golf on two phones – the same deal, out-of-turn and impossible moves ignored", () => {
   const { Mobil } = regler("golfballen", "Golfballen");
   const r = rom("golfballen", 2, { var: "seks", hull: 5, toer: false, snu: true });
@@ -2476,6 +2699,206 @@ test("Golfballen: four-card golf for three phones – one leaves mid-turn, the o
   r3.borte(2);
   r3.borte(1);
   assert.ok(r3.tlf[0].S.spill.ferdig && r3.tlf[0].def.nett.ferdig(r3.tlf[0].S));
+});
+
+test("Golfballen: eight phones – two decks, the same deal everywhere, whole holes played alike; one leaves and seven play on", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  for (const v of ["seks", "fire"]) {
+    const r = rom("golfballen", 8, { var: v, hull: 5, toer: true, snu: v === "seks" });
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    assert.equal(sp().n, 8);
+    // 104 cards, every id once, the same deal on all eight phones.
+    const alle = (x) => [].concat(...x.rutenett.map((g) => g.map((c) => c.k)), x.stokk, x.kast);
+    assert.deepEqual(somJson(alle(sp().r)).sort((x, y) => x - y), Array.from({ length: 104 }, (_, i) => i));
+    for (const p of r.tlf) assert.deepEqual(somJson(p.S.spill.r.rutenett), somJson(sp().r.rutenett));
+    assert.equal(sp().r.stokk.length, 104 - 8 * (v === "fire" ? 4 : 6) - 1);
+    let rnd = 3;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    let hull = 1;
+    let borte = false;
+    for (let steg = 0; steg < 20000 && !a.def.nett.ferdig(a.S); steg++) {
+      const tur = a.def.nett.tur(a.S);
+      if (tur == null) {
+        // Every hole: the eight phones agree, also a late one that replays the list.
+        for (const p of r.tlf.slice(1)) likt(a, p);
+        assert.ok(sp().r.resultat.length === 8 && sp().poeng.every((x) => x.length === hull));
+        r.trekk(borte ? 0 : 7, { hull: ++hull });
+        assert.equal(sp().r.stokk.length + sp().r.kast.length, 104 - 8 * (v === "fire" ? 4 : 6), "a new hole with two decks");
+        continue;
+      }
+      if (borte) assert.notEqual(tur, 5, "the seat that left got a turn");
+      if (!borte && hull === 2 && tur === 5) {
+        r.borte(5);
+        borte = true;
+        continue;
+      }
+      const t = golfTrekk(Mobil, sp(), tilf);
+      assert.ok(JSON.stringify(t).length <= 1024);
+      const for_ = JSON.stringify(sp().r);
+      r.trekk(tur, t);
+      assert.notEqual(JSON.stringify(sp().r), for_, `the move ${JSON.stringify(t)} was refused`);
+    }
+    assert.ok(a.def.nett.ferdig(a.S), `${v}: the match did not end`);
+    assert.ok(borte);
+    assert.ok(sp().poeng.every((x) => x.length === 5));
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(3));
+    likt(a, r.sen(5));
+    // Every move a turn-based one from the seat whose turn it is: never more than one at a time
+    // from a phone, so eight phones keep far under the room's 20 messages per 10 s each.
+    const perSete = Array(8).fill(0);
+    for (const [s] of r.logg) perSete[s]++;
+    assert.ok(perSete.every((x, s) => s === 5 || x > 0), "every seat played");
+  }
+});
+
+test("Golfballen: eight phones – a draw pile that runs out is made from the discards alike on every phone (the room's seed)", () => {
+  const r = rom("golfballen", 8, { var: "seks", hull: 1, toer: true, snu: false });
+  const a = r.tlf[0];
+  const sp = () => a.S.spill;
+  // Each turns two on the first turn, then everyone draws and throws: nothing leaves the
+  // discards, and the pile runs dry.
+  const pile = sp().r.stokk.length;
+  assert.equal(pile, 55);
+  let toppen = null;
+  let stokket = false;
+  for (let i = 0; i < pile + 8 && !stokket; i++) {
+    const tur = sp().r.tur;
+    if (sp().r.startSnudd[tur] < 2) r.trekk(tur, { start: [0, 1] });
+    if (!sp().r.stokk.length) toppen = sp().r.kast.at(-1);
+    r.trekk(tur, { trekk: 1 });
+    if (toppen != null) {
+      stokket = true;
+      assert.ok(sp().r.logg.some((h) => h.type === "stokket"), "no reshuffle");
+      assert.deepEqual(somJson(sp().r.kast), [toppen], "the top discard stays");
+      assert.equal(sp().r.stokk.length, 104 - 48 - 1 - 1, "the rest of the discards are the new pile, less the card drawn");
+    }
+    r.trekk(tur, { kast: 1 });
+  }
+  assert.ok(stokket, "the pile never ran out");
+  for (const p of r.tlf.slice(1)) likt(a, p);
+  likt(a, r.sen(6));
+  // A second match from another seed shuffles the discards differently.
+  const r2 = rom("golfballen", 8, { var: "seks", hull: 1 }, 777);
+  for (let i = 0; i < 60; i++) {
+    const tur = r2.tlf[0].S.spill.r.tur;
+    if (r2.tlf[0].S.spill.r.startSnudd[tur] < 2) r2.trekk(tur, { start: [0, 1] });
+    r2.trekk(tur, { trekk: 1 });
+    r2.trekk(tur, { kast: 1 });
+  }
+  assert.notDeepEqual(somJson(r2.tlf[0].S.spill.r.stokk), somJson(sp().r.stokk));
+});
+
+test("Golfballen: with five or more, a match that nears the room's 2000 moves goes to «Kåringen» at the next hole (from 1700); two to four play on as before", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  // One hole played, then the room's list filled with moves the game ignores (the hole is over)
+  // until «Neste hull» comes as move number `nr`.
+  const tilHull2 = (n, nr, sprak) => {
+    const r = rom("golfballen", n, { var: "fire", hull: 9, toer: true }, 20261115, 1, sprak ? { sprak } : {});
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    let rnd = 9;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let steg = 0; steg < 5000 && sp().r.fase !== "ferdig"; steg++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    assert.equal(sp().r.fase, "ferdig");
+    assert.ok(r.logg.length < nr, `${r.logg.length} moves in the first hole`);
+    while (r.logg.length < nr) r.trekk(r.logg.length % n, { x: 1 });
+    r.trekk(1, { hull: 2 });
+    return { r, a, sp };
+  };
+  for (const n of [5, 8]) {
+    // Move 1700: the match is over after hole 1, on every phone and on a late one.
+    const { r, a, sp } = tilHull2(n, 1700);
+    assert.ok(sp().ferdig && sp().forLang === "etter", `${n}: the match went on`);
+    assert.equal(sp().hullNr, 1);
+    assert.ok(a.def.nett.ferdig(a.S));
+    assert.equal(a.def.nett.skjerm(a.S), "slutt");
+    assert.equal(a.def.nett.tur(a.S), null);
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(n - 1));
+    const html = a.def.skjermer.slutt.vis(a.S);
+    assert.match(html, /Kampen ble for lang til å spilles på nett, så den sluttet etter dette hullet\./);
+    assert.equal((html.match(/<li /g) || []).length, n, "everyone in the result");
+    // Moves after that change nothing.
+    const for_ = JSON.stringify(sp());
+    r.trekk(2, { hull: 2 });
+    r.trekk(sp().r.tur, { trekk: 1 });
+    assert.equal(JSON.stringify(sp()), for_);
+    // Move 1699: hole 2 is dealt as always.
+    const f = tilHull2(n, 1699);
+    assert.ok(!f.sp().ferdig && !f.sp().forLang && f.sp().hullNr === 2 && f.sp().r.fase !== "ferdig");
+  }
+  // Two to four: never stopped early (the same as phones with the old page).
+  for (const n of [2, 4]) {
+    const { sp } = tilHull2(n, 1900);
+    assert.ok(!sp().ferdig && !sp().forLang && sp().hullNr === 2, `${n}: stopped`);
+  }
+  // The line in the other editions.
+  assert.match(tilHull2(6, 1750, "en").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "en").a.S), /The match got too long to play online, so it ended after this hole\./);
+  assert.match(tilHull2(6, 1750, "da").a.def.skjermer.slutt.vis(tilHull2(6, 1750, "da").a.S), /Kampen blev for lang til at spille online, så den sluttede efter dette hul\./);
+});
+
+test("Golfballen: with five or more, from move 1990 the match stops at once – in the middle of a hole too, and that hole does not count – alike on every phone; two to four play on", () => {
+  const { Mobil } = regler("golfballen", "Golfballen");
+  // Hole 1 played, «Neste hull» as move 1600, a few moves of hole 2, then moves the game ignores
+  // (from a seat not on turn) until move number `nr` – and then a legal move from the seat on turn.
+  const midtI = (n, nr, sprak) => {
+    const r = rom("golfballen", n, { var: "seks", hull: 9, toer: true, snu: false }, 20261115, 1, sprak ? { sprak } : {});
+    const a = r.tlf[0];
+    const sp = () => a.S.spill;
+    let rnd = 11;
+    const tilf = () => ((rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let steg = 0; steg < 5000 && sp().r.fase !== "ferdig"; steg++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    while (r.logg.length < 1600) r.trekk(r.logg.length % n, { x: 1 });
+    r.trekk(0, { hull: 2 });
+    for (let i = 0; i < 2 * n; i++) r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    assert.ok(sp().hullNr === 2 && sp().r.fase === "spill");
+    while (r.logg.length < nr) r.trekk((sp().r.tur + 1) % n, { trekk: 1 });
+    const for_ = JSON.stringify(sp().r);
+    r.trekk(sp().r.tur, golfTrekk(Mobil, sp(), tilf));
+    return { r, a, sp, spilt: JSON.stringify(sp().r) !== for_ };
+  };
+  for (const n of [5, 8]) {
+    // Move 1990, in the middle of hole 2: over, the hole does not count, the same everywhere.
+    const { r, a, sp, spilt } = midtI(n, 1990);
+    assert.ok(!spilt, `${n}: move 1990 was played`);
+    assert.ok(sp().ferdig && sp().forLang === "midt", `${n}: not stopped`);
+    assert.equal(sp().r.fase, "spill", "the hole was not played out");
+    assert.ok(sp().poeng.every((x) => x.length === 1), "only hole 1 counts");
+    assert.equal(a.def.nett.skjerm(a.S), "slutt");
+    assert.equal(a.def.nett.tur(a.S), null);
+    assert.ok(a.def.nett.ferdig(a.S));
+    for (const p of r.tlf.slice(1)) likt(a, p);
+    likt(a, r.sen(n - 1));
+    likt(a, r.sen(2));
+    const html = a.def.skjermer.slutt.vis(a.S);
+    assert.match(html, /Kampen ble for lang til å spilles på nett, så den stoppet midt i et hull\. Det hullet teller ikke\./);
+    assert.doesNotMatch(html, /sluttet etter dette hullet/);
+    // Nothing after it changes anything.
+    const ferdig = JSON.stringify(sp());
+    r.trekk(sp().r.tur, { kast: 1 });
+    r.trekk(1, { hull: 3 });
+    assert.equal(JSON.stringify(sp()), ferdig);
+    // Move 1989: played as always.
+    const f = midtI(n, 1989);
+    assert.ok(f.spilt && !f.sp().ferdig && !f.sp().forLang, `${n}: move 1989 was not played`);
+  }
+  // A seat leaving as move 1990 stops the match the same way.
+  const b = midtI(6, 1989);
+  b.r.borte(3);
+  assert.ok(b.sp().ferdig && b.sp().forLang === "midt");
+  likt(b.a, b.r.sen(0));
+  // Two to four: on as before, also at move 1995.
+  for (const n of [2, 4]) {
+    const { sp, spilt } = midtI(n, 1995);
+    assert.ok(spilt && !sp().ferdig && !sp().forLang, `${n}: stopped`);
+  }
+  // The line in the other editions.
+  for (const [sprak, linje] of [["en", /The match got too long to play online, so it stopped in the middle of a hole\. That hole doesn(?:'|&#39;)t count\./], ["da", /Kampen blev for lang til at spille online, så den stoppede midt i et hul\. Det hul tæller ikke\./]]) {
+    const x = midtI(5, 1990, sprak);
+    assert.match(x.a.def.skjermer.slutt.vis(x.a.S), linje);
+  }
 });
 
 // ---------- The free-text games: everyone writes on their own phone ----------
