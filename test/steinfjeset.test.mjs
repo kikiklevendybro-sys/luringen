@@ -155,3 +155,21 @@ for (const [sprak, d] of Object.entries(DATA)) {
     if (sprak === "en") assert.ok(alle.every((t) => !/[«»"]/.test(t)));
   });
 }
+
+test("oppgavenumrene flytter seg aldri: første utgave beholder 0–87 (si, fjes, lat), nye bølger kommer etter", () => {
+  // A saved turn (na.q) and the deck of shown tasks pick tasks by number (spill.js, BOLGER).
+  const js = (x) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(js(M.BOLGER[0]), [31, 24, 33], "the first edition's sizes");
+  const gammel = [0, 1, 2].flatMap((i) => Array.from({ length: [31, 24, 33][i] }, (_, j) => [i, j]));
+  for (const mappe of ["data", "data.en", "data.da"]) {
+    const d = les(mappe);
+    const lister = M.SLAG.map((k) => d[k]);
+    const nr = js(M.nummerer(lister, M.BOLGER));
+    assert.deepEqual(nr.slice(0, gammel.length), gammel, `${mappe}: a first-edition task changed its number`);
+    assert.equal(nr.length, lister.reduce((a, l) => a + l.length, 0), `${mappe}: every task has a number`);
+    assert.equal(new Set(nr.map((x) => x.join())).size, nr.length, `${mappe}: a task with two numbers`);
+    M.BOLGER.forEach((linje, b) => linje.forEach((n, i) => assert.ok(n <= lister[i].length && (b === 0 || n >= M.BOLGER[b - 1][i]), `${mappe}: wave ${b + 1}`)));
+    // A list that grows gets a new line in BOLGER in the same change, or the next wave would move it.
+    assert.deepEqual(js(M.BOLGER[M.BOLGER.length - 1]), js(lister.map((l) => l.length)), `${mappe}: new tasks without their line in BOLGER`);
+  }
+});

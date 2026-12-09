@@ -127,6 +127,27 @@
       return { latter, holdt };
     },
   };
+  // The tasks are numbered wave by wave: first the first edition's si, fjes and lat, then each later
+  // wave's. BOLGER has one line per finished wave: the size of [si, fjes, lat] when it was done. The
+  // lists only grow at their end and a new wave adds a line here, so a saved turn (na.q) and this
+  // phone's deck of shown tasks keep pointing at the same task.
+  M.SLAG = ["si", "fjes", "lat"];
+  M.BOLGER = [
+    [31, 24, 33], // the first edition
+    [88, 72, 90], // wave 4 (December 2026)
+  ];
+  // [list, position in the list] for every task number.
+  M.nummerer = function (lister, bolger) {
+    const ut = [];
+    const fra = lister.map(() => 0);
+    bolger.concat([lister.map((l) => l.length)]).forEach((grense) =>
+      lister.forEach((l, i) => {
+        const til = Math.min(grense[i] == null ? l.length : grense[i], l.length);
+        for (; fra[i] < til; fra[i]++) ut.push([i, fra[i]]);
+      }),
+    );
+    return ut;
+  };
   window.RusjSteinfjeset = M;
 
   const R = window.Rusj;
@@ -136,8 +157,8 @@
   const D = window.RUSJ_DATA.oppgaver;
   const IKON = { si: "🗣️", fjes: "😝", lat: "🎭" };
   // Every task in one list, so the deck remembers what this device has already shown.
-  const ALLE = [];
-  for (const k of ["si", "fjes", "lat"]) (D[k] || []).forEach((t) => ALLE.push({ k, t }));
+  const LISTER = M.SLAG.map((k) => D[k] || []);
+  const ALLE = M.nummerer(LISTER, M.BOLGER).map(([i, j]) => ({ k: M.SLAG[i], t: LISTER[i][j] }));
   const stokk = R.kortstokk("oppgaver", ALLE.length);
   const STD = { modus: "klassisk", tid: 30, runder: 1 };
 
