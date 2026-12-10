@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { KORT_BOLGE } from "../nett/src/oppsett.js";
 
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const window = {};
@@ -158,5 +159,6 @@ test("nettrom: et rom deler fra kortene i sin bølge, så en mobil med gammel si
   assert.equal(M.nettBolge({}), 0, "a room from an old page is the first wave");
   assert.equal(M.nettBolge({ bolge: 1 }), 1);
   assert.equal(M.nettBolge({ bolge: 99 }), 0);
-  assert.equal(M.NETT_BOLGE, 0, "rooms keep the first wave until the rooms Worker with KORT_BOLGE is out");
+  assert.equal(M.NETT_BOLGE, M.NETT_BOLGER.length - 1, "rooms host with the newest wave");
+  assert.ok(M.NETT_BOLGE <= KORT_BOLGE.dommeren, "rooms never host with a wave the rooms Worker lets older pages into");
 });
