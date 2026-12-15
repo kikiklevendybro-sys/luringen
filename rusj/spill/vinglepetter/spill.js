@@ -826,9 +826,10 @@
   const NETT = {
     min: MIN,
     maks: MAKS,
-    // The newest wave of cards this page has: wave 1 replaced flat cards in place (December 2026), and
-    // the rooms Worker turns away pages without it (nett/src/oppsett.js, KORT_BOLGE).
-    bolge: 1,
+    // The newest wave of cards this page has, and the rooms Worker turns away pages without it
+    // (nett/src/oppsett.js, KORT_BOLGE). 1: the page from 10 Dec 2026, which said 1 but still had the
+    // old cards. 2: wave 5, flat cards replaced in place (December 2026).
+    bolge: 2,
     // The host's packs and length from «Gjør klart». An adult pack only from a phone that has
     // answered yes to the 18+ question.
     oppsett: (S) => ({ pakker: S.oppsett.pakker.filter((id) => pakke(id) && (!voksen(id) || R.felles.over18 === true)), lengde: LENGDER.includes(S.oppsett.lengde) ? S.oppsett.lengde : 10 }),

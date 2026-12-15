@@ -161,4 +161,5 @@ test("nettrom: et rom deler fra kortene i sin bølge, så en mobil med gammel si
   assert.equal(M.nettBolge({ bolge: 99 }), 0);
   assert.equal(M.NETT_BOLGE, M.NETT_BOLGER.length - 1, "rooms host with the newest wave");
   assert.ok(M.NETT_BOLGE <= KORT_BOLGE.dommeren, "rooms never host with a wave the rooms Worker lets older pages into");
+  assert.ok(M.NETT_BOLGER.length - 1 >= KORT_BOLGE.dommeren, "the rooms Worker lets this page in");
 });

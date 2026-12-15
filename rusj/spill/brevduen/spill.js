@@ -185,7 +185,7 @@
   }
   // The wave of questions this page hosts a room with (oppsett.bolge). Never above KORT_BOLGE in
   // nett/src/oppsett.js: the rooms Worker must turn away pages older than this wave first, and
-  // rooms made before that by older pages must be gone (24 hours). Raised to wave 4 on 11 Dec 2026.
+  // rooms made before that by older pages must be gone (24 hours). Raised to wave 4 in December 2026.
   const NETT_BOLGE = 1;
 
   const R = window.Rusj;

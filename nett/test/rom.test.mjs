@@ -217,7 +217,7 @@ test("other games: maks is not looked at – no cap stored, the same seats with 
 // ---------- Pages too old for a game's cards (KORT_BOLGE) ----------
 
 test("cards: the games and their oldest wave", () => {
-  assert.deepEqual(KORT_BOLGE, { brevduen: 1, dommeren: 2, pekefingeren: 1, vinglepetter: 1, sladrehanken: 1 });
+  assert.deepEqual(KORT_BOLGE, { brevduen: 1, dommeren: 3, pekefingeren: 2, vinglepetter: 2, sladrehanken: 2 });
   for (const spill of Object.keys(KORT_BOLGE)) assert.ok(SPILL[spill], spill);
 });
 

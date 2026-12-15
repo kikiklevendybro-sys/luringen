@@ -81,7 +81,9 @@ export const GAMMEL_MAKS = { golfballen: 4 };
 // kode «gammel», which newer pages show as «Siden er for gammel». A seat taken back with its token
 // is never checked. Raise a game's number when a wave REPLACES cards (cards that are only added
 // are dealt by the room's wave, oppsett.bolge, and need no raise); publish the pages first.
-export const KORT_BOLGE = { brevduen: 1, dommeren: 2, pekefingeren: 1, vinglepetter: 1, sladrehanken: 1 };
+// Dommeren 3 and the three vote games 2: the pages from 10 Dec 2026 said 2 and 1 but still had the old
+// cards of wave 5, so the pages with wave 5 say one more.
+export const KORT_BOLGE = { brevduen: 1, dommeren: 3, pekefingeren: 2, vinglepetter: 2, sladrehanken: 2 };
 
 // Games where a player who leaves on purpose is skipped and the others play on (party games with
 // many seats). The room then adds a move `{ "$": "borte" }` from that seat to the list, so every

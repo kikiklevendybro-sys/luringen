@@ -189,12 +189,13 @@
   M.NETT_BOLGER = [
     [150, 375], // the first edition
     [220, 545], // wave 4 (December 2026): the grown-up pack grows
+    [220, 545], // said by the page from 10 Dec 2026, which still had the old cards
     [220, 545], // wave 5 (December 2026): flat cards replaced in place (the rooms turn older pages away)
   ];
   // The wave rooms host with. Never above KORT_BOLGE in nett/src/oppsett.js: the rooms Worker must
   // turn away pages older than this wave first, and rooms made before that by older pages must be
-  // gone (24 hours). Raised to wave 5 on 11 Dec 2026.
-  M.NETT_BOLGE = 2;
+  // gone (24 hours). Raised to wave 5 in December 2026.
+  M.NETT_BOLGE = 3;
   M.nettBolge = (o) => (o && Number.isInteger(o.bolge) && o.bolge >= 0 && o.bolge < M.NETT_BOLGER.length ? o.bolge : 0);
   window.RusjDommer = M;
 

@@ -89,6 +89,7 @@ test("a room deals from its wave's questions, so a phone with an old page deals 
   }
   assert.equal(B.NETT_BOLGE, B.BOLGER.length - 1, "rooms host with the newest wave");
   assert.ok(B.NETT_BOLGE <= KORT_BOLGE.brevduen, "rooms never host with a wave the rooms Worker lets older pages into");
+  assert.ok(B.BOLGER.length - 1 >= KORT_BOLGE.brevduen, "the rooms Worker lets this page in");
 });
 
 test("answers are cleaned: one line, trimmed, at most 80 characters, never half an emoji", () => {
