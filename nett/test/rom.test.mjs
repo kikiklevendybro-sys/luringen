@@ -248,6 +248,28 @@ test("cards: a new page makes the room; an old page cannot join («gammel», the
   assert.equal((await r.ctx.storage.get("rom")).seter.length, 3);
 });
 
+test("cards: a room made before KORT_BOLGE was raised (no wave stored, or an older one) takes no new seat, not even a new page; its own seats come back", async () => {
+  for (const lagret of [undefined, 1]) {
+    const r = await romMedVert("pekefingeren", { oppsett: {}, bolge: 2 });
+    const token = r.vert.siste.token;
+    if (lagret === undefined) delete r.rom.rom.bolge; // as a room saved before this version
+    else r.rom.rom.bolge = lagret; // as a room from a page with the old cards
+    await r.rom.lagre();
+    r.rom.rom = undefined; // read back from storage, as after a sleep
+    const ny = await koble(r);
+    await ny.send({ h: "bli", navn: "Testspiller N", bolge: 2 });
+    assert.deepEqual(ny.av("feil").map((m) => m.kode), ["full"], String(lagret));
+    const tilbake = await koble(r);
+    await tilbake.send({ h: "bli", token });
+    assert.equal(tilbake.siste.h, "rom", String(lagret));
+    assert.equal((await r.ctx.storage.get("rom")).seter.length, 1);
+  }
+  const brevduen = await romMedVert("brevduen", { oppsett: {}, bolge: 1 });
+  assert.equal((await brevduen.ctx.storage.get("rom")).bolge, 1, "the host's wave is kept");
+  const fireren = await romMedVert("fireren", { bolge: 1 });
+  assert.equal("bolge" in (await fireren.ctx.storage.get("rom")), false, "other games keep no wave");
+});
+
 test("cards: taking a seat back with its token is never checked; other games never look at the wave", async () => {
   const r = await romMedVert("sladrehanken", { oppsett: {}, bolge: 2 });
   const tilbake = await koble(r);

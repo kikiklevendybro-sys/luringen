@@ -30,6 +30,10 @@ const takFor = (r) => (harGammel(r.spill) ? Math.min(Number.isInteger(r.maks) ? 
 const kanIkke = (m, tak) => !(Number.isInteger(m.maks) && m.maks >= tak);
 // A page too old for a game's cards (KORT_BOLGE): it says no wave, or one before the oldest allowed.
 const forGammel = (spill, m) => Object.prototype.hasOwnProperty.call(KORT_BOLGE, spill) && !(Number.isInteger(m.bolge) && m.bolge >= KORT_BOLGE[spill]);
+// A room made before its game's KORT_BOLGE was raised (it keeps no wave, or an older one): its phones
+// deal the old cards, so a newer page must not join it either – it would show other cards with no
+// error. Such a room takes no new seats («full»); seats taken back with their token still work.
+const romForGammelt = (r) => Object.prototype.hasOwnProperty.call(KORT_BOLGE, r.spill) && !(Number.isInteger(r.bolge) && r.bolge >= KORT_BOLGE[r.spill]);
 
 // Close codes the phones understand (rusj/kit/nett.js does not reconnect after these).
 export const LUKK = { forlatt: 1000, fort: 4008, erstattet: 4000, slettet: 4001, full: 4003, ukjent: 4004 };
@@ -236,7 +240,9 @@ export class Rom {
     const token = nyttToken();
     // A game that has got more seats: an old page's room gets the old cap.
     const tak = harGammel(m.spill) ? { maks: kanIkke(m, SPILL[m.spill][1]) ? GAMMEL_MAKS[m.spill] : SPILL[m.spill][1] } : {};
-    this.rom = { v: 1, spill: m.spill, oppsett: m.oppsett, fro: m.fro, kamp: 1, seter: [{ token, navn: rensNavn(m.navn) }], startet: false, ferdig: false, n: 0, laget: r.laget, sist: r.sist, ...tak };
+    // The host's wave of cards, for a game in KORT_BOLGE (romForGammelt).
+    const bolge = Object.prototype.hasOwnProperty.call(KORT_BOLGE, m.spill) ? { bolge: m.bolge } : {};
+    this.rom = { v: 1, spill: m.spill, oppsett: m.oppsett, fro: m.fro, kamp: 1, seter: [{ token, navn: rensNavn(m.navn) }], startet: false, ferdig: false, n: 0, laget: r.laget, sist: r.sist, ...tak, ...bolge };
     this.logg = [];
     ws.serializeAttachment({ token });
     await this.lagre();
@@ -263,6 +269,7 @@ export class Rom {
       this.send(ws, { h: "feil", kode: "gammel" });
       return this.avvis(ws, "full");
     }
+    if (romForGammelt(r)) return this.avvis(ws, "full");
     if (r.startet) return this.avvis(ws, "startet");
     // An old page into a room with more seats than it can play: «full», which every page shows.
     if (harGammel(r.spill) && maks > GAMMEL_MAKS[r.spill] && kanIkke(m, maks)) return this.avvis(ws, "full");
