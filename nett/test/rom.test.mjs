@@ -222,7 +222,8 @@ test("cards: the games and their oldest wave", () => {
 });
 
 test("cards: an old page (no wave, a lower one, or not a whole number) cannot make a room – «gammel», then «ukjent», and nothing is stored", async () => {
-  for (const bolge of [undefined, 1, "2", 1.5, null, -1]) {
+  // 2: the Dommeren page from 10 Dec 2026, which said wave 5 but still had the old cards.
+  for (const bolge of [undefined, 1, 2, "3", 2.5, null, -1]) {
     const r = await romMedVert("dommeren", { oppsett: {}, bolge });
     assert.deepEqual(r.vert.av("feil").map((m) => m.kode), ["gammel", "ukjent"], String(bolge));
     assert.equal(r.vert.klient.lukket.kode, LUKK.ukjent);
@@ -231,14 +232,15 @@ test("cards: an old page (no wave, a lower one, or not a whole number) cannot ma
 });
 
 test("cards: a new page makes the room; an old page cannot join («gammel», then «full»); the same wave or newer can", async () => {
-  const r = await romMedVert("pekefingeren", { oppsett: {}, bolge: 1 });
+  const r = await romMedVert("pekefingeren", { oppsett: {}, bolge: 2 });
   assert.equal(r.vert.siste.h, "rom");
-  for (const bolge of [undefined, 0]) {
+  // 1: the page from 10 Dec 2026, which said wave 5 but still had the old cards.
+  for (const bolge of [undefined, 0, 1]) {
     const gammel = await koble(r);
     await gammel.send({ h: "bli", navn: "Testspiller G", ...(bolge !== undefined ? { bolge } : {}) });
     assert.deepEqual(gammel.av("feil").map((m) => m.kode), ["gammel", "full"], String(bolge));
   }
-  for (const bolge of [1, 2]) {
+  for (const bolge of [2, 3]) {
     const ny = await koble(r);
     await ny.send({ h: "bli", navn: "Testspiller N", bolge });
     assert.equal(ny.siste.h, "rom", String(bolge));
@@ -247,7 +249,7 @@ test("cards: a new page makes the room; an old page cannot join («gammel», the
 });
 
 test("cards: taking a seat back with its token is never checked; other games never look at the wave", async () => {
-  const r = await romMedVert("sladrehanken", { oppsett: {}, bolge: 1 });
+  const r = await romMedVert("sladrehanken", { oppsett: {}, bolge: 2 });
   const tilbake = await koble(r);
   await tilbake.send({ h: "bli", token: r.vert.siste.token });
   assert.equal(tilbake.siste.h, "rom");
