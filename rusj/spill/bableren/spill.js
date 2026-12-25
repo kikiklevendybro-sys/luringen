@@ -135,10 +135,12 @@
     const valgt = new Set(sp.pakker);
     const brukt = new Set(sp.tur ? [sp.tur.kort, ...sp.tur.logg.map((x) => x.k)] : []);
     const niva = M.nivaer(sp.niva, sp.tur ? sp.tur.logg.length + 1 : 0);
-    let i = stokk.neste((n) => valgt.has(ALLE[n].p) && niva.includes(ALLE[n].n) && !brukt.has(n));
-    if (i < 0) i = stokk.neste((n) => valgt.has(ALLE[n].p) && !brukt.has(n));
+    // A pack may have no card left at the level: then the nearest level that has one.
+    const avstand = (n) => Math.min(...niva.map((x) => Math.abs(x - ALLE[n].n)));
+    let i = -1;
+    for (let d = 0; d < 4 && i < 0; d++) i = stokk.neste((n) => valgt.has(ALLE[n].p) && avstand(n) === d && !brukt.has(n));
     if (i < 0) i = stokk.neste((n) => valgt.has(ALLE[n].p));
-    return i < 0 ? stokk.neste() : i;
+    return i;
   }
 
   // ---------- The clock ----------
@@ -300,7 +302,14 @@
         TIDER.includes(sp.tid) &&
         heltall(sp.runder) &&
         sp.runder >= 1;
-      if (!ok) S.spill = null;
+      if (ok) {
+        // A game with the adult pack, opened again after the 18+ answer has run out (a child may have
+        // the phone now): the pack and a turn with its cards go; with no other pack the game goes.
+        sp.pakker = sp.pakker.filter((id) => pakke(id) && (!voksen(id) || R.felles.over18));
+        const lov = (k) => k == null || !ALLE[k] || !voksen(ALLE[k].p) || R.felles.over18;
+        if (sp.tur && !(lov(sp.tur.kort) && Array.isArray(sp.tur.logg) && sp.tur.logg.every((x) => x && lov(x.k)))) sp.tur = null;
+      }
+      if (!ok || !sp.pakker.length) S.spill = null;
       else if (sp.tur) {
         const t = sp.tur;
         const god = Array.isArray(t.logg) && t.logg.every((x) => x && ALLE[x.k]) && (t.slutt || (ALLE[t.kort] && Number(t.igjen) > 0));

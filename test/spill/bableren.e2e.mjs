@@ -195,4 +195,21 @@ export default async function (t) {
   await t.vent("document.querySelector('.banner')");
   t.sjekk(!(await t.finnes(".pall")), "Uten poeng skal det ikke være noen pall");
   await t.bilde("slutt-sammen");
+
+  // A game with the adult pack, opened again after the 18+ answer has run out: no adult card shows
+  await t.klikk('#skjerm [data-h="nytt"]');
+  await t.vent(`document.querySelector('[data-h="start"]')`);
+  await t.klikk('[data-h="pakke"][data-v="voksen"]');
+  t.sjekk((await t.tilstand()).oppsett.pakker.join() === "hverdag,voksen", "18+-svaret skal gjelde hele kvelden");
+  await t.klikk('[data-h="pakke"][data-v="hverdag"]');
+  await pause();
+  await t.klikk('[data-h="start"]');
+  await t.vent(`document.querySelector('[data-h="start-tur"]')`);
+  await startTur();
+  t.sjekk((await t.tilstand()).spill.pakker.join() === "voksen", "Spillet bruker ikke 18+-pakken");
+  await t.klikk('[data-h="pause"]');
+  await t.js(`(() => { const f = JSON.parse(localStorage.getItem("rusj.felles")); f.over18Tid = Date.now() - 13 * 3600 * 1000; localStorage.setItem("rusj.felles", JSON.stringify(f)); })()`);
+  await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
+  s = await t.tilstand();
+  t.sjekk(!s.spill && !s.oppsett.pakker.includes("voksen") && !(await t.finnes('[data-h="fortsett"], .bab-babbel, [data-h="fortsett-tur"]')), "18+-kortene er fortsatt åpne etter at svaret er gått ut");
 }
