@@ -254,6 +254,20 @@
   .bab-sporsmal {
     margin-top: 8px;
   }
+
+  /* The card gives way to the clock above it and the buttons below. */
+  .skjerm-tur .bunke {
+    min-height: 0;
+  }
+
+  .skjerm-tur .storkort {
+    gap: 12px;
+    padding: 18px 18px 16px;
+  }
+
+  .skjerm-tur .storkort-tekst {
+    min-height: 96px;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {

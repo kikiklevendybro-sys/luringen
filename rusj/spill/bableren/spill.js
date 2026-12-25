@@ -13,11 +13,20 @@
   const TIDER = [60, 90, 120];
   const LAG = [2, 3, 4];
   const RUNDER = [1, 5]; // min, max rounds
+  const NIVA = ["lett", "stigende", "vanskelig"];
 
   const M = {
     TIDER,
     LAG,
     RUNDER,
+    NIVA,
+    // The levels (1 easy … 4 very hard) the next card may have. «Stigende» starts every turn easy and
+    // gets harder for each card on the turn's list, the same for every team.
+    nivaer(niva, n) {
+      if (niva === "lett") return [1, 2];
+      if (niva === "vanskelig") return [3, 4];
+      return [Math.min(4, 1 + Math.floor(n / 2))];
+    },
     // A new game from the setup. Together is one «team» against the clock.
     nyttSpill(o) {
       const lag = o.modus === "lag" ? o.lag : 1;
@@ -26,6 +35,7 @@
         pakker: o.pakker.slice(),
         runder: o.runder,
         tid: o.tid,
+        niva: NIVA.includes(o.niva) ? o.niva : "stigende",
         turNr: 0, // the turn being played (0, 1, 2 …); the team is turNr % poeng.length
         poeng: Array(lag).fill(0),
         beste: 0, // most cards in one turn this game
@@ -92,9 +102,12 @@
   const esc = R.esc;
   // All cards in one list, so the deck remembers what has been shown.
   const ALLE = [];
-  D.pakker.forEach((p) => p.kort.forEach((k) => ALLE.push({ p: p.id, b: k.b, s: k.s, h: k.h })));
+  D.pakker.forEach((p) => p.kort.forEach((k) => ALLE.push({ p: p.id, b: k.b, s: k.s, h: k.h, n: k.n })));
   const pakke = (id) => D.pakker.find((p) => p.id === id);
-  const OPPSETT = () => ({ modus: "lag", lag: 2, runder: 2, tid: 90, pakker: D.pakker.map((p) => p.id) });
+  // The adult pack sits behind the same 18+ question as the drinking games (R.felles.over18) and is
+  // never chosen from the start.
+  const voksen = (id) => !!(pakke(id) && pakke(id).voksen);
+  const OPPSETT = () => ({ modus: "lag", lag: 2, runder: 2, tid: 90, niva: "stigende", pakker: D.pakker.filter((p) => !p.voksen).map((p) => p.id) });
   const stokk = R.kortstokk("kort", ALLE.length);
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
   const KLOKKE = "bab-tid";
@@ -106,6 +119,7 @@
   const lagNavn = (l) => R.t("Lag {farge}", { farge: R.LAG[l].navn });
   const hvem = (sp) => (sp.modus === "lag" ? lagNavn(M.lag(sp)) : R.t("Alle sammen"));
   const rundeTekst = (sp) => R.t("Runde {n} av {av}", { n: M.runde(sp), av: sp.runder });
+  const NIVANAVN = [R.t("Lett"), R.t("Middels"), R.t("Vanskelig"), R.t("Svært vanskelig")];
   const kortOrd = (n) => R.flertall(n, "kort", "kort");
 
   // ---------- Record (this phone): most cards in one turn, per turn length ----------
@@ -116,11 +130,13 @@
     return Number.isInteger(n) && n > 0 ? n : 0;
   };
 
-  // The next card from the chosen packs, never one already on this turn's list.
+  // The next card from the chosen packs at the right level, never one already on this turn's list.
   function trekk(sp) {
     const valgt = new Set(sp.pakker);
     const brukt = new Set(sp.tur ? [sp.tur.kort, ...sp.tur.logg.map((x) => x.k)] : []);
-    let i = stokk.neste((n) => valgt.has(ALLE[n].p) && !brukt.has(n));
+    const niva = M.nivaer(sp.niva, sp.tur ? sp.tur.logg.length + 1 : 0);
+    let i = stokk.neste((n) => valgt.has(ALLE[n].p) && niva.includes(ALLE[n].n) && !brukt.has(n));
+    if (i < 0) i = stokk.neste((n) => valgt.has(ALLE[n].p) && !brukt.has(n));
     if (i < 0) i = stokk.neste((n) => valgt.has(ALLE[n].p));
     return i < 0 ? stokk.neste() : i;
   }
@@ -193,6 +209,7 @@
     const lengste = Math.max(5, ...k.b.split(" ").map((o) => o.length));
     return R.ui.storkort({
       etikett: `${p.ikon} ${p.navn}`,
+      nr: NIVANAVN[k.n - 1],
       tekstHtml: t.vist
         ? `<span class="bab-babbel liten">${esc(k.b)}</span><span class="bab-svar">${esc(k.s)}</span>`
         : `<span class="bab-babbel${k.b.length > 24 ? " lang" : ""}" style="--tegn: ${lengste}">${esc(k.b)}</span>`,
@@ -223,12 +240,12 @@
   }
 
   // The turn's points count: record, statistics, then the next turn or Kåringen.
-  function lukkTur(S) {
+  function lukkTur(S, tidlig) {
     const sp = S.spill;
     const n = M.turPoeng(sp);
     if (n > lesRekord(sp.tid)) R.skriv(rekordNokkel(sp.tid), n);
     const siste = M.ferdigTur(sp);
-    if (!sp.telt && (siste || M.runde(sp) > 1)) {
+    if (!tidlig && !sp.telt && (siste || M.runde(sp) > 1)) {
       sp.telt = true;
       R.statistikk("ferdig", { modus: sp.modus, lag: sp.poeng.length, tid: sp.tid }, { underveis: true });
     }
@@ -266,8 +283,9 @@
       if (!["lag", "sammen"].includes(o.modus)) o.modus = "lag";
       if (!LAG.includes(o.lag)) o.lag = 2;
       if (!TIDER.includes(o.tid)) o.tid = 90;
+      if (!NIVA.includes(o.niva)) o.niva = "stigende";
       o.runder = R.klamp(Math.round(Number(o.runder)) || 2, RUNDER[0], RUNDER[1]);
-      o.pakker = (Array.isArray(o.pakker) ? o.pakker : []).filter((id) => pakke(id));
+      o.pakker = (Array.isArray(o.pakker) ? o.pakker : []).filter((id) => pakke(id) && (!voksen(id) || R.felles.over18));
       if (!o.pakker.length) o.pakker = OPPSETT().pakker;
       const sp = S.spill;
       const heltall = (n) => Number.isInteger(n) && n >= 0;
@@ -301,6 +319,8 @@
         [R.t("Vis svaret"), R.t("Trykk «Vis svaret». Klokka stopper mens dere sjekker. Hadde dere det, får laget ett poeng.")],
       ],
       tips: [
+        R.t("Med «Stigende» starter hver tur lett. For hvert kort blir det vanskeligere."),
+        R.t("Pakken merket 18+ er bare for voksne. Mobilen spør om alder før dere kan velge den."),
         R.t("Lytt til lyden og glem skrivemåten. Mellomrommene er satt feil med vilje."),
         R.t("Helt fast? «Hint» sier hva slags ting det er, og «Hopp over» gir et nytt kort."),
         R.t("Kortene er skrevet for vanlig østnorsk uttale. På dialekt blir det enda morsommere."),
@@ -347,6 +367,11 @@
             )}
           </section>
           ${lag ? `<section class="seksjon"><h2>${esc(R.t("Antall lag"))}</h2>${R.ui.seg("lag", LAG.map((n) => [String(n), R.t("{n} lag", { n })]), String(o.lag), { etikett: R.t("Antall lag") })}</section>` : ""}
+          <section class="seksjon">
+            <h2>${esc(R.t("Hvor vanskelig?"))}</h2>
+            ${R.ui.seg("niva", [["lett", R.t("Lett")], ["stigende", R.t("Stigende")], ["vanskelig", R.t("Vanskelig")]], o.niva, { etikett: R.t("Hvor vanskelig?") })}
+            <p class="hjelp">${esc(o.niva === "lett" ? R.t("Bare lette og middels kort. Fint med barn.") : o.niva === "vanskelig" ? R.t("Bare vanskelige og svært vanskelige kort.") : R.t("Hver tur starter lett og blir svært vanskelig."))}</p>
+          </section>
           <section class="seksjon">
             <h2>${esc(R.t("Tid per tur"))}</h2>
             ${R.ui.seg("tid", TIDER.map((n) => [String(n), R.t("{n} s", { n })]), String(o.tid), { etikett: R.t("Tid per tur") })}
@@ -501,9 +526,21 @@
         S.oppsett.runder = R.klamp(S.oppsett.runder + Number(el.dataset.v), RUNDER[0], RUNDER[1]);
         R.vis();
       },
-      pakke(el, e, S) {
+      niva(el, e, S) {
+        if (NIVA.includes(el.dataset.v)) S.oppsett.niva = el.dataset.v;
+        R.vis();
+      },
+      async pakke(el, e, S) {
         const id = el.dataset.v;
         const v = S.oppsett.pakker;
+        // The adult pack: the same 18+ question as the drinking games, once per phone.
+        if (voksen(id) && !R.felles.over18) {
+          const fortsatt = R.vakt();
+          const ja = await R.bekreft(R.t("Er alle 18 år eller eldre?"), R.t("Denne pakken er bare for voksne. Kortene er frekke og handler om sex og flørting."), R.t("Ja, alle er over 18"), R.t("Nei"));
+          if (!ja || !fortsatt()) return;
+          R.lagreFelles({ over18: true });
+          R.statistikk("alder18");
+        }
         S.oppsett.pakker = v.includes(id) ? v.filter((x) => x !== id) : [...v, id];
         R.vis();
       },
@@ -511,7 +548,7 @@
         const o = S.oppsett;
         if (!o.pakker.length) return;
         S.spill = M.nyttSpill(o);
-        R.statistikk("start", { modus: o.modus, lag: S.spill.poeng.length, runder: o.runder, tid: o.tid, pakker: o.pakker.length });
+        R.statistikk("start", { modus: o.modus, lag: S.spill.poeng.length, runder: o.runder, tid: o.tid, niva: o.niva, pakker: o.pakker.length, voksen: o.pakker.some(voksen) });
         R.gaTil("gi");
       },
       async "start-tur"(el, e, S) {
@@ -586,7 +623,7 @@
         const fortsatt = R.vakt();
         const ja = await R.bekreft(R.t("Avslutte spillet?"), R.t("Dere går rett til kåringen med poengene dere har."), R.t("Avslutt"), R.t("Spill videre"));
         if (!ja || !fortsatt() || !pagar(S)) return;
-        if (S.spill.tur) lukkTur(S);
+        if (S.spill.tur) lukkTur(S, true);
         tilKaringen(S, true);
       },
       del(el, e, S) {
@@ -622,6 +659,6 @@
       return R.lagre();
     }
     R.vis();
-    if (!klokke()) startKlokke(S);
+    if (!t.pause && !klokke()) startKlokke(S); // «Pause» may have been tapped while the card flew
   }
 })();

@@ -42,15 +42,32 @@ export default async function (t) {
   await t.vent(`document.querySelector('[data-h="start"]')`);
   await t.bilde("oppsett", true);
   let s = await t.tilstand();
-  t.sjekk(s.oppsett.modus === "lag" && s.oppsett.lag === 2 && s.oppsett.tid === 90 && s.oppsett.pakker.length === 4, `Feil standardoppsett: ${JSON.stringify(s.oppsett)}`);
+  t.sjekk(s.oppsett.modus === "lag" && s.oppsett.lag === 2 && s.oppsett.tid === 90 && s.oppsett.pakker.length === 8 && s.oppsett.niva === "stigende" && !s.oppsett.pakker.includes("voksen"), `Feil standardoppsett: ${JSON.stringify(s.oppsett)}`);
   await t.klikk('[data-h="modus"][data-v="sammen"]');
   t.sjekk(!(await t.finnes('[data-h="lag"]')), "«Sammen» skal ikke spørre om antall lag");
   await pause();
   await t.klikk('[data-h="modus"][data-v="lag"]');
   await t.klikk('[data-h="tid"][data-v="60"]');
   await t.klikk('[data-h="runder"][data-v="-1"]');
-  for (const p of ["ord", "hverdag", "land", "uttrykk"]) await t.klikk(`[data-h="pakke"][data-v="${p}"]`);
+  for (const p of ["ord", "hverdag", "mat", "jobb", "fritid", "land", "historier", "uttrykk"]) await t.klikk(`[data-h="pakke"][data-v="${p}"]`);
   t.sjekk(await t.js(`document.querySelector('[data-h="start"]').disabled`), "Uten pakker skal «Start» være stengt");
+  // The adult pack asks about age first: no keeps it closed, yes opens it
+  await pause();
+  await t.klikk('[data-h="pakke"][data-v="voksen"]');
+  await t.vent("document.querySelector('#ark [data-h=\"ark-svar\"]')");
+  await t.bilde("alder");
+  await t.klikk('#ark [data-h="ark-svar"][data-v="nei"]');
+  t.sjekk(!(await t.tilstand()).oppsett.pakker.includes("voksen"), "18+-pakken ble valgt etter nei");
+  await t.sov(500);
+  await t.klikk('[data-h="pakke"][data-v="voksen"]');
+  await t.vent("document.querySelector('#ark [data-h=\"ark-svar\"]')");
+  await t.klikk('#ark [data-h="ark-svar"][data-v="ja"]');
+  await t.sov(500);
+  t.sjekk((await t.tilstand()).oppsett.pakker.join() === "voksen", "18+-pakken ble ikke valgt etter ja");
+  await t.klikk('[data-h="pakke"][data-v="voksen"]');
+  await t.klikk('[data-h="niva"][data-v="vanskelig"]');
+  t.sjekk((await t.tilstand()).oppsett.niva === "vanskelig", "Nivået ble ikke lagret");
+  await t.klikk('[data-h="niva"][data-v="stigende"]');
   await t.klikk('[data-h="pakke"][data-v="hverdag"]');
   await pause();
   await t.klikk('[data-h="start"]');
@@ -60,6 +77,7 @@ export default async function (t) {
 
   // Turn 1
   await startTur();
+  t.sjekk(await t.js(`window.RUSJ_DATA.kort.pakker.flatMap((p) => p.kort)[${(await tur()).kort}].n === 1`), "Første kort i en stigende tur skal være lett");
   t.sjekk(!(await t.finnes(".bab-svar")), "Svaret vises før noen har bedt om det");
   t.sjekk(await t.friForDokk(".storkort"), "Kortet havner bak knappene");
   await t.bilde("kort");
@@ -88,6 +106,17 @@ export default async function (t) {
   t.sjekk(new Set([...tt.logg.map((x) => x.k), tt.kort]).size === 4, "Et kort kom to ganger i samme tur");
   await svar(true);
 
+  // Pause tapped while a card flies out: the clock must not run on behind the pause screen
+  await t.js(`document.querySelector('[data-h="hopp"]').click(); document.querySelector('[data-h="pause"]').click()`);
+  await t.vent("document.querySelector('.bab-pause')");
+  await t.sov(700);
+  const paused = await sek();
+  await t.sov(1600);
+  t.sjekk((await sek()) === paused, "Klokka gikk videre bak pauseskjermen");
+  await t.klikk('[data-h="fortsett-tur"]');
+  await t.vent("document.querySelector('.bab-babbel')");
+  await pause();
+
   // Pause and reload: the card is hidden and the clock waits
   await t.klikk('[data-h="pause"]');
   t.sjekk(!(await t.finnes(".bab-babbel")), "Kortet skal være skjult i pausen");
@@ -97,11 +126,11 @@ export default async function (t) {
   await t.vent("document.querySelector('.bab-babbel')");
   await kortTid(2);
   tt = await tur();
-  t.sjekk(tt.slutt && tt.logg.length === 5 && !tt.logg[4].ok, "Kortet på bordet skal stå i lista uten poeng når tiden er ute");
+  t.sjekk(tt.slutt && tt.logg.length === 6 && !tt.logg[5].ok, "Kortet på bordet skal stå i lista uten poeng når tiden er ute");
   await t.bilde("tur-slutt", true);
   await pause();
-  await t.klikk('[data-h="rett"][data-v="4"]');
-  t.sjekk((await tur()).logg[4].ok === true && /3/.test(await t.tekst("#skjerm h1")), "Retting i lista endret ikke poengene");
+  await t.klikk('[data-h="rett"][data-v="5"]');
+  t.sjekk((await tur()).logg[5].ok === true && /3/.test(await t.tekst("#skjerm h1")), "Retting i lista endret ikke poengene");
   await pause();
   await t.klikk('[data-h="videre"]');
   await t.vent(`document.querySelector('[data-h="start-tur"]')`);
@@ -115,8 +144,24 @@ export default async function (t) {
   await t.klikk('[data-h="fortsett"]');
   await t.vent(`document.querySelector('[data-h="start-tur"]')`);
 
-  // Turn 2: one right, then the results
+  // Turn 2: the longest card fits with its hint and with its answer; one right, then the results
   await startTur();
+  await t.klikk('[data-h="pause"]');
+  await t.js(`(() => { const k = ${JSON.stringify(t.nokkel(VERSJON))}; const s = JSON.parse(localStorage.getItem(k)); const alle = window.RUSJ_DATA.kort.pakker.flatMap((p) => p.kort); let n = 0; alle.forEach((x, i) => { if (x.b.length + x.s.length > alle[n].b.length + alle[n].s.length) n = i; }); s.spill.tur.kort = n; s.spill.tur.hint = true; localStorage.setItem(k, JSON.stringify(s)); })()`);
+  await t.lastSide(t.side, "document.querySelector('#skjerm h1')");
+  await pause();
+  await t.klikk('[data-h="fortsett-tur"]');
+  await t.vent("document.querySelector('.bab-hint')");
+  await t.sov(500);
+  t.sjekk(await t.friForDokk(".storkort"), "Det lengste kortet havner bak knappene");
+  await t.bilde("lengste");
+  await t.klikk('[data-h="vis-svar"]');
+  await t.sov(500);
+  t.sjekk(await t.friForDokk(".storkort"), "Det lengste svaret havner bak knappene");
+  await t.bilde("lengste-svar");
+  await t.klikk('[data-h="svar"][data-v="nei"]');
+  await t.vent(`document.querySelector('[data-h="vis-svar"]')`);
+  await pause();
   await svar(true);
   await kortTid(1);
   await pause();

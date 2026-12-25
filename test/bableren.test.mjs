@@ -1,6 +1,6 @@
 // Bableren: the turn rules (points, skipping, time up, corrections, rounds, winners) as pure
-// functions loaded in node:vm without the kit — and the cards in nb, en and da: four packs with
-// the same ids, nothing twice, short words that fit the card, and babble that is a puzzle (never
+// functions loaded in node:vm without the kit — and the cards in nb, en and da: nine packs with
+// the same ids, one of them for adults, four levels, nothing twice, short words that fit the card, and babble that is a puzzle (never
 // the answer spelled the same way with the gaps in the same places).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -72,11 +72,22 @@ test("together is one team; a tie shares the win; no points, no winner", () => {
   assert.deepEqual(j(M.vinnere(lag)), [0, 1]);
 });
 
+test("levels: a rising turn goes from easy to very hard, two cards on each step", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 20].map((n) => j(M.nivaer("stigende", n))[0]), [1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(j([M.nivaer("lett", 9), M.nivaer("vanskelig", 0)]), [[1, 2], [3, 4]]);
+  assert.equal(M.nyttSpill(oppsett()).niva, "stigende");
+});
+
 const flat = (t) => t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
 for (const mappe of ["data", "data.en", "data.da"])
   test(`the cards in ${mappe}`, () => {
     const D = JSON.parse(readFileSync(join(ROT, "rusj/spill/bableren", mappe, "kort.json"), "utf8"));
-    assert.deepEqual(D.pakker.map((p) => p.id), ["ord", "hverdag", "land", "uttrykk"]);
+    assert.deepEqual(D.pakker.map((p) => p.id), ["ord", "hverdag", "mat", "jobb", "fritid", "land", "historier", "uttrykk", "voksen"]);
+    assert.deepEqual(D.pakker.filter((p) => p.voksen).map((p) => p.id), ["voksen"]);
+    assert.match(D.pakker.find((p) => p.voksen).tekst, /18\+/);
+    const alle = D.pakker.flatMap((p) => p.kort);
+    assert.ok(alle.length >= 400, `${alle.length} cards`);
+    for (const n of [1, 2, 3, 4]) assert.ok(alle.filter((k) => k.n === n).length >= 70, `too few cards at level ${n}`);
     const svar = new Set();
     const babbel = new Set();
     for (const p of D.pakker) {
@@ -84,6 +95,7 @@ for (const mappe of ["data", "data.en", "data.da"])
       assert.ok(p.kort.length >= 28, `${p.id}: ${p.kort.length} cards`);
       for (const k of p.kort) {
         for (const f of ["b", "s", "h"]) assert.ok(k[f] && k[f] === k[f].trim() && !/ {2}/.test(k[f]), JSON.stringify(k));
+        assert.ok([1, 2, 3, 4].includes(k.n), `${k.b}: level ${k.n}`);
         assert.ok(k.b.includes(" "), `${k.b}: no gap`);
         assert.ok(k.b.length <= 48 && k.b.split(" ").every((o) => o.length <= 10), `${k.b}: too long for the card`);
         assert.notEqual(flat(k.b), flat(k.s), `${k.b} is the answer itself`);

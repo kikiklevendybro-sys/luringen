@@ -183,7 +183,7 @@ export const EKSEMPLER = {
   // Only the babble: the answers are the game.
   bableren: (D) => {
     const alle = D.kort.pakker;
-    return { tittel: "Kort å lese høyt", ting: spre(alle.map((p) => p.kort.map((k) => k.b)), 24), totalt: sum(alle.map((p) => p.kort)) };
+    return { tittel: "Kort å lese høyt", ting: spre(alle.filter((p) => !p.voksen).map((p) => p.kort.map((k) => k.b)), 24), totalt: sum(alle.map((p) => p.kort)) };
   },
   lognhalsen: (D) => {
     const alle = D.temaer.temaer;
