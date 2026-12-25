@@ -3,6 +3,7 @@
 // Every game on rusj.no: id (its folder, rusj.no/<id>/) → the name shown in the dashboard.
 export const SPILL = {
   admiralen: "Admiralen",
+  bableren: "Bableren",
   ballongen: "Ballongen",
   bedreviteren: "Bedreviteren",
   bingoballen: "Bingoballen",

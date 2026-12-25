@@ -2335,6 +2335,24 @@
         ${glimt(15, 22, 6)}
         ${glimt(8, 46, 4)}`,
     },
+
+    // Bableren: a chatterbox with a knot on its tongue – letters tumble out in the wrong order.
+    bableren: {
+      farge: "#35c9c3",
+      tegn: (f) => `
+        ${form("M40 21 Q30 -2 45 3 Q52 8 54 20Z", f)}
+        ${form("M58 18 Q62 -9 73 0 Q76 10 70 20Z", f)}
+        ${hode(f)}
+        ${glans("M22 56 Q25 38 38 29", 5)}
+        ${oyne({ y: 50, x1: 40, x2: 78, r: 12.5, dx: 2, dy: -2, dx2: -3, dy2: 3 })}
+        ${rodme(72, 23, 97, 7)}
+        ${form("M31 74 Q60 65 89 74 Q88 106 60 107 Q32 106 31 74Z", B, 4)}
+        <path d="M38 77.5 Q60 71 82 77.5 L80 83 Q60 78 40 83Z" fill="${P}"/>
+        ${form("M47 101 Q43 88 56 88 Q66 88 64 96 Q62 101 57 97 Q72 82 78 94 Q78 102 69 104 Q57 109 47 101Z", "#ff7fae", 3)}
+        ${flis(102, 20, "B", LAMPE, 14)}
+        ${flis(113, 47, "L", P, -12)}
+        ${flis(11, 24, "A", ROSA, -16)}`,
+    },
   };
 
   // Fallback for a game whose mascot is not drawn yet: the standard head with the first letter on

@@ -68,7 +68,7 @@
     },
     {
       "id": "les-kortet-hoyt",
-      "spill": ["sladrehanken", "pekefingeren", "vinglepetter", "vaghalsen", "fortelleren", "hovedpersonen", "papegoyen", "femmeren", "mistanken"],
+      "spill": ["sladrehanken", "pekefingeren", "vinglepetter", "vaghalsen", "fortelleren", "hovedpersonen", "papegoyen", "femmeren", "mistanken", "bableren"],
       "grunn": { "nb": "Mobilen viser et kort – moroa skjer rundt bordet", "en": "The phone shows a card – the fun happens round the table", "da": "Mobilen viser et kort – det sjove sker rundt om bordet" }
     }
   ]

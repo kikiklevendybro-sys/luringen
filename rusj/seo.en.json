@@ -1165,6 +1165,19 @@
         "dice bluffing game",
         "dice game online"
       ]
+    },
+    "bableren": {
+      "tittel": "Babbler – read the nonsense aloud and hear the phrase",
+      "frase": "Nonsense phrases to read aloud",
+      "beskrivelse": "The cards look like nonsense, but say them aloud and real words and sayings appear. A free listening game for teams or all together, no ads, for 2–20.",
+      "sok": [
+        "say it aloud game",
+        "nonsense phrase game",
+        "gibberish game",
+        "sounds like phrases",
+        "misheard phrases game",
+        "listening party game"
+      ]
     }
   }
 }

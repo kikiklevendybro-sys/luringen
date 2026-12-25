@@ -1194,6 +1194,19 @@
         "terningebluff",
         "terningespil på nettet"
       ]
+    },
+    "bableren": {
+      "tittel": "Vrøvleren – læs vrøvlet højt, og hør hvad der står",
+      "frase": "Vrøvlesætninger, du skal læse højt",
+      "beskrivelse": "Kortene ligner vrøvl, men læst højt bliver de til rigtige ord og ordsprog. Gratis lytteleg for hold eller alle sammen på én mobil, uden reklamer, for 2–20.",
+      "sok": [
+        "vrøvlesætninger",
+        "volapyk spil",
+        "læs højt spil",
+        "lydgåder",
+        "gæt sætningen",
+        "lytteleg"
+      ]
     }
   }
 }

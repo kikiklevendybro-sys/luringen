@@ -180,6 +180,11 @@ export const EKSEMPLER = {
     const prefiks = D.kort.prefiks || "Nevn tre";
     return { tittel: "Oppgaver fra spillet", ting: spre(pakker(alle, ["familie", "norge", "jul"], "femmeren").map((p) => p.kort), 24).map((t) => `${prefiks} ${t}`), totalt: sum(alle.map((p) => p.kort)) };
   },
+  // Only the babble: the answers are the game.
+  bableren: (D) => {
+    const alle = D.kort.pakker;
+    return { tittel: "Kort å lese høyt", ting: spre(alle.map((p) => p.kort.map((k) => k.b)), 24), totalt: sum(alle.map((p) => p.kort)) };
+  },
   lognhalsen: (D) => {
     const alle = D.temaer.temaer;
     return { tittel: "Temaer å fortelle om", ting: spre(pakker(alle, ["barndom", "mat", "reise", "talenter", "skole", "uhell", "jul", "bilturen"], "lognhalsen").map((p) => p.kort.map(ord)), 24), totalt: sum(alle.map((p) => p.kort)) };

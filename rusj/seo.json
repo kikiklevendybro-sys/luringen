@@ -1436,6 +1436,21 @@
         "kortspill på nett",
         "kortspill med venner"
       ]
+    },
+    "bableren": {
+      "tittel": "Bableren – les tullet høyt og hør hva det betyr",
+      "frase": "Tullsetninger du må lese høyt",
+      "beskrivelse": "Kortene ser ut som tull, men lest høyt blir de til ekte ord og ordtak. Gratis lyttelek for lag eller alle sammen på én mobil, uten reklame, for 2–20.",
+      "sok": [
+        "tullsetninger",
+        "tullespråk spill",
+        "les høyt spill",
+        "lydgåter",
+        "gjett setningen",
+        "hva hører du",
+        "lyttelek",
+        "ordlek for lag"
+      ]
     }
   }
 }

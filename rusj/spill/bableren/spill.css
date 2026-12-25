@@ -1,0 +1,268 @@
+/* Bableren: the babble card, the answer, the clock beside the score, and the list after a turn. */
+
+.bab-teller,
+.bab-del {
+  display: flex;
+  justify-content: center;
+}
+
+.bab-del {
+  margin-top: 14px;
+}
+
+/* ---------- Between turns ---------- */
+.bab-stilling {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.bab-stilling li {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  padding: 8px 4px;
+  border: 2px solid transparent;
+  border-radius: var(--r-liten);
+  background: var(--natt-2);
+}
+
+.bab-stilling li.na {
+  border-color: var(--lf);
+}
+
+.bab-stilling b {
+  font: 900 1.6rem/1.1 var(--font-display);
+  color: var(--lf);
+}
+
+.bab-stilling small {
+  color: var(--tekst-2);
+}
+
+.bab-gi,
+.bab-pause {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.bab-gi .figur-ramme,
+.bab-pause .figur-ramme {
+  width: min(44vw, 180px);
+  margin-bottom: 10px;
+}
+
+.bab-gi h1 {
+  margin: 2px 0 8px;
+  color: var(--lf, inherit);
+  font-size: clamp(2rem, 10vw, 3rem);
+}
+
+.bab-gi-tekst {
+  max-width: 26ch;
+  margin: 0;
+  color: var(--tekst-2);
+  font-size: 1.1rem;
+}
+
+/* ---------- The turn ---------- */
+.bab-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.bab-status .timer-ring {
+  width: 84px;
+  height: 84px;
+}
+
+.bab-status .timer-tid {
+  font-size: 1.7rem;
+}
+
+.bab-status-tekst p {
+  margin: 0;
+}
+
+.bab-antall {
+  font: 800 1.15rem/1.2 var(--font-display);
+}
+
+.bab-antall b {
+  font-size: 1.7rem;
+}
+
+.bab-kort {
+  container-type: inline-size;
+}
+
+.bab-babbel {
+  display: block;
+  font: 900 min(3.5rem, calc(150cqi / var(--tegn, 8))) / 1.12 var(--font-display);
+  letter-spacing: 0;
+  word-spacing: 0.12em;
+  text-wrap: balance;
+}
+
+.bab-babbel.lang {
+  font-size: min(2.5rem, calc(130cqi / var(--tegn, 8)));
+}
+
+.bab-babbel.liten {
+  margin-bottom: 12px;
+  color: var(--blekk-2);
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.bab-svar {
+  display: block;
+  font: 900 clamp(1.8rem, 9cqi, 2.6rem) / 1.12 var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  animation: bab-inn 0.28s ease-out;
+}
+
+@keyframes bab-inn {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+.bab-hint {
+  font: 800 1.05rem/1.3 var(--font-display);
+}
+
+.bab-kort .storkort-fot {
+  opacity: 1;
+}
+
+.bab-sporsmal {
+  margin: 14px 0 0;
+  text-align: center;
+  font: 800 1.2rem/1.3 var(--font-display);
+}
+
+.bab-janei .knapp {
+  min-height: 64px;
+  font-size: 1.35rem;
+}
+
+/* ---------- After the turn ---------- */
+.bab-slutt-hode {
+  text-align: center;
+}
+
+.bab-slutt-hode h1 {
+  margin: 2px 0 4px;
+}
+
+.bab-liste {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bab-rad {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 2px solid transparent;
+  border-radius: var(--r-liten);
+  background: var(--natt-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.bab-rad.ok {
+  border-color: var(--mynte);
+}
+
+.bab-merke {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--natt-3);
+  font-weight: 900;
+}
+
+.bab-rad.ok .bab-merke {
+  background: var(--mynte);
+  color: var(--blekk);
+}
+
+.bab-rad-tekst {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bab-rad-tekst small {
+  color: var(--tekst-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bab-svar {
+    animation: none;
+  }
+}
+
+@media (max-height: 700px) {
+  .bab-status {
+    margin-bottom: 8px;
+  }
+
+  .bab-status .timer-ring {
+    width: 62px;
+    height: 62px;
+  }
+
+  .bab-status .timer-tid {
+    font-size: 1.25rem;
+  }
+
+  .bab-gi .figur-ramme,
+  .bab-pause .figur-ramme {
+    width: 104px;
+  }
+
+  .bab-babbel {
+    font-size: min(2.6rem, calc(140cqi / var(--tegn, 8)));
+  }
+
+  .bab-babbel.lang {
+    font-size: min(1.95rem, calc(130cqi / var(--tegn, 8)));
+  }
+
+  .bab-sporsmal {
+    margin-top: 8px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .bab-gi .figur-ramme,
+  .bab-pause .figur-ramme {
+    display: none;
+  }
+
+  .bab-sporsmal {
+    display: none;
+  }
+}

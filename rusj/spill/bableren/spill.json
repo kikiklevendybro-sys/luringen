@@ -1,0 +1,68 @@
+{
+  "id": "bableren",
+  "navn": "Bableren",
+  "undertittel": "Les tullet høyt – hva hører dere?",
+  "beskrivelse": "Gratis lyttelek på norsk: kortene ser ut som rent tull, men lest høyt blir de til ekte ord og ordtak. Lag mot lag eller alle sammen på én mobil.",
+  "kort": "Tull på kortet – ekte ord når du leser det høyt.",
+  "spillere": [
+    2,
+    20
+  ],
+  "alder": 10,
+  "minutter": [
+    10,
+    30
+  ],
+  "mobiler": "en",
+  "tagger": [
+    "fest",
+    "familie",
+    "lag",
+    "ord"
+  ],
+  "rekkefolge": 116,
+  "farge": "#35c9c3",
+  "sok": [
+    "tullsetninger",
+    "tullespråk",
+    "les høyt",
+    "lydgåter",
+    "lyttelek",
+    "gjett setningen",
+    "hva hører du"
+  ],
+  "i18n": {
+    "en": {
+      "navn": "Babbler",
+      "undertittel": "Read the nonsense aloud – what do you hear?",
+      "kort": "Nonsense on the card – real words when you say it aloud.",
+      "beskrivelse": "Free listening game: the cards look like pure nonsense, but read aloud they turn into real words and sayings. Teams or all together on one phone.",
+      "slug": "babbler",
+      "sok": [
+        "say it aloud game",
+        "sounds like game",
+        "nonsense phrases",
+        "mondegreen game",
+        "misheard phrases",
+        "read it out loud game",
+        "gibberish game"
+      ]
+    },
+    "da": {
+      "navn": "Vrøvleren",
+      "undertittel": "Læs vrøvlet højt – hvad hører I?",
+      "kort": "Vrøvl på kortet – rigtige ord, når du læser det højt.",
+      "beskrivelse": "Gratis lytteleg på dansk: kortene ligner det rene vrøvl, men læst højt bliver de til rigtige ord og ordsprog. Hold mod hold eller alle sammen på én mobil.",
+      "slug": "vroevleren",
+      "sok": [
+        "vrøvlesætninger",
+        "volapyk spil",
+        "læs højt spil",
+        "lydgåder",
+        "gæt sætningen",
+        "hvad hører du",
+        "lytteleg"
+      ]
+    }
+  }
+}
