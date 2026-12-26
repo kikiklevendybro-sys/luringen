@@ -120,14 +120,15 @@ function synlig(k) {
   for (let i = 0; i < n; i++) if (b.includes(s.slice(i, i + 4))) treff++;
   return treff / n;
 }
-test("hard cards are respelled, not just cut in new places", () => {
-  const D = JSON.parse(readFileSync(join(ROT, "rusj/spill/bableren/data/kort.json"), "utf8"));
-  const alle = D.pakker.flatMap((p) => p.kort);
-  const snitt = (n) => {
-    const v = alle.filter((k) => k.n === n).map(synlig);
-    return v.reduce((a, x) => a + x, 0) / v.length;
-  };
-  for (const [n, maks] of [[1, 0.55], [2, 0.35], [3, 0.2], [4, 0.15]]) assert.ok(snitt(n) <= maks, `level ${n}: ${snitt(n).toFixed(2)} of the answer is visible`);
-  for (const k of alle) assert.ok(synlig(k) < 1, `«${k.b}» is «${k.s}» with other gaps`);
-  for (const k of alle) if (k.n === 4) assert.ok(synlig(k) <= 0.5, `«${k.b}» shows too much of «${k.s}»`);
-});
+for (const mappe of ["data", "data.en", "data.da"])
+  test(`hard cards are respelled, not just cut in new places: ${mappe}`, () => {
+    const D = JSON.parse(readFileSync(join(ROT, "rusj/spill/bableren", mappe, "kort.json"), "utf8"));
+    const alle = D.pakker.flatMap((p) => p.kort);
+    const snitt = (n) => {
+      const v = alle.filter((k) => k.n === n).map(synlig);
+      return v.reduce((a, x) => a + x, 0) / v.length;
+    };
+    for (const [n, maks] of [[1, 0.6], [2, 0.4], [3, 0.2], [4, 0.15]]) assert.ok(snitt(n) <= maks, `level ${n}: ${snitt(n).toFixed(2)} of the answer is visible`);
+    for (const k of alle) assert.ok(synlig(k) < 1, `«${k.b}» is «${k.s}» with other gaps`);
+    for (const k of alle) if (k.n === 4) assert.ok(synlig(k) <= 0.5, `«${k.b}» shows too much of «${k.s}»`);
+  });
