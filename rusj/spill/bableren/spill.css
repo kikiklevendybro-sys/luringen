@@ -279,4 +279,13 @@
   .bab-sporsmal {
     display: none;
   }
+
+  /* The longest answers take three lines at full size and would run off a phone on its side. */
+  .bab-svar {
+    font-size: 1.7rem;
+  }
+
+  .bab-babbel.liten {
+    margin-bottom: 6px;
+  }
 }
