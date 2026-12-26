@@ -86,7 +86,7 @@ for (const mappe of ["data", "data.en", "data.da"])
     assert.deepEqual(D.pakker.filter((p) => p.voksen).map((p) => p.id), ["voksen"]);
     assert.match(D.pakker.find((p) => p.voksen).tekst, /18\+/);
     const alle = D.pakker.flatMap((p) => p.kort);
-    assert.ok(alle.length >= 400, `${alle.length} cards`);
+    assert.ok(alle.length >= (mappe === "data" ? 1000 : 400), `${alle.length} cards`);
     for (const n of [1, 2, 3, 4]) assert.ok(alle.filter((k) => k.n === n).length >= 70, `too few cards at level ${n}`);
     const svar = new Set();
     const babbel = new Set();
@@ -107,3 +107,27 @@ for (const mappe of ["data", "data.en", "data.da"])
       }
     }
   });
+
+// How much of the answer can simply be read off the card: the share of the answer's groups of four
+// letters that stand unchanged in the babble when the gaps are ignored. The printed games of this
+// kind show about 5 %; moving the gaps alone shows nearly everything, and that is far too easy.
+const bokstaver = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function synlig(k) {
+  const b = bokstaver(k.b);
+  const s = bokstaver(k.s);
+  const n = Math.max(1, s.length - 3);
+  let treff = 0;
+  for (let i = 0; i < n; i++) if (b.includes(s.slice(i, i + 4))) treff++;
+  return treff / n;
+}
+test("hard cards are respelled, not just cut in new places", () => {
+  const D = JSON.parse(readFileSync(join(ROT, "rusj/spill/bableren/data/kort.json"), "utf8"));
+  const alle = D.pakker.flatMap((p) => p.kort);
+  const snitt = (n) => {
+    const v = alle.filter((k) => k.n === n).map(synlig);
+    return v.reduce((a, x) => a + x, 0) / v.length;
+  };
+  for (const [n, maks] of [[1, 0.55], [2, 0.35], [3, 0.2], [4, 0.15]]) assert.ok(snitt(n) <= maks, `level ${n}: ${snitt(n).toFixed(2)} of the answer is visible`);
+  for (const k of alle) assert.ok(synlig(k) < 1, `«${k.b}» is «${k.s}» with other gaps`);
+  for (const k of alle) if (k.n === 4) assert.ok(synlig(k) <= 0.5, `«${k.b}» shows too much of «${k.s}»`);
+});
