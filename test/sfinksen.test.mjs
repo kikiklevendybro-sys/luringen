@@ -101,7 +101,7 @@ test("hver gåte: et spørsmål, et kort svar og kanskje en forklaring; ingen do
     const sett = new Map();
     for (const p of DATA[sprak].pakker)
       for (const k of p.kort) {
-        const felt = Object.keys(k).sort().join();
+        const felt = Object.keys(k).filter((f) => f !== "x").sort().join(); // (x: other answers that count online, test/nett.test.mjs)
         assert.ok(felt === "a,s" || felt === "a,f,s", `${sprak}/${p.id}: felt ${felt}`);
         assert.ok(k.s === k.s.trim() && k.s.length >= 15 && k.s.length <= 200 && /[?.!]$/.test(k.s) && !/\s{2}/.test(k.s), `${sprak}: gåten «${k.s}»`);
         assert.ok(k.a && k.a === k.a.trim() && k.a.length <= 60, `${sprak}: svaret «${k.a}»`);

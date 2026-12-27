@@ -94,5 +94,16 @@
   "{navn} – dagens land": "{navn} – dagens land",
   "Klarer du dagens land?": "Kan du gætte dagens land?",
   "Ikke funnet i dag": "Ikke fundet i dag",
-  "dag|dager": {"one": "dag", "other": "dage"}
+  "dag|dager": {
+    "one": "dag",
+    "other": "dage"
+  },
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online går svarene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
+  "🌐 På nett: {oppsett}, alle mot alle.": "🌐 Online: {oppsett}, alle mod alle.",
+  "{n} land · {s} s per land · {modus}": "{n} lande · {s} s pr. land · {modus}",
+  "Alle ser det samme landet på sin egen mobil.": "Alle ser det samme land på deres egen mobil.",
+  "Hvilket land er det? Halvveis får dere et hint.": "Hvilket land er det? Halvvejs får I et hint.",
+  "Skriv navnet. Raskest riktig svar gir flest poeng!": "Skriv navnet. Det hurtigste rigtige svar giver flest point!",
+  "Ingen fant landet!": "Ingen fandt landet!",
+  "På nett får alle samme land på hver sin mobil og skriver navnet. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting.": "Online får alle samme land på hver sin mobil og skriver navnet. Det første rigtige svar giver 5 point, de næste 4, 3 og 2. Små slåfejl gør ikke noget."
 }

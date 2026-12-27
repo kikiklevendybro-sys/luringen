@@ -903,12 +903,64 @@
     }
   });
 
+  // ---------- On the net (R.nettSvar, rusj/kit/nettsvar.js) ----------
+  // Everyone sees the same outline (or flag) on their own phone and types the country; the first one
+  // right gets the most points. A room's card: { id, m: "omriss" | "flagg", s: the name, x: other names }.
+
+  const NETT_KORT = 10;
+  const NETT_TID = 45;
+  const nettLinje = (modus) => R.t("{n} land · {s} s per land · {modus}", { n: NETT_KORT, s: NETT_TID, modus: modus === "flagg" ? R.t("flagg") : R.t("omriss") });
+  function nettKortet(k, { vist, hint }) {
+    return `<div class="gt-kort gt-nett gt-m-${k.m}${vist ? " vant" : ""}">
+      <span class="gt-etikett">${esc(k.m === "flagg" ? R.t("Hvilket land har dette flagget?") : R.t("Hvilket land er dette?"))}</span>
+      ${!M.IDER.includes(k.id) ? "" : k.m === "flagg" ? flaggSvg(k.id, "gt-flagg") : omrissSvg(k.id, "gt-omriss")}
+      ${vist ? `<p class="gt-fasit">${esc(k.s)}</p>` : hint ? `<p class="gt-netthint">💡 ${esc(nettHint(k))}</p>` : ""}
+    </div>`;
+  }
+  const nettHint = (k) => (!M.IDER.includes(k.id) ? k.s.charAt(0) + " …" : R.t("Landet ligger i {del}.", { del: VERDENSDEL[M.verdensdel(k.id)] }));
+  const NS =
+    R.nett && R.nettSvar
+      ? R.nettSvar({
+          id: "globetrotteren",
+          oppsett: (S) => ({ modus: S.oppsett.modus }),
+          oppsettTekst: (o) => nettLinje(o.modus),
+          les: (o) => ({ kort: NETT_KORT, tid: NETT_TID, m: o.modus === "flagg" ? "flagg" : "omriss" }),
+          trekk(sp, nr, { brukt, sett }) {
+            const mulige = (sp.m === "flagg" ? M.IDER : M.STORE).filter((id) => NAVNE[id] && !brukt(navn(id)));
+            const nye = mulige.filter((id) => !sett(navn(id)));
+            const liste = nye.length ? nye : mulige;
+            const id = liste[Math.floor(Math.random() * liste.length)];
+            return id ? { id, m: sp.m, s: NAVNE[id][0], x: NAVNE[id].slice(1, 5) } : null;
+          },
+          // (From another phone: names as text, and the shape of an id. Never «is it in my list»: a phone
+          // with an older page must follow the match too; it then has no picture for a new country.)
+          kort(c) {
+            const ren = (x) => (typeof x === "string" ? R.nett.tekst(x, 60) : "");
+            const s = ren(c.s);
+            if (!s || typeof c.id !== "string" || !/^[A-Z]{3}$/.test(c.id)) return null;
+            return { id: c.id, m: c.m === "flagg" ? "flagg" : "omriss", s, x: (Array.isArray(c.x) ? c.x : []).slice(0, 4).map(ren).filter(Boolean) };
+          },
+          svar(tekst, k, l) {
+            const alle = [k.s, ...k.x].map((n) => R.nettSvar.sjekk(tekst, n, l));
+            return alle.includes("riktig") ? "riktig" : alle.includes("nesten") ? "nesten" : "feil";
+          },
+          andre: () => Object.values(NAVNE).flat(),
+          kortHtml: (k, o) => nettKortet(k, o),
+          kortTekst: (k) => (M.IDER.includes(k.id) ? VERDENSDEL[M.verdensdel(k.id)] : ""),
+          hint: nettHint,
+          klar: [R.t("Alle ser det samme landet på sin egen mobil."), R.t("Hvilket land er det? Halvveis får dere et hint."), R.t("Skriv navnet. Raskest riktig svar gir flest poeng!")],
+          felt: R.t("Skriv et land"),
+          plass: R.t("Skriv et land"),
+          ingen: R.t("Ingen fant landet!"),
+        })
+      : null;
+
   // ---------- Start ----------
 
   R.start({
     id: "globetrotteren",
     versjon: 1,
-    pagar: (S) => iGang(S.fri) || iGang(dagensRunde(S)),
+    pagar: (S) => (NS && NS.paNett(S.spill) ? iGang(S.spill) : iGang(S.fri) || iGang(dagensRunde(S))),
 
     tilstand: () => ({
       oppsett: { modus: "omriss" },
@@ -949,6 +1001,8 @@
 
     vedHash: (S, hash) => (hash === "dagens" ? apneDagens(S) : null),
 
+    nett: NS ? NS.nett : undefined,
+
     regler: {
       intro: R.t("Hvilket land er dette? Du ser omrisset (eller flagget) og har seks forsøk."),
       steg: [
@@ -962,10 +1016,18 @@
         R.t("Omrisset viser fastlandet og øyene rundt – ikke kolonier langt borte."),
         R.t("Fritt spill kan også vise flagg i stedet for omriss."),
         R.t("Kartdata fra Natural Earth (fritt tilgjengelig). Flaggene er tegnet for rusj, med forenklede våpenskjold."),
+        ...(NS
+          ? [
+              R.t("På nett får alle samme land på hver sin mobil og skriver navnet. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting."),
+              R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
+            ]
+          : []),
       ],
     },
 
     skjermer: {
+      ...(NS ? NS.skjermer : {}),
+
       hjem: {
         tilbake: "portal",
         vis(S) {
@@ -977,6 +1039,7 @@
           const modusTekst = S.oppsett.modus === "flagg" ? R.t("flagg") : R.t("omriss");
           const friTekst = fri ? R.t("Fortsett · {n} av {maks}", { n: fri.gjett.length, maks: MAKS }) : R.t("Spill fritt · {modus}", { modus: modusTekst });
           const friH = fri ? "fortsett" : "fri";
+          const nett = R.nett ? R.nett.knapp() : "";
           let knapper;
           if (!lost) {
             const igang = dag && dag.gjett.length;
@@ -986,10 +1049,12 @@
                 tekstHtml: `<span class="gt-kal" aria-hidden="true">🌍</span><span class="gt-dagknapp"><b>${esc(igang ? R.t("Fortsett dagens land") : R.t("Dagens land"))}</b><small>${esc(igang ? `${dag.gjett.length}/${MAKS}` : rekke > 0 ? `🔥 ${R.t("{dager} på rad", { dager: R.flertall(rekke, "dag", "dager") })}` : R.t("Samme land for alle i dag"))}</small></span>`,
               }) +
               R.ui.knapp2(friTekst, friH) +
+              nett +
               R.ui.lenkerad(R.ui.lenke(fri ? R.t("Nytt spill") : R.t("Omriss eller flagg"), "oppsett"), R.ui.lenke(R.t("Slik spiller du"), "regler"));
           } else {
             knapper =
               R.ui.knapp(friTekst, friH) +
+              nett +
               `<p class="gt-daglinje">${lost.vunnet ? "✓" : "✗"} ${esc(R.t("Dagens land: {res}", { res: lost.vunnet ? `${lost.n}/${MAKS}` : `X/${MAKS}` }))}${rekke > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: rekke }))}` : ""}</p>` +
               R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), R.ui.lenke(R.t("Omriss eller flagg"), "oppsett"), R.ui.lenke(R.t("Slik spiller du"), "regler")) +
               nedtellingHtml();
@@ -1033,6 +1098,7 @@
                 S.oppsett.modus,
               )}
               <p class="hjelp">${esc(R.t("Fritt spill gir et nytt land hver gang. Dagens land er alltid et omriss."))}</p>
+              ${NS ? `<p class="hjelp">${esc(R.t("🌐 På nett: {oppsett}, alle mot alle.", { oppsett: nettLinje(S.oppsett.modus) }))}</p>` : ""}
             </section>
             ${R.ui.dokk(R.ui.knapp(R.t("Start"), "start", { variant: "stor" }))}`;
         },
@@ -1136,6 +1202,7 @@
     },
 
     felt: {
+      ...(NS ? NS.felt : {}),
       gjett(S, el) {
         S.utkast = el.value.slice(0, 40);
         oppdaterForslag(S);
@@ -1143,6 +1210,7 @@
     },
 
     skjema: {
+      ...(NS ? NS.skjema : {}),
       gjett(S, form, e) {
         if (e) e.preventDefault();
         const tekst = S.utkast || "";
@@ -1156,6 +1224,7 @@
     },
 
     handlinger: (H = {
+      ...(NS ? NS.handlinger : {}),
       dagens: (el, e, S) => R.gaTil(apneDagens(S)),
       fri(el, e, S) {
         if (iGang(S.fri)) return H.fortsett(el, e, S);

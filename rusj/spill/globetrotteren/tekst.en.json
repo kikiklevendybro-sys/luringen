@@ -46,7 +46,10 @@
   "Omriss eller flagg": "Outlines or flags",
   "Dagens land: {res}": "Today's country: {res}",
   "Se resultatet": "See the result",
-  "Sist: {land} på {n} forsøk": {"one": "Last: {land} in {n} try", "other": "Last: {land} in {n} tries"},
+  "Sist: {land} på {n} forsøk": {
+    "one": "Last: {land} in {n} try",
+    "other": "Last: {land} in {n} tries"
+  },
   "Sist: {land} – ikke funnet": "Last: {land} – not found",
   "Fritt spill": "Free play",
   "av {n} funnet": "of {n} found",
@@ -77,7 +80,10 @@
   "Første forsøk!": "First try!",
   "Godt jobba!": "Well done!",
   "Det var {land}": "It was {land}",
-  "Du fant det på {n} av {maks} forsøk.": {"one": "You found it in {n} of {maks} tries.", "other": "You found it in {n} of {maks} tries."},
+  "Du fant det på {n} av {maks} forsøk.": {
+    "one": "You found it in {n} of {maks} tries.",
+    "other": "You found it in {n} of {maks} tries."
+  },
   "Nå vet du det til neste gang.": "Now you'll know it next time.",
   "Dine dager: {n} spilt": "Your days: {n} played",
   "Hvor mange forsøk du har brukt": "How many tries you've needed",
@@ -94,5 +100,16 @@
   "{navn} – dagens land": "{navn} – today's country",
   "Klarer du dagens land?": "Can you get today's country?",
   "Ikke funnet i dag": "Not found today",
-  "dag|dager": {"one": "day", "other": "days"}
+  "dag|dager": {
+    "one": "day",
+    "other": "days"
+  },
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the answers go through the room to the other phones. The room is deleted no later than a day after the last activity.",
+  "🌐 På nett: {oppsett}, alle mot alle.": "🌐 Online: {oppsett}, everyone for themselves.",
+  "{n} land · {s} s per land · {modus}": "{n} countries · {s} s per country · {modus}",
+  "Alle ser det samme landet på sin egen mobil.": "Everyone sees the same country on their own phone.",
+  "Hvilket land er det? Halvveis får dere et hint.": "Which country is it? You get a hint halfway through.",
+  "Skriv navnet. Raskest riktig svar gir flest poeng!": "Type its name. The fastest right answer gets the most points!",
+  "Ingen fant landet!": "Nobody found the country!",
+  "På nett får alle samme land på hver sin mobil og skriver navnet. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting.": "Online everyone gets the same country on their own phone and types its name. The first right answer gets 5 points, the next ones 4, 3 and 2. Small typos don't matter."
 }

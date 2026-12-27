@@ -98,5 +98,14 @@
   "poeng|poeng": {
     "one": "point",
     "other": "points"
-  }
+  },
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online, the answers go through the room to the other phones. The room is deleted no later than a day after the last activity.",
+  "🌐 På nett: {oppsett}, alle mot alle.": "🌐 Online: {oppsett}, everyone for themselves.",
+  "{gater} · {n} s per gåte": "{gater} · {n} s per riddle",
+  "Skriv svaret": "Type the answer",
+  "Ingen klarte den!": "Nobody got it!",
+  "Alle får den samme gåten på sin egen mobil.": "Everyone gets the same riddle on their own phone.",
+  "Les nøye. Knepet ligger ofte i ordene.": "Read carefully. The trick is often in the words.",
+  "Skriv svaret kort. Raskest riktig svar gir flest poeng!": "Keep your answer short. The fastest right answer gets the most points!",
+  "På nett får alle samme gåte på hver sin mobil og skriver svaret. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting.": "Online everyone gets the same riddle on their own phone and types the answer. The first right answer gets 5 points, the next ones 4, 3 and 2. Small typos don't matter."
 }

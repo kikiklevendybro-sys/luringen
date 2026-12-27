@@ -819,5 +819,47 @@
   "Fant ikke siden": "Page not found",
   "Her var det tomt.": "Nothing here.",
   "Detektiven har lett overalt, men denne siden finnes ikke.": "Sleuth has looked everywhere, but this page doesn't exist.",
-  "Til alle spillene": "To all the games"
+  "Til alle spillene": "To all the games",
+  "Hint: {tekst}": "Hint: {tekst}",
+  "Nesten! Du er veldig nær.": "Nearly! You're very close.",
+  "Det er det som står på kortet. Hva hører du?": "That's what the card says. What do you hear?",
+  "«{tekst}» var ikke riktig. Prøv igjen!": "‘{tekst}’ wasn't right. Try again!",
+  "Første kort om {n}": "First card in {n}",
+  "{navn} har det": "{navn} has got it",
+  "{navn} står over": "{navn} is sitting this one out",
+  "{navn} tenker": "{navn} is thinking",
+  "{n} av {av} er klare": "{n} of {av} ready",
+  "Kort {n} av {av}": "Card {n} of {av}",
+  "Avslutt": "Quit",
+  "Du var først!": "You were first!",
+  "Riktig!": "Right!",
+  "Gjør dere klare!": "Get ready!",
+  "Svar": "Answer",
+  "Sender svaret ditt …": "Sending your answer …",
+  "Du står over": "You're sitting this one out",
+  "Nytt kort snart": "New card soon",
+  "Tiden er ute!": "Time's up!",
+  "Hvem er ferdige?": "Who is done?",
+  "Vet ikke": "Don't know",
+  "{navn} var først!": "{navn} was first!",
+  "Stillingen": "The scores",
+  "Venter på de andre …": "Waiting for the others …",
+  "Til kåringen": "To the results",
+  "Neste kort": "Next card",
+  "Kåringen": "The results",
+  "{navn} vinner!|{navn} vinner!": {
+    "one": "{navn} wins!",
+    "other": "{navn} win!"
+  },
+  "Ingen poeng denne gangen": "No points this time",
+  "Kortene": "The cards",
+  "Svaret var {svar}.": "The answer was {svar}.",
+  "poeng|poeng": {
+    "one": "point",
+    "other": "points"
+  },
+  "kort|kort": {
+    "one": "card",
+    "other": "cards"
+  }
 }

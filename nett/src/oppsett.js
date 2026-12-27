@@ -65,6 +65,10 @@ export const SPILL = {
   vinglepetter: [2, 20],
   sladrehanken: [2, 20],
   kunstneren: [2, 20],
+  bableren: [2, 12],
+  smilefjeset: [2, 12],
+  sfinksen: [2, 12],
+  globetrotteren: [2, 12],
 };
 
 // Games that have got more seats, with the cap they had before. A page from before says nothing
@@ -89,7 +93,7 @@ export const KORT_BOLGE = { brevduen: 1, dommeren: 3, pekefingeren: 2, vinglepet
 // many seats). The room then adds a move `{ "$": "borte" }` from that seat to the list, so every
 // phone takes the seat out at the same place in the match; when fewer than the game's minimum (and
 // never fewer than 2) are left, the match is over as in every other game.
-export const FORTSETT = new Set(["hopperen", "dobbelsekseren", "meyer", "elefanten", "tidsmaskinen", "tieren", "vriatter", "narren", "samleren", "golfballen", "pusen", "brevduen", "skronemakeren", "hviskeren", "sauen", "spionen", "varulven", "nissen", "dommeren", "detektiven", "tankeleseren", "kodeknekkeren", "flinkisen", "lurendreieren", "gradigper", "hjerteknuseren", "makkeren", "fiskeren", "bedreviteren", "edderkoppen", "skjaera", "bingoballen", "ballongen", "pekefingeren", "vinglepetter", "sladrehanken", "lognhalsen", "kunstneren"]);
+export const FORTSETT = new Set(["hopperen", "dobbelsekseren", "meyer", "elefanten", "tidsmaskinen", "tieren", "vriatter", "narren", "samleren", "golfballen", "pusen", "brevduen", "skronemakeren", "hviskeren", "sauen", "spionen", "varulven", "nissen", "dommeren", "detektiven", "tankeleseren", "kodeknekkeren", "flinkisen", "lurendreieren", "gradigper", "hjerteknuseren", "makkeren", "fiskeren", "bedreviteren", "edderkoppen", "skjaera", "bingoballen", "ballongen", "pekefingeren", "vinglepetter", "sladrehanken", "lognhalsen", "kunstneren", "bableren", "smilefjeset", "sfinksen", "globetrotteren"]);
 
 // Limits per message and per socket.
 export const MAKS_BYTES = 2048; // one message from a phone, as UTF-8

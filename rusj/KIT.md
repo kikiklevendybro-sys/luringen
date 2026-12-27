@@ -239,6 +239,15 @@ A match on the net runs in a separate state that is never saved, so the game on 
 The protocol, the API and the rules for hidden information: nett/KLIENT.md. Fireren is the simplest
 example; Admiralen shows hidden information; Brikka and Terninga dice.
 
+**«Førstemann til svaret» (`R.nettSvar`, rusj/kit/nettsvar.js + .css):** for games where a card has one
+short answer. Everyone sees the same card on their own phone and types the answer; the first right one
+gets 5 points, then 4, 3 and 2. Set `"nett": true` and `"nettsvar": true` in spill.json, describe the
+card (how to pick, check, draw and judge it) and spread the result into `Rusj.start`; the module has the
+screens, the clock, the hint, resending and the results. The card travels in the move, so its lists may
+grow or change freely (no waves). Used by Bableren, Smilefjeset, Sfinksen and Globetrotteren. An answer
+with more than one good wording takes `x`, the other answers that count (Sfinksen's data). Browser
+test: `test/nett-svar.mjs`.
+
 **Cards that grow, on the net.** Every phone deals a room's cards itself, from its own lists and the
 room's seed. A phone that opens a stored old page (the service worker shows it at once) has shorter
 lists and would deal other cards, with no error. So a game whose online deck grows keeps a list of

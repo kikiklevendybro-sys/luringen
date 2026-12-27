@@ -1,7 +1,10 @@
 {
   "_om": "Smilefjeset på dansk (Smilefjæset, rusj.no/da/smilefjaeset/). Nøgle = den norske tekst i spill.js. En »gåte« er en emoji-gåde; »Gjengen« er at spille sammen, »Alene« alene. Gåderne ligger i data.da/gater.json, skrevet til Danmark.",
   "{n} spillere vinner!": "{n} spillere vinder!",
-  "{navn} vinner!|{navn} vinner!": { "one": "{navn} vinder!", "other": "{navn} vinder!" },
+  "{navn} vinner!|{navn} vinner!": {
+    "one": "{navn} vinder!",
+    "other": "{navn} vinder!"
+  },
   "Gåte {n} av {av}": "Gåde {n} af {av}",
   "Gåte {n}": "Gåde {n}",
   "Begynner med {bokstaver}": "Begynder med {bokstaver}",
@@ -81,10 +84,22 @@
   "emoji-gåter alene": "emoji-gåder alene",
   "Jeg klarte {riktig} av {av} emoji-gåter i {spill}. Slår du meg? 😄": "Jeg klarede {riktig} af {av} emoji-gåder i {spill}. Kan du slå mig? 😄",
   "{spill} – emoji-gåter med gjengen 😄": "{spill} – emoji-gåder med banden 😄",
-  "ord|ord": { "one": "ord", "other": "ord" },
-  "bokstav|bokstaver": { "one": "bogstav", "other": "bogstaver" },
-  "gåte|gåter": { "one": "gåde", "other": "gåder" },
-  "poeng|poeng": { "one": "point", "other": "point" },
+  "ord|ord": {
+    "one": "ord",
+    "other": "ord"
+  },
+  "bokstav|bokstaver": {
+    "one": "bogstav",
+    "other": "bogstaver"
+  },
+  "gåte|gåter": {
+    "one": "gåde",
+    "other": "gåder"
+  },
+  "poeng|poeng": {
+    "one": "point",
+    "other": "point"
+  },
   "Ny gåte om": "Ny gåde om",
   "Hint: pakken er {pakke}.": "Hint: pakken er {pakke}.",
   "Hint: {ord} · {bokstaver}.": "Hint: {ord} · {bokstaver}.",
@@ -108,7 +123,10 @@
   "Se resultatet": "Se resultatet",
   "{n} av {av} forsøk brukt": "{n} af {av} forsøg brugt",
   "{dager} på rad": "{dager} i træk",
-  "dag|dager": { "one": "dag", "other": "dage" },
+  "dag|dager": {
+    "one": "dag",
+    "other": "dage"
+  },
   "{n} forsøk": "{n} forsøg",
   "Fortsett dagens emoji-gåte": "Fortsæt dagens emoji-gåde",
   "{n} forsøk igjen.": "{n} forsøg tilbage.",
@@ -148,5 +166,14 @@
   "november": "november",
   "desember": "december",
   "{dag}. {maned}": "{dag}. {maned}",
-  "{dag}.{mnd}": "{dag}/{mnd}"
+  "{dag}.{mnd}": "{dag}/{mnd}",
+  "På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet.": "Online går svarene gennem rummet til de andre mobiler. Rummet slettes senest et døgn efter sidste aktivitet.",
+  "🌐 På nett: {oppsett}, alle mot alle.": "🌐 Online: {oppsett}, alle mod alle.",
+  "{gater} · {n} s per gåte": "{gater} · {n} s pr. gåde",
+  "Skriv svaret": "Skriv svaret",
+  "Ingen klarte den!": "Ingen klarede den!",
+  "Alle får de samme emojiene på sin egen mobil.": "Alle får de samme emojier på deres egen mobil.",
+  "Hva betyr de? Pakken står øverst på kortet.": "Hvad betyder de? Pakken står øverst på kortet.",
+  "Skriv svaret. Raskest riktig svar gir flest poeng!": "Skriv svaret. Det hurtigste rigtige svar giver flest point!",
+  "På nett får alle samme emojier på hver sin mobil og skriver svaret. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting.": "Online får alle samme emojier på hver sin mobil og skriver svaret. Det første rigtige svar giver 5 point, de næste 4, 3 og 2. Små slåfejl gør ikke noget."
 }

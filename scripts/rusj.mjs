@@ -790,6 +790,9 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
     // Playing on the net (R.nett): only for games with "nett": true, and only with NETT_ADRESSE
     nett: NETT && skriv("felles/nett.js", `window.RUSJ_NETT=${JSON.stringify(NETT)};\n` + kilde("rusj/kit/nett.js")),
     nettCss: NETT && skriv("felles/nett.css", kilde("rusj/kit/nett.css")),
+    // «Førstemann til svaret» on the net (R.nettSvar): games with "nettsvar": true too
+    nettsvar: NETT && skriv("felles/nettsvar.js", kilde("rusj/kit/nettsvar.js")),
+    nettsvarCss: NETT && skriv("felles/nettsvar.css", kilde("rusj/kit/nettsvar.css")),
     ord: skriv("felles/ord.js", "window.RUSJ_ORD=" + JSON.stringify(ordData).replace(/</g, "\\u003c") + ";"),
     // t() for the front page and the pages about rusj (the kit has its own copy)
     tekst: skriv("felles/tekst.js", kilde("rusj/kit/tekst.js")),
@@ -1001,7 +1004,7 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
         "window.RUSJ_SPILL=" + JSON.stringify(meta) + ";\nwindow.RUSJ_ANDRE=" + somData(andre) + ";\nwindow.RUSJ_DATA=" + somData(data) + ";\n" + (spillTabell ? "window.RUSJ_TEKST_SPILL=" + somData(spillTabell) + ";\n" : "");
       const dataSti = skriv(`${mappe}data.js`, dataJs);
       const paNett = !!(m.nett && felles.nett);
-      const css = [felles.css, ...(m.terninger ? [felles.terningerCss] : []), ...(paNett ? [felles.nettCss] : []), ...(spillCss ? [spillCss] : [])];
+      const css = [felles.css, ...(m.terninger ? [felles.terningerCss] : []), ...(paNett ? [felles.nettCss] : []), ...(paNett && m.nettsvar ? [felles.nettsvarCss] : []), ...(spillCss ? [spillCss] : [])];
       const ikon = skriv(`${mappe}ikon.svg`, ikonSvg(G, id, U.sprak === "nb" ? undefined : U.sprak));
       const egenDeling = U.sprak === "nb" ? `deling-${id}.png` : `deling-${id}.${U.sprak}.png`;
       const deling = existsSync(join(BILDER, egenDeling)) ? kopier(join(BILDER, egenDeling), `${mappe}deling.png`) : deling0;
@@ -1010,6 +1013,7 @@ export function byggRusj({ ROT, WEB, ordData, ordbanker = {}, utvalg, luringen, 
       if (m.qr || paNett) skript.push(felles.qr); // the invite sheet has a QR code
       if (m.terninger) skript.push(felles.terninger);
       if (paNett) skript.push(felles.nett); // after the kit, before the game: it wraps Rusj.start
+      if (paNett && m.nettsvar) skript.push(felles.nettsvar); // after nett.js
       if (m.ordbank && ordFor[U.sprak]) skript.push(ordFor[U.sprak].fil);
       skript.push(dataSti, jsSti);
 

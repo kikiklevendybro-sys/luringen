@@ -2,6 +2,8 @@
    One phone. The reader reads the babble aloud, again and faster, until someone hears what it
    really says. «Vis svaret» stops the clock and shows the answer; the group says whether they had
    it. Two ways to play: teams against each other, or everybody together against the clock.
+   On the net everyone has the same card on their own phone and types what they hear; the first one
+   right gets the most points (R.nettSvar, rusj/kit/nettsvar.js). The adult pack is never in a room.
 
    The rules are pure functions on window.RusjBableren, so test/bableren.test.mjs can load this
    file in node:vm without the kit. */
@@ -90,6 +92,11 @@
       const topp = Math.max(0, ...sp.poeng);
       return topp > 0 ? sp.poeng.map((p, i) => (p === topp ? i : -1)).filter((i) => i >= 0) : [];
     },
+    // On the net: how many cards and how long each, from the same setup (rounds and time per turn).
+    nettKort: (runder) => 5 * runder,
+    nettTid: (tid) => ({ 60: 45, 90: 60, 120: 90 })[tid] || 60,
+    // … and the levels card number nr (0, 1 …) of `antall` may have: «Stigende» rises over the match.
+    nettNivaer: (niva, nr, antall) => (niva === "stigende" ? [Math.min(4, 1 + Math.floor((4 * nr) / antall))] : M.nivaer(niva, nr)),
   };
   window.RusjBableren = M;
 
@@ -110,6 +117,7 @@
   const OPPSETT = () => ({ modus: "lag", lag: 2, runder: 2, tid: 90, niva: "stigende", pakker: D.pakker.filter((p) => !p.voksen).map((p) => p.id) });
   const stokk = R.kortstokk("kort", ALLE.length);
   const pagar = (S) => !!(S.spill && !S.spill.ferdig);
+  const paNett = (S) => !!S.spill && S.spill.modus === "nettsvar"; // (a match in a room: its own screens)
   const KLOKKE = "bab-tid";
   const ADRESSE = location.origin + R.forside + ((R.sprak !== "nb" && window.RUSJ_SPILL && window.RUSJ_SPILL.slug) || "bableren") + "/";
   let opptatt = false; // a card is flying, or the countdown runs
@@ -179,7 +187,7 @@
   }
   function pause(S) {
     const t = S.spill && S.spill.tur;
-    if (S.skjerm !== "tur" || !t || t.slutt || t.vist || t.pause) return;
+    if (paNett(S) || S.skjerm !== "tur" || !t || t.slutt || t.vist || t.pause) return;
     stoppKlokke(S);
     t.pause = true;
     R.vis();
@@ -205,8 +213,8 @@
       </div>`;
   }
 
-  function kortet(t) {
-    const k = ALLE[t.kort];
+  // The card k: the babble, and with t.vist the answer; t.hint shows the hint.
+  function kortet(k, t) {
     const p = pakke(k.p);
     const lengste = Math.max(5, ...k.b.split(" ").map((o) => o.length));
     return R.ui.storkort({
@@ -271,6 +279,61 @@
     return v.length ? R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(v.map(lagNavn)), n: v.length }) : R.t("Ingen poeng denne gangen");
   }
 
+  // ---------- On the net (R.nettSvar, rusj/kit/nettsvar.js) ----------
+
+  const NIVAVALG = { lett: R.t("Lett"), stigende: R.t("Stigende"), vanskelig: R.t("Vanskelig") };
+  const FAMILIE = D.pakker.filter((p) => !p.voksen).map((p) => p.id);
+  // «10 kort · 60 s per kort»: what the setup gives in a room.
+  const nettLinje = (runder, tid) => `${kortOrd(M.nettKort(runder))} · ${R.t("{n} s per kort", { n: M.nettTid(tid) })}`;
+  const NS =
+    R.nett && R.nettSvar
+      ? R.nettSvar({
+          id: "bableren",
+          oppsett: ({ oppsett: o }) => ({ runder: o.runder, tid: o.tid, niva: o.niva, pakker: o.pakker.filter((id) => !voksen(id)), ...(o.pakker.some(voksen) ? { voksen: 1 } : {}) }),
+          oppsettTekst(o) {
+            const x = NS.les(o);
+            return [nettLinje(x.runder, x.turtid), NIVAVALG[x.niva], o.voksen ? R.t("uten 18+-pakken") : ""].filter(Boolean).join(" · ");
+          },
+          les: (o) => NS.les(o),
+          trekk(sp, nr, { brukt, sett }) {
+            const niva = M.nettNivaer(sp.niva, nr, sp.kort);
+            const avstand = (k) => Math.min(...niva.map((x) => Math.abs(x - k.n)));
+            const mulige = ALLE.filter((k) => sp.pakker.includes(k.p) && !voksen(k.p) && !brukt(k.s));
+            const nye = mulige.filter((k) => !sett(k.s));
+            // The right level first, then a card nobody here has seen, then the nearest level.
+            for (const liste of [nye.filter((k) => !avstand(k)), mulige.filter((k) => !avstand(k)), mulige.slice().sort((a, b) => avstand(a) - avstand(b)).slice(0, 5)])
+              if (liste.length) {
+                const { p, b, s, h, n } = liste[Math.floor(Math.random() * liste.length)];
+                return { p, b, s, h, n };
+              }
+            return null;
+          },
+          // (From another phone, maybe with other cards: only the shape is checked, and never the adult pack.)
+          kort(c) {
+            const [b, s, h] = [c.b, c.s, c.h].map((x) => (typeof x === "string" ? R.nett.tekst(x, 60) : ""));
+            if (!b || !s || b.split(" ").some((o) => o.length > 14) || ![1, 2, 3, 4].includes(c.n)) return null;
+            return { p: FAMILIE.includes(c.p) ? c.p : FAMILIE[0], b, s, h, n: c.n };
+          },
+          svar: (tekst, k, l) => R.nettSvar.sjekk(tekst, k.s, l, { kort: k.b }),
+          andre: () => ALLE.map((k) => k.s),
+          kortHtml: (k, o) => kortet(k, o),
+          kortTekst: (k) => k.b,
+          hint: (k) => k.h,
+          klar: [R.t("Alle får det samme tullkortet på sin egen mobil."), R.t("Les det høyt for deg selv, fort og flytende."), R.t("Skriv hva du hører. Raskest riktig svar gir flest poeng!")],
+          felt: R.t("Hva hører du?"),
+          plass: R.t("Jeg hører …"),
+          ingen: R.t("Ingen hørte den!"),
+        })
+      : null;
+  if (NS)
+    // The room's setup as every phone reads it (it came from the host's phone: anything may be in it).
+    NS.les = (o) => {
+      const runder = R.klamp(Math.round(Number(o.runder)) || 2, RUNDER[0], RUNDER[1]);
+      const turtid = TIDER.includes(o.tid) ? o.tid : 90;
+      const pakker = Array.isArray(o.pakker) ? FAMILIE.filter((id) => o.pakker.includes(id)) : [];
+      return { runder, turtid, kort: M.nettKort(runder), tid: M.nettTid(turtid), niva: NIVA.includes(o.niva) ? o.niva : "stigende", pakker: pakker.length ? pakker : FAMILIE.slice() };
+    };
+
   // ---------- Start ----------
 
   R.start({
@@ -320,6 +383,8 @@
       else if (S.skjerm === "tur" && S.spill && !S.spill.tur) S.skjerm = "gi";
     },
 
+    nett: NS ? NS.nett : undefined,
+
     regler: {
       intro: R.t("Kortene ser ut som tull. Men leser du dem høyt, dukker det opp noe ekte."),
       steg: [
@@ -335,10 +400,18 @@
         R.t("Kortene er skrevet for vanlig østnorsk uttale. På dialekt blir det enda morsommere."),
         R.t("Trykket feil? Rett det i lista når turen er over."),
         R.t("Spill «Sammen» hvis dere er få: hvor mange kort klarer dere på én tur?"),
+        ...(NS
+          ? [
+              R.t("På nett får alle samme kort på hver sin mobil og skriver det de hører. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting."),
+              R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
+            ]
+          : []),
       ],
     },
 
     skjermer: {
+      ...(NS ? NS.skjermer : {}),
+
       hjem: {
         tilbake: "portal",
         vis(S) {
@@ -348,7 +421,7 @@
             knapperHtml: R.ui.startKnapper({
               pagar: pagar(S),
               fortsettTekst: pagar(S) ? R.t("Fortsett · runde {n} av {av}", { n: M.runde(S.spill), av: S.spill.runder }) : "",
-              ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler"),
+              ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler"),
             }),
             merker: [["2–20", R.t("spillere")], [String(ALLE.length), R.t("kort")], rek ? [String(rek), R.t("på én tur (rekord)")] : ["0", R.t("reklame")]],
           });
@@ -397,6 +470,7 @@
               o.pakker,
             )}
           </section>
+          ${NS ? `<p class="hjelp bab-nett">${esc(R.t("🌐 På nett: {oppsett}, alle mot alle, uten 18+-pakken.", { oppsett: nettLinje(o.runder, o.tid) }))}</p>` : ""}
           ${R.ui.dokk(R.ui.knapp(R.t("Start"), "start", { av: !o.pakker.length }))}`;
         },
       },
@@ -437,13 +511,13 @@
             return `
               ${status(sp, t)}
               <h1 class="vh" id="skjerm-tittel">${esc(R.t("Hadde dere det?"))}</h1>
-              ${kortet(t)}
+              ${kortet(ALLE[t.kort], t)}
               <p class="bab-sporsmal" aria-hidden="true">${esc(R.t("Hadde dere det?"))}</p>
               ${R.ui.dokk(`<div class="knapprad bab-janei">${R.ui.knapp(R.t("Nei"), "svar", { v: "nei", variant: "papir", stille: true })}${R.ui.knapp(R.t("Ja!"), "svar", { v: "ja", variant: "mynte", stille: true })}</div>`)}`;
           return `
             ${status(sp, t)}
             <h1 class="vh" id="skjerm-tittel">${esc(R.t("Les høyt"))}</h1>
-            ${kortet(t)}
+            ${kortet(ALLE[t.kort], t)}
             ${R.ui.dokk(
               R.ui.knapp(R.t("Vis svaret"), "vis-svar"),
               R.ui.lenkerad(t.hint ? "" : R.ui.lenke(R.t("Hint"), "hint"), R.ui.lenke(R.t("Hopp over"), "hopp"), R.ui.lenke(R.t("Pause"), "pause")),
@@ -502,7 +576,11 @@
       },
     },
 
+    felt: NS ? NS.felt : {},
+    skjema: NS ? NS.skjema : {},
+
     handlinger: (H = {
+      ...(NS ? NS.handlinger : {}),
       async nytt(el, e, S) {
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S))) || !fortsatt()) return;

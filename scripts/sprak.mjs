@@ -302,6 +302,7 @@ export const FELLES_KILDER = [
   "rusj/kit/rusj.js",
   "rusj/kit/terninger.js",
   "rusj/kit/nett.js",
+  "rusj/kit/nettsvar.js",
   "rusj/portal/portal.js",
   "rusj/portal/daglig.js",
   "rusj/portal/merkebok.js",

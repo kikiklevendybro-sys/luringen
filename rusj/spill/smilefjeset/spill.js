@@ -579,6 +579,63 @@
     });
   }
 
+  // ---------- On the net (R.nettSvar, rusj/kit/nettsvar.js) ----------
+  // Everyone has the same riddle on their own phone and types the answer; the first gets the most.
+
+  const NETT_TID = 45; // seconds per riddle
+  const nettKort = (lengde) => (LENGDER.includes(lengde) && lengde ? lengde : 10); // («Fritt» has no end: ten)
+  const nettLinje = (lengde) => R.t("{gater} · {n} s per gåte", { gater: R.flertall(nettKort(lengde), "gåte", "gåter"), n: NETT_TID });
+  const nettKortet = (k, { vist, hint }) => {
+    const p = pakke(k.p);
+    return R.ui.storkort({
+      etikett: `${p.ikon} ${p.navn}`,
+      tekstHtml: `<span class="sf-emoji" role="img" aria-label="${esc(R.t("Emojiene: {emoji}", { emoji: k.e }))}">${esc(k.e)}</span>${vist ? `<span class="sf-svar"><span class="vh">${esc(R.t("Svaret:"))} </span>${esc(k.s)}</span>` : hintHtml(k, hint ? 2 : 0)}`,
+      lengde: 20,
+      klasse: "sf-kort" + (vist ? " sf-vist" : ""),
+    });
+  };
+  const NS =
+    R.nett && R.nettSvar
+      ? R.nettSvar({
+          id: "smilefjeset",
+          oppsett: ({ oppsett: o }) => ({ pakker: o.pakker, lengde: o.lengde }),
+          oppsettTekst(o) {
+            const x = NS.les(o);
+            return [nettLinje(o.lengde), x.pakker.length === STANDARD.length ? "" : x.pakker.map((id) => pakke(id).navn).join(", ")].filter(Boolean).join(" · ");
+          },
+          les: (o) => NS.les(o),
+          trekk(sp, nr, { brukt, sett }) {
+            const mulige = ALLE.filter((k) => sp.pakker.includes(k.p) && !brukt(k.s));
+            const nye = mulige.filter((k) => !sett(k.s));
+            const liste = nye.length ? nye : mulige;
+            return liste.length ? liste[Math.floor(Math.random() * liste.length)] : null;
+          },
+          // (From another phone, maybe with other riddles: only the shape is checked.)
+          kort(c) {
+            const s = R.nett.tekst(typeof c.s === "string" ? c.s : "", 60);
+            const e = typeof c.e === "string" ? c.e.trim() : "";
+            // (Emojis only: joined ones need signs that R.nett.tekst takes out.)
+            if (!s || !e || e.length > 80 || /[A-Za-z\u00c0-\u024f<>&"\p{Cc}]/u.test(e)) return null;
+            return { p: STANDARD.includes(c.p) ? c.p : STANDARD[0], e, s };
+          },
+          svar: (tekst, k, l) => R.nettSvar.sjekk(tekst, k.s, l),
+          andre: () => SVARENE,
+          kortHtml: (k, o) => nettKortet(k, o),
+          kortTekst: (k) => k.e,
+          hint: (k) => R.t("Begynner med {bokstaver}", { bokstaver: M.forbokstaver(k.s).join(" ") }),
+          klar: [R.t("Alle får de samme emojiene på sin egen mobil."), R.t("Hva betyr de? Pakken står øverst på kortet."), R.t("Skriv svaret. Raskest riktig svar gir flest poeng!")],
+          felt: R.t("Skriv svaret"),
+          plass: R.t("Skriv svaret"),
+          ingen: R.t("Ingen klarte den!"),
+        })
+      : null;
+  if (NS)
+    // The room's setup as every phone reads it (it came from the host's phone: anything may be in it).
+    NS.les = (o) => {
+      const pakker = Array.isArray(o.pakker) ? STANDARD.filter((id) => o.pakker.includes(id)) : [];
+      return { kort: nettKort(o.lengde), tid: NETT_TID, pakker: pakker.length ? pakker : STANDARD.slice() };
+    };
+
   // For the unit tests (test/smilefjeset-dagens.test.mjs).
   M.spill = { sikreDag, apneDag, dagGjett, dagDeling, dagensNokkel, dagGate };
 
@@ -673,6 +730,7 @@
 
     // The answer field of today's riddle: the draft stays on this page only (never saved).
     felt: {
+      ...(NS ? NS.felt : {}),
       "dag-gjett"(S, el) {
         utkast = R.kutt(el.value, 60);
         const knapp = R.$("#sf-send");
@@ -680,11 +738,14 @@
       },
     },
     skjema: {
+      ...(NS ? NS.skjema : {}),
       "dag-gjett"(S, form) {
         const felt = form.querySelector("#sf-felt");
         if (!dagGjett(S, felt ? felt.value : utkast) && felt) felt.focus();
       },
     },
+
+    nett: NS ? NS.nett : undefined,
 
     regler: {
       intro: R.t("Noen få emojier skjuler et ordtak, en ting, et sted, et dyr, et yrke eller en kjent sang. Hva står det?"),
@@ -700,10 +761,18 @@
         R.t("Trykket feil? «Angre» tar poenget tilbake."),
         R.t("Sveip kortet til siden for å bytte gåte."),
         R.t("Dagens emoji-gåte: én ny gåte hver dag, den samme for alle. Du skriver svaret og har fire forsøk – et feil svar eller et hint gir neste hint. Når du deler, røper du ikke svaret."),
+        ...(NS
+          ? [
+              R.t("På nett får alle samme emojier på hver sin mobil og skriver svaret. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting."),
+              R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
+            ]
+          : []),
       ],
     },
 
     skjermer: {
+      ...(NS ? NS.skjermer : {}),
+
       hjem: {
         tilbake: "portal",
         vis(S) {
@@ -713,6 +782,7 @@
           const linjer = [sist, rekord.length ? R.t("Rekord alene: {rekorder}", { rekorder: rekord.join(" · ") }) : ""].filter(Boolean);
           const sistHtml = linjer.length ? `<p class="sf-sist">${linjer.map((l) => esc(l)).join("<br>")}</p>` : "";
           const regler = R.ui.lenke(R.t("Slik spiller du"), "regler");
+          const nett = R.nett ? R.nett.knapp() : "";
           const fortsettTekst = pagar(S) ? R.t("Fortsett · {kort}", { kort: tittel(S).toLocaleLowerCase(R.lokale) }) : "";
           // Today's riddle is the big main button until it is done (a game in progress keeps
           // «Fortsett» on top); then its result, the streak and the time to the next one.
@@ -725,6 +795,7 @@
               pagar: pagar(S),
               fortsettTekst,
               ekstraHtml:
+                nett +
                 `<p class="sf-daglinje">✓ ${esc(R.t("Dagens emoji-gåte: {res}", { res: resTekst(idag) }))}${r > 1 ? ` · 🔥 ${esc(R.t("{n} dager på rad", { n: r }))}` : ""}</p>` +
                 R.ui.lenkerad(R.ui.lenke(R.t("Se resultatet"), "dagens"), S.dag && S.dag.dato === d.tekst && S.dag.ferdig ? R.ui.lenke(R.t("Del"), "dag-del") : "", regler) +
                 nedtellingHtml() +
@@ -739,9 +810,9 @@
             const navn = pa ? R.t("Fortsett dagens emoji-gåte") : R.t("Dagens emoji-gåte");
             const knapp = `${kalender(d)}<span class="sf-dagknapp"><b>${esc(navn)}</b><small>${esc(under)}</small></span>`;
             knapper = pagar(S)
-              ? R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: R.ui.knapp2("", "dagens", { tekstHtml: knapp }) + regler + sistHtml })
-              : R.ui.knapp("", "dagens", { variant: "stor", tekstHtml: knapp }) + R.ui.knapp2(R.t("Start spill"), "nytt") + regler + sistHtml;
-          } else knapper = R.ui.startKnapper({ pagar: pagar(S), fortsettTekst, ekstraHtml: regler + sistHtml });
+              ? R.ui.startKnapper({ pagar: true, fortsettTekst, ekstraHtml: R.ui.knapp2("", "dagens", { tekstHtml: knapp }) + nett + regler + sistHtml })
+              : R.ui.knapp("", "dagens", { variant: "stor", tekstHtml: knapp }) + R.ui.knapp2(R.t("Start spill"), "nytt") + nett + regler + sistHtml;
+          } else knapper = R.ui.startKnapper({ pagar: pagar(S), fortsettTekst, ekstraHtml: nett + regler + sistHtml });
           return R.ui.spillhjem({
             slagordHtml: `${esc(R.t("Se emojiene."))}<br><em>${esc(R.t("Gjett hva de betyr."))}</em>`,
             knapperHtml: knapper,
@@ -790,6 +861,7 @@
             ${R.ui.seg("lengde", LENGDER.map((n) => [String(n), n ? String(n) : R.t("Fritt")]), String(o.lengde), { etikett: R.t("Hvor mange gåter?") })}
             <p class="hjelp">${esc(lengdeHjelp)}</p>
           </section>
+          ${NS ? `<p class="hjelp">${esc(R.t("🌐 På nett: {oppsett}, alle mot alle.", { oppsett: nettLinje(o.lengde) }))}</p>` : ""}
           ${o.modus === "gjengen" ? R.ui.spillere({ min: 2, max: 20 }) : ""}
           ${R.ui.dokk(R.ui.knapp(R.t("Start"), "start", { av: !o.pakker.length }))}`;
         },
@@ -961,6 +1033,7 @@
     },
 
     handlinger: (H = {
+      ...(NS ? NS.handlinger : {}),
       async nytt(el, e, S) {
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S), pagar(S) && alene(S.spill))) || !fortsatt()) return;

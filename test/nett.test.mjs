@@ -126,6 +126,7 @@ function medSokkel(id, sprak, valg = {}) {
   vm.runInContext(readFileSync(join(ROT, "rusj/kit/nett.js"), "utf8"), kontekst);
   Object.assign(R, { gaTil: (s) => (R.S.skjerm = s), vis() {}, ark() {}, lukkArk() {}, toast() {}, si() {}, vibrer() {}, statistikk() {} });
   R.S = { skjerm: "hjem" };
+  if (spillJson(id).nettsvar) vm.runInContext(readFileSync(join(ROT, "rusj/kit/nettsvar.js"), "utf8"), kontekst);
   vm.runInContext(readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8"), kontekst);
   R.S = Object.assign({ skjerm: "hjem" }, def.tilstand());
   return { R, def, sokler, lastet: () => lastet, lager };
@@ -288,7 +289,7 @@ class Klokke {
 }
 const STEMMER = new Set(["pekefingeren", "vinglepetter", "sladrehanken", "lognhalsen"]);
 // (Kunstneren's phones keep clocks too – the drawer's pace, waits, resends: never on the real one.)
-const EGEN_KLOKKE = new Set([...STEMMER, "kunstneren"]);
+const EGEN_KLOKKE = new Set([...STEMMER, "kunstneren", "bableren", "smilefjeset", "sfinksen", "globetrotteren"]);
 
 // The game's data/ as the build gives it (window.RUSJ_DATA: one key per file, Norwegian).
 function spillData(id) {
@@ -353,6 +354,7 @@ function telefon(id, meg, valg = {}) {
   R.paNett = () => true;
   vm.runInContext(readFileSync(join(ROT, "rusj/kit/nett.js"), "utf8"), kontekst);
   if (valg.utenSpill) return { R, window };
+  if (spillJson(id).nettsvar && R.nett) vm.runInContext(readFileSync(join(ROT, "rusj/kit/nettsvar.js"), "utf8"), kontekst);
   vm.runInContext(readFileSync(join(ROT, "rusj/spill", id, "spill.js"), "utf8"), kontekst);
   const S = Object.assign({ skjerm: "spill" }, def.tilstand());
   def.lastet && def.lastet(S);
@@ -9121,6 +9123,10 @@ test("the tips that say typed text goes through the room (Ballongen, Brevduen, F
   assert.match(readFileSync(join(ROT, "scripts/rusj.mjs"), "utf8"), /alt i rommet slettes 24 timer etter siste aktivitet/);
   for (const [id, forst] of [
     ["ballongen", "På nett går ordet du lager, gjennom rommet til de andre mobilene."],
+    ["bableren", "På nett går svarene gjennom rommet til de andre mobilene."],
+    ["smilefjeset", "På nett går svarene gjennom rommet til de andre mobilene."],
+    ["sfinksen", "På nett går svarene gjennom rommet til de andre mobilene."],
+    ["globetrotteren", "På nett går svarene gjennom rommet til de andre mobilene."],
     ["brevduen", "På nett går svarene gjennom rommet til de andre mobilene."],
     ["flinkisen", "På nett går svarene gjennom rommet til de andre mobilene."],
     ["lognhalsen", "På nett går påstandene gjennom rommet til de andre mobilene."],
@@ -13245,4 +13251,344 @@ test("Kunstneren: Kunstnerkrav on the net – drawn from the match's seed, the s
   const tegner = tlf[r.tlf[0].S.spill.rekke[tur]];
   assert.match(tegner.html, /Kunstnerkrav/);
   assert.match(tlf[(tegner.meg + 1) % 6].html, /Kunstnerkrav/);
+});
+
+// ---------- «Førstemann til svaret» (rusj/kit/nettsvar.js): Bableren ----------
+
+const BAB = { runder: 1, tid: 60, niva: "stigende", pakker: ["ord", "mat"] };
+const KORT = (n) => ({ p: "ord", b: `Hell i kopp ter ${n}`, s: `Helikopter ${"abcdefghij"[n]}${"abcdefghij"[n]}${"abcdefghij"[n]}${"abcdefghij"[n]}`, h: "Flyr", n: 1 });
+const RETT = (n) => KORT(n).s.toLowerCase();
+
+test("Bableren online: a whole match – the first right answer gets 5, then 4, 3 and 2; wrong, late, doubled and foreign moves are ignored; everyone ready after the last card ends it", () => {
+  const r = medSkjerm(rom("bableren", 5, BAB));
+  const sp = () => r.tlf[0].S.spill;
+  assert.deepEqual([sp().kort, sp().tid, sp().fase, sp().nr], [5, 45, "klar", -1]);
+  r.trekk(0, { g: -1, t: "x" });
+  r.trekk(0, { k: 1, c: KORT(1) }); // not the next card
+  r.trekk(0, { k: 0, c: { b: 7 } }); // no card
+  r.trekk(0, { k: 0, c: null });
+  assert.equal(sp().fase, "klar");
+  for (let n = 0; n < 5; n++) {
+    r.trekk(n % 5, { k: n, c: KORT(n) });
+    assert.deepEqual([sp().fase, sp().nr, sp().k.s], ["gjett", n, KORT(n).s]);
+    r.trekk(1, { k: n + 1, c: KORT(n + 1) }); // the card is not over
+    r.trekk(1, { g: n, t: "noe helt annet" });
+    r.trekk(1, { g: n, t: KORT(n).b }); // the card typed off
+    r.trekk(1, { g: n + 1, t: RETT(n) });
+    r.trekk(1, { g: n, t: { a: 1 } });
+    r.trekk(1, { klar: n });
+    r.trekk(9, { g: n, t: RETT(n) }); // no such seat
+    assert.deepEqual(somJson(sp().svar), {});
+    for (const i of [2, 0, 4, 1]) r.trekk(i, { g: n, t: RETT(n) });
+    r.trekk(2, { g: n, t: RETT(n) }); // twice
+    r.trekk(2, { gi: n }); // has answered
+    assert.equal(sp().fase, "gjett", "one is still thinking");
+    r.trekk(3, { gi: n });
+    assert.equal(sp().fase, "fasit");
+    assert.equal(sp().logg.length, n + 1);
+    assert.equal(sp().logg[n].forst, 2);
+    r.trekk(3, { g: n, t: RETT(n) }); // too late
+    r.trekk(3, { slutt: n }); // only after the last card
+    for (const i of [0, 1, 2, 3]) r.trekk(i, { klar: n });
+    if (n === 4) r.trekk(4, { klar: n });
+  }
+  assert.equal(sp().ferdig, true);
+  assert.deepEqual(somJson(sp().poeng), [20, 10, 25, 0, 15]);
+  assert.equal(r.tlf[0].def.nett.skjerm(r.tlf[0].S), "ns-slutt");
+  for (const p of r.tlf) likt(r.tlf[0], p);
+  likt(r.tlf[0], r.sen(3));
+});
+
+test("Bableren online: the answer is on no screen before that phone is done with the card, and what comes from another phone is text", () => {
+  const r = rom("bableren", 3, BAB);
+  const html = (i) => r.tlf[i].def.skjermer[r.tlf[i].def.nett.skjerm(r.tlf[i].S)].vis(r.tlf[i].S);
+  r.trekk(0, { k: 0, c: { ...KORT(0), h: "<img src=x onerror=1>", b: "<script> x </script>" } });
+  for (const i of [0, 1, 2]) assert.doesNotMatch(html(i), /Helikopter/i);
+  r.trekk(1, { g: 0, t: RETT(0) });
+  assert.match(html(1), /Helikopter/);
+  assert.match(html(1), /Du var først!/);
+  for (const i of [0, 2]) assert.doesNotMatch(html(i), /Helikopter/i);
+  r.trekk(0, { gi: 0 });
+  r.trekk(2, { ut: 0 });
+  for (const i of [0, 1, 2]) {
+    assert.match(html(i), /Helikopter/);
+    assert.doesNotMatch(html(i), /<script>|<img src/);
+  }
+});
+
+test("Bableren online: a seat that leaves is never waited for – while thinking and on the answer; with one left the match is over", () => {
+  const r = medSkjerm(rom("bableren", 4, BAB));
+  const sp = () => r.tlf[0].S.spill;
+  r.trekk(0, { k: 0, c: KORT(0) });
+  r.trekk(0, { g: 0, t: RETT(0) });
+  r.trekk(1, { gi: 0 });
+  r.trekk(2, { gi: 0 });
+  assert.equal(sp().fase, "gjett");
+  r.borte(3);
+  assert.equal(sp().fase, "fasit");
+  r.trekk(3, { klar: 0 });
+  assert.deepEqual(somJson(sp().klare), [], "a seat that left plays no more");
+  r.borte(2);
+  assert.equal(sp().ferdig, false);
+  r.borte(1);
+  assert.equal(sp().ferdig, true);
+  for (const p of r.tlf) likt(r.tlf[0], p);
+});
+
+test("Bableren online: the setup from the room is checked, the adult pack never comes in, and the cards rise from easy to very hard with none twice", () => {
+  const vert = telefon("bableren", 0, { antall: 2 });
+  vert.S.oppsett.pakker = ["ord", "voksen"];
+  const o = somJson(vert.def.nett.oppsett(vert.S));
+  assert.deepEqual(o.pakker, ["ord"]);
+  assert.equal(o.sprak, "nb");
+  assert.match(vert.def.nett.oppsettTekst(o), /^10 kort · 60 s per kort · Stigende · uten 18\+-pakken$/);
+  assert.ok(JSON.stringify(vert.def.nett.oppsett(Object.assign(vert.S, { oppsett: vert.def.tilstand().oppsett }))).length < 400);
+  for (const rart of [null, {}, { runder: 99, tid: "x", niva: 4, pakker: "ord" }, { pakker: ["voksen", 7, null] }]) {
+    const sp = rom("bableren", 2, rart).tlf[0].S.spill;
+    assert.ok(sp.kort >= 5 && sp.kort <= 25 && [45, 60, 90].includes(sp.tid) && sp.pakker.length === 8 && !sp.pakker.includes("voksen"), JSON.stringify(sp));
+  }
+  // The phones pick the cards themselves: a whole match played by its timers.
+  const alt = { runder: 5, tid: 60, niva: "stigende", pakker: ["ord", "mat", "uttrykk", "voksen"] };
+  const r = rom("bableren", 2, alt);
+  const a = stemTelefon("bableren", r, 0, { antall: 2, oppsett: alt });
+  const nivaer = [];
+  const svar = new Set();
+  for (let n = 0; n < 25; n++) {
+    a.klokke.tick(20000);
+    const t = a.linje.sendt.at(-1);
+    assert.equal(t.k, n, `card ${n}: ${JSON.stringify(t)}`);
+    assert.ok(["ord", "mat", "uttrykk"].includes(t.c.p), t.c.p);
+    r.trekk(0, t);
+    nivaer.push(t.c.n);
+    svar.add(t.c.s);
+    r.trekk(1, { gi: n });
+    a.trykk("ns-gi");
+    assert.deepEqual(a.linje.sendt.at(-1), { gi: n });
+    r.trekk(0, { gi: n });
+    assert.equal(a.S.skjerm, "ns-fasit");
+  }
+  assert.equal(svar.size, 25);
+  assert.deepEqual(nivaer, nivaer.slice().sort());
+  assert.deepEqual([nivaer[0], nivaer[24]], [1, 4]);
+  a.klokke.tick(20000);
+  assert.deepEqual(a.linje.sendt.at(-1), { slutt: 24 });
+  r.trekk(0, { slutt: 24 });
+  assert.equal(a.S.skjerm, "ns-slutt");
+});
+
+test("Bableren online: a right answer is owed until it is in the list – beaten to its place, a dead line, a reload; a wrong one never leaves the phone; the time out is sent by the first seat, and by the next one when that phone sleeps", () => {
+  const O = { antall: 3, oppsett: BAB };
+  const r = rom("bableren", 3, BAB);
+  const lager = { v: undefined };
+  const a = stemTelefon("bableren", r, 0, O);
+  const b = stemTelefon("bableren", r, 1, { ...O, hemmelig: lager });
+  r.trekk(2, { k: 0, c: KORT(0) });
+  assert.equal(b.S.skjerm, "ns-kort");
+  const skriv = (p, tekst) => {
+    const for_ = p.R.$;
+    p.R.$ = (s) => (s === "#ns-felt" ? { value: tekst, focus() {}, select() {} } : null);
+    p.def.felt["ns-felt"](p.S, { value: tekst });
+    p.def.skjema["ns-svar"](p.S);
+    p.R.$ = for_;
+  };
+  const sendt = b.linje.sendt.length;
+  skriv(b, "en potet");
+  skriv(b, KORT(0).b);
+  assert.equal(b.linje.sendt.length, sendt, "a wrong answer went to the room");
+  // The line is down when B has it: owed, and sent when it is back.
+  b.linje.oppe = false;
+  skriv(b, RETT(0));
+  assert.equal(b.linje.sendt.length, sendt);
+  assert.match(b.html, /Sender svaret ditt/);
+  b.linje.oppe = true;
+  b.etter();
+  assert.deepEqual(b.linje.sendt.at(-1), { g: 0, t: RETT(0) });
+  // C was first in the list: B's move is turned down and goes again.
+  r.trekk(2, { g: 0, t: RETT(0) });
+  assert.equal(b.linje.sendt.length, sendt + 2);
+  // … and after a reload before it got through (the phone's own store) too.
+  const b2 = stemTelefon("bableren", r, 1, { ...O, hemmelig: lager });
+  assert.deepEqual(b2.linje.sendt.at(-1), { g: 0, t: RETT(0) });
+  r.trekk(1, { g: 0, t: RETT(0) });
+  assert.deepEqual(somJson(a.S.spill.poeng), [0, 4, 5]);
+  assert.equal(a.S.skjerm, "ns-kort", "A is still thinking");
+  // A does nothing: its own clock ends the card, a little after the 45 s, not before.
+  const for_ = a.linje.sendt.length;
+  a.klokke.tick(45500);
+  assert.equal(a.linje.sendt.length, for_);
+  assert.match(a.html, /Tiden er ute!/);
+  a.klokke.tick(1500);
+  assert.deepEqual(a.linje.sendt.at(-1), { ut: 0 });
+  // A's phone sleeps (nothing comes): B's sends the same a little later.
+  b2.klokke.tick(47000);
+  assert.notDeepEqual(b2.linje.sendt.at(-1), { ut: 0 });
+  b2.klokke.tick(2000);
+  assert.deepEqual(b2.linje.sendt.at(-1), { ut: 0 });
+  r.trekk(1, { ut: 0 });
+  r.trekk(0, { ut: 0 }); // and A's copy changes nothing
+  assert.equal(a.S.spill.fase, "fasit");
+  // All ready: the next card comes at once, from the first seat.
+  a.trykk("ns-klar");
+  assert.deepEqual(a.linje.sendt.at(-1), { klar: 0 });
+  for (const i of [0, 1, 2]) r.trekk(i, { klar: 0 });
+  a.klokke.tick(50);
+  assert.equal(a.linje.sendt.at(-1).k, 1);
+});
+
+test("the answer checker: small slips are fine, the card typed off is not, and every card in nb, en and da can be answered", () => {
+  const { R } = telefon("bableren", 0, { antall: 2 });
+  const { sjekk } = R.nettSvar;
+  for (const [g, s, l, ut] of [
+    ["et helikoptr", "Helikopter", "nb", "riktig"],
+    ["HELI KOPTER!", "Helikopter", "nb", "riktig"],
+    ["kua staar i fjoset", "Kua står i fjøset", "nb", "riktig"],
+    ["hund", "Hånd", "nb", "nesten"],
+    ["potet", "Helikopter", "nb", "feil"],
+    ["shes in charge", "She's in charge", "en", "riktig"],
+    ["   ", "Pil", "nb", "feil"],
+    ["🦊", "Pil", "nb", "feil"],
+  ])
+    assert.equal(sjekk(g, s, l), ut, `«${g}» for «${s}»`);
+  for (const [l, mappe] of [["nb", "data"], ["en", "data.en"], ["da", "data.da"]])
+    for (const p of JSON.parse(readFileSync(join(ROT, "rusj/spill/bableren", mappe, "kort.json"), "utf8")).pakker)
+      for (const k of p.kort) {
+        assert.equal(sjekk(k.s, k.s, l, { kort: k.b }), "riktig", k.s);
+        assert.equal(sjekk(k.b, k.s, l, { kort: k.b }), "kortet", k.b);
+        const uten = k.s.slice(0, 3) + k.s.slice(4);
+        const bare = (x) => R.nettSvar.normaliser(x).replace(/ /g, "");
+        if (bare(k.s).length > 5 && bare(uten) !== bare(k.b)) assert.equal(sjekk(uten, k.s, l, { kort: k.b }), "riktig", `«${uten}» for «${k.s}»`);
+      }
+});
+
+test("Smilefjeset, Sfinksen and Globetrotteren online: every card a phone can deal is read the same by the others, can be answered, never shows its answer early, and fits in a move", () => {
+  for (const [id, oppsett] of [["smilefjeset", {}], ["sfinksen", {}], ["globetrotteren", { modus: "flagg" }], ["globetrotteren", {}]])
+    for (const sprak of [undefined, "en", "da"]) {
+      const valg = { antall: 2, sprak };
+      const p = telefon(id, 0, valg);
+      const r = rom(id, 2, { ...oppsett, sprak: sprak || "nb" }, 7, 1, { sprak });
+      const [a, b] = r.tlf;
+      // The game's own deal, through the phone that sends it.
+      const O = { antall: 2, oppsett: { ...oppsett, sprak: "nb" } };
+      if (!sprak) {
+        const q = rom(id, 2, O.oppsett);
+        const x = stemTelefon(id, q, 0, O);
+        const y = stemTelefon(id, q, 1, O);
+        const sett = new Set();
+        for (let n = 0; n < x.S.spill.kort; n++) {
+          x.klokke.tick(20000);
+          const t = x.linje.sendt.at(-1);
+          assert.equal(t.k, n, `${id} card ${n}`);
+          assert.ok(new TextEncoder().encode(JSON.stringify(t)).length < 1024, `${id}: too big for a move`);
+          q.trekk(0, t);
+          const k = y.S.spill.k;
+          assert.ok(k && k.s, `${id}: ${JSON.stringify(t)} was not read`);
+          assert.deepEqual(somJson(k), somJson(t.c), `${id}: changed on the way`);
+          sett.add(k.s);
+          const uten = (html) => html.replace(/<(form|ul)[\s\S]*$/, "");
+          if (id !== "sfinksen") assert.ok(!uten(y.html).includes(k.s), `${id}: «${k.s}» shows early`);
+          q.trekk(1, { g: n, t: k.s.toUpperCase() });
+          assert.equal(x.S.spill.svar[1].p, 5, `${id}: «${k.s}» was not accepted`);
+          q.trekk(0, { gi: n });
+        }
+        assert.equal(sett.size, x.S.spill.kort, `${id}: a card came twice`);
+      }
+      likt(a, b);
+      assert.ok(p.def.nett.oppsettTekst(p.def.nett.oppsett(p.S)).length > 5);
+    }
+});
+
+test("Sfinksen online: only riddles whose answer can be typed; a number is a number («tolv» is 12, 35 is never nearly 36), and yes or no is never asked for", () => {
+  const { R, window } = telefon("sfinksen", 0, { antall: 2 });
+  const { kanSkrives } = window.RusjSfinks;
+  for (const s of ["Et grantre", "9", "Tolv", "20 kilometer", "En hard nøtt", "Dag 29"]) assert.ok(kanSkrives(s), s);
+  for (const s of ["Ja", "Nei", "S", "Slipp ut litt luft av dekkene", "Det går ikke", "No"]) assert.ok(!kanSkrives(s), s);
+  const tall = (g, s, l = "nb") => R.nettSvar.sjekk(g, s, l, { tall: true });
+  assert.deepEqual([tall("12", "Tolv"), tall("tolv", "12"), tall("20 km", "20 kilometer"), tall("35", "36"), tall("80 grader", "90 grader"), tall("twelve", "Twelve", "en"), tall("grantrær", "Et grantre"), tall("3", "Et tre")], ["riktig", "riktig", "riktig", "feil", "feil", "riktig", "nesten", "feil"]);
+  for (const mappe of ["data", "data.en", "data.da"]) {
+    const alle = JSON.parse(readFileSync(join(ROT, "rusj/spill/sfinksen", mappe, "gater.json"), "utf8")).pakker.map((p) => p.kort.filter((k) => kanSkrives(k.a)).length);
+    assert.ok(alle.every((n) => n >= 25), `${mappe}: ${alle}`);
+    // Other answers that count ("x"): texts that would fit in a move, never the answer once more.
+    const l = { data: "nb", "data.en": "en", "data.da": "da" }[mappe];
+    for (const p of JSON.parse(readFileSync(join(ROT, "rusj/spill/sfinksen", mappe, "gater.json"), "utf8")).pakker)
+      for (const k of p.kort)
+        if (k.x) {
+          assert.ok(kanSkrives(k.a), `${k.a}: has other answers, but is never asked online`);
+          assert.ok(k.x.length <= 14 && k.x.every((x) => x === x.trim() && x && x.length <= 40), JSON.stringify(k));
+          assert.ok(new TextEncoder().encode(JSON.stringify({ k: 9, c: { p: p.id, q: k.s, s: k.a, f: k.f || "", x: k.x } })).length < 1024, `${k.s}: too big`);
+          for (const x of k.x) assert.equal(R.nettSvar.sjekk(x, x, l, { tall: true }), "riktig", x);
+        }
+  }
+});
+
+test("Smilefjeset online: the other phones read every riddle in nb, en and da, joined emojis and all", () => {
+  const { def } = telefon("smilefjeset", 0, { antall: 2 });
+  for (const mappe of ["data", "data.en", "data.da"])
+    for (const p of JSON.parse(readFileSync(join(ROT, "rusj/spill/smilefjeset", mappe, "gater.json"), "utf8")).pakker)
+      for (const k of p.kort) {
+        const S = {};
+        def.nett.start(S, { oppsett: {}, antall: 2 });
+        def.nett.trekk(S, { k: 0, c: { p: p.id, e: k.e, s: k.s } }, 0, { n: 0, gjenspill: true });
+        assert.deepEqual(somJson(S.spill.k), { p: p.id, e: k.e, s: k.s });
+      }
+});
+
+test("Globetrotteren online: a page without a country (an older copy) still follows the match", () => {
+  const r = medSkjerm(rom("globetrotteren", 2, { modus: "flagg" }));
+  r.trekk(0, { k: 0, c: { id: "QQQ", m: "flagg", s: "Nyland", x: [] } });
+  assert.equal(r.tlf[1].S.spill.nr, 0);
+  r.trekk(1, { g: 0, t: "nyland" });
+  r.trekk(0, { gi: 0 });
+  assert.equal(r.tlf[1].S.spill.fase, "fasit");
+});
+
+test("«first to the answer»: another card's answer is never taken for a slip – «Gambia» for «Zambia» stays on the phone", () => {
+  const O = { antall: 2, oppsett: { modus: "flagg" } };
+  const r = rom("globetrotteren", 2, O.oppsett);
+  const a = stemTelefon("globetrotteren", r, 0, O);
+  r.trekk(1, { k: 0, c: { id: "ZMB", m: "flagg", s: "Zambia", x: [] } });
+  const skriv = (tekst) => {
+    const for_ = a.R.$;
+    a.R.$ = (s) => (s === "#ns-felt" ? { value: tekst, focus() {}, select() {} } : null);
+    a.def.skjema["ns-svar"](a.S);
+    a.R.$ = for_;
+  };
+  const n = a.linje.sendt.length;
+  skriv("Gambia");
+  assert.equal(a.linje.sendt.length, n);
+  skriv("Sambia");
+  assert.deepEqual(a.linje.sendt.at(-1), { g: 0, t: "Sambia" });
+});
+
+test("«first to the answer»: twelve phones answer at the same moment on every card and tap «Neste kort» at once, against a model of the room's rate limit – every answer lands once, the match is played to the end, and no phone comes near 20 messages in 10 s", () => {
+  const N = 12;
+  const opp = Array.from({ length: N }, (_, i) => 25 + ((i * 37) % 140));
+  const ned = Array.from({ length: N }, (_, i) => 25 + ((i * 53) % 140));
+  for (const slippes of [[], [3, 17, 40]]) {
+    let nr = 0;
+    const m = fartRom("bableren", N, BAB, { opp, ned, slipp: () => !slippes.includes(++nr) });
+    const sp = () => m.tlf[0].S.spill;
+    const vent = (ok, hva) => {
+      for (let i = 0; i < 600 && !ok(); i++) m.klokke.tick(50);
+      assert.ok(ok(), `${hva}: card ${sp().nr}, ${sp().fase}`);
+    };
+    for (let n = 0; n < 5; n++) {
+      vent(() => m.tlf.every((p) => p.S.spill.nr === n && p.S.skjerm === "ns-kort"), "the card comes");
+      m.klokke.tick(2500); // (nobody answers or reads faster than this)
+      for (const p of m.tlf) {
+        const for_ = p.R.$;
+        p.R.$ = (s) => (s === "#ns-felt" ? { value: p.S.spill.k.s, focus() {}, select() {} } : null);
+        p.def.skjema["ns-svar"](p.S);
+        p.R.$ = for_;
+      }
+      vent(() => m.tlf.every((p) => p.S.skjerm === "ns-fasit" || p.S.skjerm === "ns-slutt"), "everyone's answer is in");
+      assert.equal(sp().logg[n].riktige, N);
+      m.klokke.tick(2500);
+      for (const p of m.tlf) if (p.S.skjerm === "ns-fasit") p.trykk("ns-klar");
+    }
+    vent(() => m.tlf.every((p) => p.S.skjerm === "ns-slutt"), "the results");
+    assert.equal(sp().poeng.reduce((a, x) => a + x, 0), 5 * (5 + 4 + 3 + 2 * (N - 3)));
+    for (const p of m.tlf) likt(p, m.tlf[0]);
+    assert.equal(m.hendt.fort, slippes.length);
+    assert.ok(m.flest() <= 15, `${m.flest()} messages from one phone in 10 s`);
+  }
 });

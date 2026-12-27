@@ -1,0 +1,251 @@
+/* rusj/kit/nettsvar.css — «førstemann til svaret» on the net (rusj/kit/nettsvar.js): the clock line,
+   the answer field, the row of players, and the lists. Loaded only on the pages of games with
+   "nettsvar": true. The card itself is the game's own. */
+
+/* ---------- Before the first card ---------- */
+.ns-klar {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.ns-klar .figur-ramme {
+  width: min(38vw, 160px);
+}
+
+.ns-klar h1 {
+  margin: 6px 0 14px;
+}
+
+.ns-slik {
+  display: grid;
+  gap: 10px;
+  max-width: 32ch;
+  margin: 0;
+  padding: 0;
+  counter-reset: ns;
+  list-style: none;
+  text-align: left;
+}
+
+.ns-slik li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  counter-increment: ns;
+}
+
+.ns-slik li::before {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--natt-3);
+  content: counter(ns);
+  font: 900 1rem/1 var(--font-display);
+}
+
+.ns-start {
+  margin: 20px 0 0;
+  color: var(--aksent);
+  font: 800 1.2rem/1.3 var(--font-display);
+}
+
+/* ---------- The clock ---------- */
+.ns-topp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ns-ur {
+  min-width: 2ch;
+  margin: 0;
+  text-align: right;
+  font: 900 1.5rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-ur.lite {
+  color: var(--oransje);
+}
+
+.ns-strek {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--natt-3);
+}
+
+.ns-strek i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--aksent);
+  transform-origin: left;
+  transition: transform 0.25s linear;
+}
+
+/* The card gives way: on a phone the keyboard takes half the screen, and the card, the field and
+   the button must all show above it. */
+[data-ns-kort] .bunke {
+  min-height: 0;
+  margin-bottom: 8px;
+}
+
+[data-ns-kort] .storkort {
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 18px;
+}
+
+[data-ns-kort] .storkort-tekst {
+  min-height: 84px;
+}
+
+/* ---------- The answer ---------- */
+.ns-skjema {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.ns-skjema .knapp {
+  width: auto;
+  min-width: 92px;
+}
+
+.ns-linje {
+  min-height: 1.35em;
+  margin: -6px 0;
+  color: var(--tekst-2);
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ns-linje.nesten {
+  color: var(--lampe);
+  font-weight: 700;
+}
+
+.ns-ferdig {
+  display: grid;
+  justify-items: center;
+  padding: 12px;
+  border-radius: var(--r-liten);
+  background: var(--natt-2);
+}
+
+.ns-ferdig b {
+  font: 900 1.4rem/1.2 var(--font-display);
+}
+
+.ns-ferdig.ok {
+  background: var(--mynte);
+  color: var(--blekk);
+}
+
+/* ---------- Who is done ---------- */
+.ns-hvem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ns-hvem li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: var(--natt-2);
+  color: var(--tekst-2);
+}
+
+.ns-hvem li.ok {
+  background: var(--mynte);
+  color: var(--blekk);
+}
+
+.ns-merke {
+  font: 800 1rem/1 var(--font-display);
+}
+
+/* ---------- The answer is out ---------- */
+.ns-forst {
+  margin: 0;
+  font-size: 1.6rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ns-logg {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ns-logg li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-liten);
+  background: var(--natt-2);
+  overflow-wrap: anywhere;
+}
+
+.ns-logg small {
+  color: var(--tekst-2);
+}
+
+.ns-logg span {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  max-width: 28vw;
+  color: var(--tekst-2);
+  text-align: right;
+}
+
+@media (max-height: 700px) {
+  .ns-klar .figur-ramme {
+    width: 96px;
+  }
+
+  [data-ns-kort] .storkort {
+    padding: 12px 16px;
+  }
+
+  [data-ns-kort] .storkort-tekst {
+    min-height: 64px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ns-klar .figur-ramme {
+    display: none;
+  }
+
+  .ns-start {
+    margin-top: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-strek i {
+    transition: none;
+  }
+}

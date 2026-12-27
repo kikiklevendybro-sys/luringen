@@ -14,6 +14,8 @@
     30
   ],
   "mobiler": "en",
+  "nett": true,
+  "nettsvar": true,
   "tagger": [
     "fest",
     "familie",

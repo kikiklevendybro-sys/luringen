@@ -8,6 +8,8 @@
   "alder": 7,
   "minutter": [5, 30],
   "mobiler": "en",
+  "nett": true,
+  "nettsvar": true,
   "tagger": ["fest", "familie", "quiz", "alene"],
   "rekkefolge": 97,
   "alias": ["gater-med-vri", "lurespørsmål"],

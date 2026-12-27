@@ -783,5 +783,47 @@
   "Fant ikke siden": "Siden blev ikke fundet",
   "Her var det tomt.": "Her var der tomt.",
   "Detektiven har lett overalt, men denne siden finnes ikke.": "Detektiven har ledt overalt, men denne side findes ikke.",
-  "Til alle spillene": "Til alle spillene"
+  "Til alle spillene": "Til alle spillene",
+  "Hint: {tekst}": "Hint: {tekst}",
+  "Nesten! Du er veldig nær.": "Næsten! Du er meget tæt på.",
+  "Det er det som står på kortet. Hva hører du?": "Det er det, der står på kortet. Hvad hører du?",
+  "«{tekst}» var ikke riktig. Prøv igjen!": "»{tekst}« var ikke rigtigt. Prøv igen!",
+  "Første kort om {n}": "Første kort om {n}",
+  "{navn} har det": "{navn} har det",
+  "{navn} står over": "{navn} står over",
+  "{navn} tenker": "{navn} tænker",
+  "{n} av {av} er klare": "{n} af {av} er klar",
+  "Kort {n} av {av}": "Kort {n} af {av}",
+  "Avslutt": "Afslut",
+  "Du var først!": "Du var først!",
+  "Riktig!": "Rigtigt!",
+  "Gjør dere klare!": "Gør jer klar!",
+  "Svar": "Svar",
+  "Sender svaret ditt …": "Sender dit svar …",
+  "Du står over": "Du står over",
+  "Nytt kort snart": "Nyt kort om lidt",
+  "Tiden er ute!": "Tiden er gået!",
+  "Hvem er ferdige?": "Hvem er færdige?",
+  "Vet ikke": "Ved ikke",
+  "{navn} var først!": "{navn} var først!",
+  "Stillingen": "Stillingen",
+  "Venter på de andre …": "Venter på de andre …",
+  "Til kåringen": "Til kåringen",
+  "Neste kort": "Næste kort",
+  "Kåringen": "Kåringen",
+  "{navn} vinner!|{navn} vinner!": {
+    "one": "{navn} vinder!",
+    "other": "{navn} vinder!"
+  },
+  "Ingen poeng denne gangen": "Ingen point denne gang",
+  "Kortene": "Kortene",
+  "Svaret var {svar}.": "Svaret var {svar}.",
+  "poeng|poeng": {
+    "one": "point",
+    "other": "point"
+  },
+  "kort|kort": {
+    "one": "kort",
+    "other": "kort"
+  }
 }

@@ -42,6 +42,14 @@
       return { ord: ord.length, bokstaver: ord.reduce((n, o) => n + o.filter((x) => !x.tegn).length, 0) };
     },
     forbokstaver: (svar) => M.monster(svar, 2).map((o) => (o.find((x) => !x.tegn) || { b: "" }).b).filter(Boolean),
+    // Can the answer be typed and checked by a phone? One or two words after the article, or a number.
+    kanSkrives(svar) {
+      const t = String(svar)
+        .replace(/^(en|ei|et|ett|a|an|the|din|your) /i, "")
+        .replace(/[.!?]+$/, "");
+      if (/^(ja|nei|nej|yes|no)$/i.test(t) || t.split(" ").length > 2) return false;
+      return /\d/.test(t) || t.length >= 3;
+    },
     nyttSpill(o, antall, kort) {
       const modus = MODUSER.includes(o.modus) ? o.modus : "gjengen";
       return {
@@ -122,7 +130,7 @@
   const D = window.RUSJ_DATA.gater;
   const esc = R.esc;
   const ALLE = [];
-  D.pakker.forEach((p) => p.kort.forEach((k) => ALLE.push({ p: p.id, s: k.s, a: k.a, f: k.f || "" })));
+  D.pakker.forEach((p) => p.kort.forEach((k) => ALLE.push({ p: p.id, s: k.s, a: k.a, f: k.f || "", x: k.x || [] })));
   const pakke = (id) => D.pakker.find((p) => p.id === id);
   const STANDARD = D.pakker.map((p) => p.id);
   const OPPSETT = () => ({ modus: "gjengen", pakker: STANDARD.slice(), lengde: 10 });
@@ -201,6 +209,71 @@
     R.gaTil("slutt");
   }
 
+  // ---------- On the net (R.nettSvar, rusj/kit/nettsvar.js) ----------
+  // Everyone has the same riddle on their own phone and types the answer; the first gets the most.
+
+  const NETT_TID = 60; // seconds per riddle
+  const nettKort = (lengde) => (LENGDER.includes(lengde) && lengde ? lengde : 10); // («Fritt» has no end: ten)
+  const nettLinje = (lengde) => R.t("{gater} · {n} s per gåte", { gater: R.flertall(nettKort(lengde), "gåte", "gåter"), n: NETT_TID });
+  // Only riddles whose answer is a word or two, or a number, can be typed and checked. (Never yes or
+  // no: that is a guess.) A room's riddle: { p, q: the riddle, s: the answer, f: why, x: other
+  // answers that count (data: "x") }.
+  const NETT_GATER = ALLE.filter((k) => M.kanSkrives(k.a)).map((k) => ({ p: k.p, q: k.s, s: k.a, f: k.f, x: k.x }));
+  const nettKortet = (k, { vist, hint }) => {
+    const p = pakke(k.p);
+    return R.ui.storkort({
+      etikett: `${p.ikon} ${p.navn}`,
+      tekstHtml: `<span class="sx-gate">${esc(k.q)}</span>${
+        vist ? `<span class="sx-svar"><span class="vh">${esc(R.t("Svaret:"))} </span>${esc(k.s)}</span>${k.f ? `<span class="sx-hvorfor">${esc(k.f)}</span>` : ""}` : hintHtml({ a: k.s }, hint ? 2 : 0)
+      }`,
+      lengde: 100, // (the smaller type: the keyboard needs its half of the screen)
+      klasse: "sx-kort sx-nett" + (vist ? " sx-vist" : ""),
+    });
+  };
+  const NS =
+    R.nett && R.nettSvar
+      ? R.nettSvar({
+          id: "sfinksen",
+          oppsett: ({ oppsett: o }) => ({ pakker: o.pakker, lengde: o.lengde }),
+          oppsettTekst(o) {
+            const x = NS.les(o);
+            return [nettLinje(o.lengde), x.pakker.length === STANDARD.length ? "" : x.pakker.map((id) => pakke(id).navn).join(", ")].filter(Boolean).join(" · ");
+          },
+          les: (o) => NS.les(o),
+          trekk(sp, nr, { brukt, sett }) {
+            const mulige = NETT_GATER.filter((k) => sp.pakker.includes(k.p) && !brukt(k.s));
+            const nye = mulige.filter((k) => !sett(k.s));
+            const liste = nye.length ? nye : mulige;
+            return liste.length ? liste[Math.floor(Math.random() * liste.length)] : null;
+          },
+          // (From another phone, maybe with other riddles: only the shape is checked.)
+          kort(c) {
+            const [q, s, f] = [[c.q, 200], [c.s, 60], [c.f, 200]].map(([x, maks]) => (typeof x === "string" ? R.nett.tekst(x, maks) : ""));
+            const x = (Array.isArray(c.x) ? c.x : []).slice(0, 14).map((t) => (typeof t === "string" ? R.nett.tekst(t, 40) : "")).filter(Boolean);
+            return q && s ? { p: STANDARD.includes(c.p) ? c.p : STANDARD[0], q, s, f, x } : null;
+          },
+          svar(tekst, k, l) {
+            const alle = [k.s, ...k.x].map((a) => R.nettSvar.sjekk(tekst, a, l, { tall: true }));
+            // («Nearly» only for the answer itself: near a synonym would lead astray.)
+            return alle.includes("riktig") ? "riktig" : alle[0];
+          },
+          andre: () => ALLE.map((k) => k.a),
+          kortHtml: (k, o) => nettKortet(k, o),
+          kortTekst: (k) => k.q,
+          hint: (k) => R.t("Begynner med {bokstaver}", { bokstaver: M.forbokstaver(k.s).join(" ") }),
+          klar: [R.t("Alle får den samme gåten på sin egen mobil."), R.t("Les nøye. Knepet ligger ofte i ordene."), R.t("Skriv svaret kort. Raskest riktig svar gir flest poeng!")],
+          felt: R.t("Skriv svaret"),
+          plass: R.t("Skriv svaret"),
+          ingen: R.t("Ingen klarte den!"),
+        })
+      : null;
+  if (NS)
+    // The room's setup as every phone reads it (it came from the host's phone: anything may be in it).
+    NS.les = (o) => {
+      const pakker = Array.isArray(o.pakker) ? STANDARD.filter((id) => o.pakker.includes(id)) : [];
+      return { kort: nettKort(o.lengde), tid: NETT_TID, pakker: pakker.length ? pakker : STANDARD.slice() };
+    };
+
   // ---------- Start ----------
 
   R.start({
@@ -251,6 +324,8 @@
       if (!S.spill && ["kort", "slutt"].includes(S.skjerm)) S.skjerm = "hjem";
     },
 
+    nett: NS ? NS.nett : undefined,
+
     regler: {
       intro: R.t("Gåter med en vri: Les nøye, tenk deg om – svaret er ofte enklere enn du tror."),
       steg: [
@@ -264,10 +339,18 @@
         R.t("Et svar som betyr det samme, teller. Det er tanken som gjelder."),
         R.t("Trykket feil? «Angre» tar poenget tilbake."),
         R.t("Sveip kortet til siden for å bytte gåte."),
+        ...(NS
+          ? [
+              R.t("På nett får alle samme gåte på hver sin mobil og skriver svaret. Den første med riktig svar får 5 poeng, de neste 4, 3 og 2. Små skrivefeil gjør ingenting."),
+              R.t("På nett går svarene gjennom rommet til de andre mobilene. Rommet slettes senest et døgn etter siste aktivitet."),
+            ]
+          : []),
       ],
     },
 
     skjermer: {
+      ...(NS ? NS.skjermer : {}),
+
       hjem: {
         tilbake: "portal",
         vis(S) {
@@ -280,7 +363,7 @@
             knapperHtml: R.ui.startKnapper({
               pagar: pagar(S),
               fortsettTekst: pagar(S) ? R.t("Fortsett · {kort}", { kort: tittel(S).toLocaleLowerCase(R.lokale) }) : "",
-              ekstraHtml: R.ui.lenke(R.t("Slik spiller du"), "regler") + (linjer.length ? `<p class="sx-sist">${linjer.map((l) => esc(l)).join("<br>")}</p>` : ""),
+              ekstraHtml: (R.nett ? R.nett.knapp() : "") + R.ui.lenke(R.t("Slik spiller du"), "regler") + (linjer.length ? `<p class="sx-sist">${linjer.map((l) => esc(l)).join("<br>")}</p>` : ""),
             }),
             merker: [
               ["1–20", R.t("spillere")],
@@ -324,6 +407,7 @@
             ${R.ui.seg("lengde", LENGDER.map((n) => [String(n), n ? String(n) : R.t("Fritt")]), String(o.lengde), { etikett: R.t("Hvor mange gåter?") })}
             <p class="hjelp">${esc(lengdeHjelp)}</p>
           </section>
+          ${NS ? `<p class="hjelp">${esc(R.t("🌐 På nett: {oppsett}, alle mot alle.", { oppsett: nettLinje(o.lengde) }))}</p>` : ""}
           ${o.modus === "gjengen" ? R.ui.spillere({ min: 2, max: 20 }) : ""}
           ${R.ui.dokk(R.ui.knapp(R.t("Start"), "start", { av: !o.pakker.length }))}`;
         },
@@ -418,7 +502,11 @@
       },
     },
 
+    felt: NS ? NS.felt : {},
+    skjema: NS ? NS.skjema : {},
+
     handlinger: (H = {
+      ...(NS ? NS.handlinger : {}),
       async nytt(el, e, S) {
         const fortsatt = R.vakt();
         if (!(await R.bekreftNytt(pagar(S), pagar(S) && alene(S.spill))) || !fortsatt()) return;

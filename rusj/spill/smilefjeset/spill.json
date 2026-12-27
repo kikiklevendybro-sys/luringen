@@ -8,6 +8,8 @@
   "alder": 8,
   "minutter": [5, 30],
   "mobiler": "en",
+  "nett": true,
+  "nettsvar": true,
   "tagger": ["fest", "familie", "quiz", "alene", "daglig"],
   "rekkefolge": 95,
   "alias": ["emoji-gater", "emojiquiz"],
