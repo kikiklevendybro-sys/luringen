@@ -776,7 +776,7 @@
       else if (ute[i]) k += " ute";
       if (konf[i]) k += " konflikt";
       if (i === sp.valgt) k += " valgt";
-      for (const x of ["blink", "rist", "hintmal"]) if (el.classList.contains(x)) k += " " + x;
+      for (const x of ["blink", "rist", "hintmal", "feilmal"]) if (el.classList.contains(x)) k += " " + x;
       if (el.className !== k) el.className = k;
       const inn = innhold(sp, i);
       if (tegnet[i] !== inn) {
@@ -838,7 +838,7 @@
         el.classList.remove(klasse);
         void el.offsetWidth;
         el.classList.add(klasse);
-        setTimeout(() => el.classList.remove(klasse), 700);
+        setTimeout(() => el.classList.remove(klasse), klasse === "feilmal" ? 2400 : 700);
       }, k * (ms || 0));
     });
   }
@@ -966,13 +966,16 @@
     if (!h) return;
     sp.hintIgjen -= 1;
     if (h.type === "feil" || h.type === "prikk") {
-      for (const i of h.celler) sp.m[i] = 0;
+      // A wrong star becomes a dot («no star here») and flashes red with a cross. It used to be taken
+      // away while its cell lit up, and players read that as «the star goes here».
+      const feil = h.type === "feil";
+      for (const i of h.celler) sp.m[i] = feil ? 1 : 0;
       sp.angre = sp.angre.filter((steg) => !steg.some(([i]) => h.celler.includes(i)));
       sp.valgt = h.celler[0];
       oppdater(S);
-      effekt(h.celler, "blink", 60);
+      effekt(h.celler, feil ? "feilmal" : "blink", 60);
       R.lyd.tone(330, 0, 0.14, "triangle", 0.1, 260);
-      if (h.type === "feil") melding(h.celler.length === 1 ? R.t("Den stjernen stod feil. Den er fjernet.") : R.t("{n} stjerner stod feil. De er fjernet.", { n: h.celler.length }));
+      if (feil) melding(h.celler.length === 1 ? R.t("Feil plass: her skal det ikke stå noen stjerne. Den er byttet til en prikk.") : R.t("{n} stjerner stod på feil plass. De er byttet til prikker.", { n: h.celler.length }));
       else melding(h.celler.length === 1 ? R.t("Der du satte prikk, skal det stå en stjerne. Prikken er fjernet.") : R.t("Det skal stå stjerner der du satte {n} av prikkene. De er fjernet.", { n: h.celler.length }));
       R.lagre();
       return;

@@ -154,6 +154,22 @@ export default async function (t) {
   await t.klikk('[data-h="angre"]');
   t.sjekk((await S()).fri.m[F[1]] === 2, "Angre hentet ikke tilbake det som ble tømt");
 
+  // A hint with a star in the wrong place: the star becomes a dot, the cell shows a cross (it must
+  // never look like «put a star here»), and the line under the board says so.
+  await t.trykk(celle(tom));
+  await t.trykk(celle(tom));
+  t.sjekk((await S()).fri.m[tom] === 2, "Fikk ikke satt en stjerne på feil plass");
+  await t.klikk('[data-h="hint"]', 250);
+  sp = (await S()).fri;
+  t.sjekk(sp.m[tom] === 1 && sp.hintIgjen === 1 && sp.m[F[1]] === 2, "Hintet byttet ikke den feile stjernen til en prikk");
+  t.sjekk(await t.finnes(`${celle(tom)}.feilmal`), "Ruta med feil stjerne får ikke et kryss");
+  t.sjekk(!t.norsk || /skal det ikke stå noen stjerne/.test(await t.tekst(".sk-melding")), "Hintet sier ikke at stjernen stod feil");
+  await t.bilde("hint-feil-stjerne");
+  await t.sov(2600);
+  t.sjekk(!(await t.finnes(".sk-celle.feilmal")), "Krysset blir stående");
+  await t.trykk(celle(tom));
+  await t.trykk(celle(tom));
+
   // Pause hides the sky; the clock stands still.
   await t.klikk(".sk-klokke");
   t.sjekk(await t.finnes(".sk-pauseboks:not([hidden])"), "Pause viser ikke pauseboksen");
