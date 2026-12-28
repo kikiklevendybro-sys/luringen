@@ -162,7 +162,11 @@ export async function forstTilSvaret(t, o) {
   await a.bilde("kaaring");
   const brukt = (await a.spill()).logg.map((x) => x.k.s);
   await b.vent(`document.querySelector('[data-h="nett-ny"]')`, 8000);
+  // The line goes just as «Ny kamp» is tapped, and the message with it: the phone sends it again. In
+  // Bableren the line dies without a word (no close event), in the others it breaks (1006).
+  await b.js(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { if (!String(x).includes('"ny"')) return send.call(this, x); WebSocket.prototype.send = send; window.__mistet = true; if (${o.id !== "bableren"}) this.onclose(new CloseEvent("close", { code: 1006 })); }; })()`);
   await b.klikk('[data-h="nett-ny"]');
+  t.sjekk(await b.js("window.__mistet === true"), "«Ny kamp» ble aldri sendt");
   for (const p of [a, b, c]) await p.ventSkjerm("ns-klar");
   for (const p of [a, b, c]) await kort(p, 0);
   t.sjekk(!brukt.includes(await riktig(a)), "Ny kamp begynte med et kort fra den forrige");

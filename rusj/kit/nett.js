@@ -65,6 +65,7 @@
     sist: 0,
     sendt: null, // place of the move in flight
     ferdigSendt: false,
+    vilNy: null, // { kode, kamp, til }: «Ny kamp» was tapped here, and the new match has not come yet
     slutt: false, // leaving on purpose: no reconnect
     vert: false, // this phone made the room
     status: "", // "med" | "borte": the line, as last said
@@ -292,8 +293,10 @@
         }
         oppdaterStatus();
       }
+      if (vilNyFortsatt()) nyKamp();
       return;
     }
+    N.vilNy = null;
     bygg(m.logg);
   }
 
@@ -617,13 +620,24 @@
   const kanNy = () => !!N.rom && (N.rom.ferdig || (DEF.kanNy ? DEF.kanNy(R.S) : !!(DEF.ferdig && DEF.ferdig(R.S))));
   function nyKamp() {
     if (!kanNy()) return;
+    // Remembered until the new match is here: the line may go just as the button is tapped, and then
+    // the wish is lost without a word (seen on the live site). It is sent again when the line is back.
+    N.vilNy = { kode: N.kode, kamp: N.rom.kamp, til: Date.now() + NY_MS };
     if (!N.tilkoblet) return R.toast(R.t("Ikke tilkoblet – vent litt, så kobler vi til igjen."));
     if (!N.rom.ferdig) {
       N.rom.ferdig = true;
       sendRaa({ h: "ferdig" });
     }
     sendRaa({ h: "ny", fro: R.nyttFro() });
+    // No answer at all: the line is dead without having said so. A new line sends the wish again.
+    const { ws, vilNy } = N;
+    setTimeout(() => {
+      if (N.vilNy === vilNy && vilNyFortsatt() && N.ws === ws && ws) mistet();
+    }, NY_SVAR_MS);
   }
+  const NY_MS = 60000; // how long a tap on «Ny kamp» is remembered
+  const NY_SVAR_MS = 5000; // how long the room has to answer it
+  const vilNyFortsatt = () => !!N.vilNy && !!N.rom && R.paNett() && N.vilNy.kode === N.kode && N.vilNy.kamp === N.rom.kamp && Date.now() < N.vilNy.til;
 
   function visForlatt(i) {
     const igjen = seter().filter((s) => !s.borte).length;
