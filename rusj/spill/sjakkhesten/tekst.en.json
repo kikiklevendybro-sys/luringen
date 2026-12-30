@@ -223,5 +223,6 @@
   "Gi opp dagens oppgave?": "Give up today's puzzle?",
   "Du får se løsningen, og oppgaven teller som ikke løst i dag.": "You'll see the solution, and today's puzzle counts as not solved.",
   "dag|dager": { "one": "day", "other": "days" },
-  "Dagens oppgave": "Today's puzzle"
+  "Dagens oppgave": "Today's puzzle",
+  "Du spilte {feil}. Riktig var {trekk}.": "You played {feil}. The right move was {trekk}."
 }

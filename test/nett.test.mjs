@@ -13541,6 +13541,46 @@ test("Globetrotteren online: a page without a country (an older copy) still foll
   assert.equal(r.tlf[1].S.spill.fase, "fasit");
 });
 
+test("Globetrotteren online: two flags nobody can tell apart – the other country counts too, for flags only, and the answer says so", () => {
+  for (const [mappe, sprak] of [["data", undefined], ["data.en", "en"], ["data.da", "da"]]) {
+    const land = JSON.parse(readFileSync(join(ROT, "rusj/spill/globetrotteren", mappe, "land.json"), "utf8")).land;
+    for (const [id, annet] of [["TCD", "ROU"], ["IDN", "MCO"], ["NLD", "LUX"]]) {
+      const O = { antall: 2, sprak, oppsett: { modus: "flagg" } };
+      const { def } = telefon("globetrotteren", 0, O);
+      const les = (c) => {
+        const S = {};
+        def.nett.start(S, { oppsett: O.oppsett, antall: 2 });
+        def.nett.trekk(S, { k: 0, c }, 0, { n: 0, gjenspill: true });
+        def.nett.trekk(S, { g: 0, t: land[annet][0] }, 1, { n: 1, gjenspill: true });
+        return !!S.spill.svar[1];
+      };
+      assert.ok(les({ id, m: "flagg", s: land[id][0], x: land[annet].slice(0, 1) }), `${mappe}: ${annet} for ${id}`);
+      assert.ok(!les({ id, m: "flagg", s: land[id][0], x: [] }), "the names travel with the card");
+    }
+  }
+  // The deal itself: every twin flag carries the other one's name, an outline never does.
+  const TV = { TCD: "Romania", ROU: "Tsjad", IDN: "Monaco", MCO: "Indonesia", NLD: "Luxembourg", LUX: "Nederland" };
+  const sett = new Set();
+  for (const modus of ["flagg", "omriss"])
+    for (let runde = 0; runde < 60; runde++) {
+      const O = { antall: 2, oppsett: { modus, sprak: "nb" } };
+      const q = rom("globetrotteren", 2, O.oppsett);
+      const x = stemTelefon("globetrotteren", q, 0, O);
+      for (let n = 0; n < x.S.spill.kort; n++) {
+        x.klokke.tick(20000);
+        const { k, c } = x.linje.sendt.at(-1);
+        assert.equal(k, n);
+        assert.ok(c.x.length <= 4);
+        if (TV[c.id]) assert.equal(c.x.includes(TV[c.id]), modus === "flagg", `${c.id} (${modus})`);
+        if (TV[c.id] && modus === "flagg") sett.add(c.id);
+        q.trekk(0, x.linje.sendt.at(-1));
+        q.trekk(0, { gi: n });
+        q.trekk(1, { gi: n });
+      }
+    }
+  assert.ok(sett.size >= 3, `twins dealt: ${[...sett]}`);
+});
+
 test("«first to the answer»: another card's answer is never taken for a slip – «Gambia» for «Zambia» stays on the phone", () => {
   const O = { antall: 2, oppsett: { modus: "flagg" } };
   const r = rom("globetrotteren", 2, O.oppsett);

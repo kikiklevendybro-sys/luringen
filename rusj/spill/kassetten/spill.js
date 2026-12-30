@@ -27,6 +27,16 @@
   const forteller = (sp) => (sp.start + sp.tur) % sp.antall;
   const hermer = (sp) => (forteller(sp) + 1) % sp.antall;
   const rundeNr = (sp) => Math.floor(sp.tur / sp.antall) + 1;
+  // Two players always score together, so they play as a pair: one sum, against the pair's own record
+  // on this phone (one per kind of words and number of rounds). From three on everyone plays for themselves.
+  const sammen = (sp) => sp.antall === 2;
+  const sum = (sp) => sp.poeng[0];
+  const maksSum = (sp) => sp.turer * POENG.likt;
+  const parRekorder = () => {
+    const r = R.les("kassetten.par", {});
+    return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+  };
+  const parNokkel = (sp) => `${sp.type}-${sp.runder}`;
   const ordNa = (sp) => (ALLE[sp.na.q] || ALLE[0]).t;
   const tittel = (S) => (S.spill && S.spill.runder > 1 ? R.t("Runde {nr} av {alle}", { nr: rundeNr(S.spill), alle: S.spill.runder }) : R.app.navn);
 
@@ -265,6 +275,7 @@
 
   // ---------- Pieces ----------
 
+  const parSum = (sp) => R.t("{n} av {av} poeng", { n: sum(sp), av: maksSum(sp) });
   function varsel() {
     if (feil === "nektet") return `<p class="ka-varsel" role="alert">${esc(R.t("Mikrofonen ble ikke tillatt. Trykk «Tillat» når mobilen spør, eller slå på mikrofonen for nettleseren i innstillingene."))}</p>`;
     if (feil === "sperret") return `<p class="ka-varsel" role="alert">${esc(iApp ? R.t("Mikrofonen virker ikke inne i denne appen. Åpne rusj.no i Safari eller Chrome.") : R.t("Denne nettleseren gir ikke tilgang til mikrofonen. Prøv Safari eller Chrome."))}</p>`;
@@ -383,6 +394,7 @@
         [R.t("Gjengen dømmer"), R.t("Helt likt gir 2 poeng, nesten gir 1 poeng. Poengene går til begge. Flest poeng til slutt vinner.")],
       ],
       tips: [
+        R.t("Er dere bare to, spiller dere sammen og prøver å slå deres egen rekord."),
         R.t("Hold mobilen nær munnen og si ordet langsomt og tydelig."),
         R.t("«Sakte» gjør baklengs-lyden lettere å herme."),
         R.t("Lyden blir på mobilen. Den sendes ingen steder og slettes etter hver tur."),
@@ -423,7 +435,7 @@
           const o = S.oppsett;
           return `
             <h1 id="skjerm-tittel">${esc(R.t("Gjør klart"))}</h1>
-            ${R.ui.spillere({ min: 2, max: 20, hjelp: R.t("To og to spiller sammen: én sier ordet, neste hermer.") })}
+            ${R.ui.spillere({ min: 2, max: 20, hjelp: S.antall === 2 ? R.t("Dere to spiller sammen mot deres egen rekord.") : R.t("To og to spiller sammen: én sier ordet, neste hermer.") })}
             <section class="seksjon">
               <h2>${esc(R.t("Hva skal dere si?"))}</h2>
               ${R.ui.seg("type", [["ord", R.t("Ord")], ["setninger", R.t("Setninger")], ["blandet", R.t("Blandet")]], o.type, { etikett: R.t("Hva skal dere si?") })}
@@ -540,13 +552,15 @@
           const l = sp.logg[sp.logg.length - 1];
           const siste = sp.tur + 1 >= sp.turer;
           const par = R.ramsOpp([R.navn(l.a), R.navn(l.b)]);
-          const tekst = l.p === 2 ? R.t("Helt likt! {par} får 2 poeng hver.", { par }) : l.p === 1 ? R.t("Nesten! {par} får 1 poeng hver.", { par }) : R.t("Bom! Ingen poeng denne gangen.");
+          const tekst = sammen(sp)
+            ? l.p === 2 ? R.t("Helt likt! Dere får 2 poeng.") : l.p === 1 ? R.t("Nesten! Dere får 1 poeng.") : R.t("Bom! Ingen poeng denne gangen.")
+            : l.p === 2 ? R.t("Helt likt! {par} får 2 poeng hver.", { par }) : l.p === 1 ? R.t("Nesten! {par} får 1 poeng hver.", { par }) : R.t("Bom! Ingen poeng denne gangen.");
           const neste = (sp.start + sp.tur + 1) % sp.antall;
           return `
             <div class="ka-resultat">${kassett(false)}<h1 id="skjerm-tittel">${esc(tekst)}</h1><p class="ka-var">«${esc(l.ord)}»</p></div>
-            <div class="ka-stilling">${stilling(sp, { i: [l.a, l.b], p: l.p || null })}</div>
+            <div class="ka-stilling">${sammen(sp) ? `<p class="ka-sum">${esc(R.t("Sammen har dere {sum}.", { sum: parSum(sp) }))}</p>` : stilling(sp, { i: [l.a, l.b], p: l.p || null })}</div>
             ${R.ui.dokk(
-              R.ui.knapp(siste ? R.t("Se hvem som vant") : R.t("Neste: {navn} sier ordet", { navn: R.navn(neste) }), "neste-tur", { ikon: siste ? "🏆" : "📼" }),
+              R.ui.knapp(siste ? (sammen(sp) ? R.t("Se hvordan det gikk") : R.t("Se hvem som vant")) : R.t("Neste: {navn} sier ordet", { navn: R.navn(neste) }), "neste-tur", { ikon: siste ? "🏆" : "📼" }),
               R.ui.lenkerad(R.ui.lenke(R.t("Angre"), "angre"), siste ? "" : R.ui.lenke(R.t("Avslutt"), "avslutt")),
             )}`;
         },
@@ -568,7 +582,17 @@
           let etikett = R.t("Ingen vinner");
           let overskrift = R.t("Kassetten vant!");
           let ingress = R.t("Ingen ord kom tilbake. Baklengs er vanskelig!");
-          if (vinnere.length === 1) {
+          let rekord = "";
+          if (sammen(sp)) {
+            if (maks > 0) {
+              const r = sp.parRekord;
+              figur = `<span class="ka-delt">${R.avatar(0, "stor")}${R.avatar(1, "stor")}</span>`;
+              etikett = r && r.ny && r.forrige ? R.t("Ny rekord!") : R.t("Dere to sammen");
+              overskrift = parSum(sp);
+              ingress = maks === maksSum(sp) ? R.t("Alt satt!") : maks * 2 >= maksSum(sp) ? R.t("Sterkt samarbeid!") : R.t("Baklengs er vanskelig. Prøv igjen!");
+              if (r) rekord = r.forrige ? (r.ny ? R.t("Den gamle rekorden var {n}.", { n: r.forrige }) : R.t("Rekorden deres er {n}.", { n: r.forrige })) : R.t("Nå har dere en rekord å slå!");
+            }
+          } else if (vinnere.length === 1) {
             figur = `<span class="ka-vinner">${R.avatar(vinnere[0], "gigant")}<span class="ka-krone" aria-hidden="true">📼</span></span>`;
             etikett = R.t("Baklengsmester");
             overskrift = R.t("{navn} vinner!|{navn} vinner!", { navn: R.navn(vinnere[0]), n: 1 });
@@ -587,7 +611,8 @@
               <h1 id="skjerm-tittel">${esc(overskrift)}</h1>
               <p class="ingress">${esc(ingress)}</p>
             </div>
-            ${maks > 0 ? R.ui.pall(alle) + R.ui.poengliste(alle) : ""}
+            ${rekord ? `<p class="ka-treff">${esc(rekord)}</p>` : ""}
+            ${maks > 0 && !sammen(sp) ? R.ui.pall(alle) + R.ui.poengliste(alle) : ""}
             ${likt.length ? `<p class="ka-treff">${esc(R.t("Helt likt: {ord}", { ord: R.ramsOpp(likt.map((l) => `«${l.ord}»`)) }))}</p>` : ""}
             ${R.ui.flereSpill({ antall: sp.antall })}
             ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "nytt"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;
@@ -597,13 +622,22 @@
           const forste = !sp.feiret;
           sp.ferdig = true;
           sp.feiret = true;
+          // The pair's record: only a game played to its end counts. (Kept before the screen is drawn again.)
+          if (forste && sammen(sp) && sp.logg.length >= sp.turer && sum(sp) > 0) {
+            const alle = parRekorder();
+            const forrige = Math.floor(Number(alle[parNokkel(sp)])) || 0;
+            sp.parRekord = { forrige, ny: sum(sp) > forrige };
+            if (sp.parRekord.ny) R.skriv("kassetten.par", Object.assign({}, alle, { [parNokkel(sp)]: sum(sp) }));
+            R.vis();
+          }
           glem();
           R.slippVaken();
           R.lagre();
           if (!forste) return;
           // («ferdig» in the numbers was counted at the first verdict, in «dom»; "slutt" is never sent.)
           R.statistikk("slutt", { spillere: sp.antall, turer: sp.logg.length, likt: sp.logg.filter((l) => l.p === 2).length });
-          R.kveld.registrer(rader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
+          // (Playing together gives no evening score.)
+          if (!sammen(sp)) R.kveld.registrer(rader(sp).map((r) => ({ i: r.i, poeng: r.poeng })));
           if (sp.poeng.some((p) => p > 0)) {
             R.lyd.fanfare();
             R.konfetti();
@@ -753,7 +787,7 @@
         if (!sp) return;
         const harPoeng = sp.poeng.some((p) => p > 0);
         const fortsatt = R.vakt();
-        const ja = await R.bekreft(R.t("Avslutte spillet?"), harPoeng ? R.t("Den med flest poeng så langt vinner.") : R.t("Ingen har fått poeng ennå."), R.t("Avslutt"), R.t("Spill videre"));
+        const ja = await R.bekreft(R.t("Avslutte spillet?"), harPoeng ? (sammen(sp) ? R.t("Bare fullførte spill teller som rekord.") : R.t("Den med flest poeng så langt vinner.")) : R.t("Ingen har fått poeng ennå."), R.t("Avslutt"), R.t("Spill videre"));
         if (!ja || !fortsatt() || S.spill !== sp) return;
         glem();
         if (!harPoeng) {

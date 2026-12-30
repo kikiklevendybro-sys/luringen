@@ -130,6 +130,7 @@ export default async function (t) {
   await t.sov(900);
   await t.bilde("slutt", true);
   const S = await t.tilstand();
+  t.sjekk(S.rekorder[S.spill.st.start] === S.spill.st.poeng && Object.keys(S.rekorder).length === 1, `Rekorden skal høre til startbrettet (${JSON.stringify(S.rekorder)}, start ${S.spill.st.start})`);
   t.sjekk(S.rekord > 0 && S.rekord === S.spill.st.poeng && S.lengst === 6 && S.sist && S.sist.brett === 6 && S.naadd === 6, `Rekord, lengst eller «sist» ble ikke lagret (${JSON.stringify({ rekord: S.rekord, lengst: S.lengst, naadd: S.naadd })})`);
   t.sjekk(!t.norsk || /brett klart/i.test(await t.tekst(".mu-resultat")), "Resultatet viser ikke hvor mange brett som ble klart");
   t.sjekk(await t.finnes('[data-h="del"]') && (await t.finnes(`.dokk a.lenke[href="${t.forside}"]`)), "Resultatet mangler «Del» eller «Alle spill»");

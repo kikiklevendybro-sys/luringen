@@ -5,7 +5,8 @@
    Én om gangen: one secret task per turn. The mimer holds the card on the hand-over screen to
    see it, starts the clock and mimes; the answer screen asks who guessed it. With two levels in
    play the card offers two tasks: the lighter one for one point, the harder one for two.
-   Alle mot alle: in Hurtigmim the mimer gets a point for every task the table guessed; in Én om
+   Alle mot alle: in Hurtigmim the mimer gets a point for every task the table guessed, and after the
+   turn the table picks its best guesser, who gets two (sp.gjetter, may be nobody); in Én om
    gangen the one who guessed first and the mimer get a point each.
    Lag mot lag: only the mimer's team guesses, and the team gets the points. */
 (function () {
@@ -114,7 +115,7 @@
   function modusTekst(S) {
     const o = S.oppsett;
     if (o.modus === "lag") return `${o.modusValgt ? "" : R.t("Dere er mange – da går det raskest med lag.") + " "}${R.t("Bare laget til mimeren gjetter, og poengene går til laget.")}`;
-    return o.form === "hurtig" ? R.t("Mimeren får ett poeng for hver oppgave de andre gjetter.") : R.t("Den som gjetter først, får ett poeng – og mimeren får ett.");
+    return o.form === "hurtig" ? R.t("Mimeren får ett poeng for hver oppgave de andre gjetter. Den som gjettet flest, får to.") : R.t("Den som gjetter først, får ett poeng – og mimeren får ett.");
   }
 
   // ---------- Tasks ----------
@@ -183,13 +184,15 @@
 
   // ---------- Points ----------
 
+  const BESTE_GJETTER = 2; // Hurtigmim, alle mot alle: points for the turn's best guesser
   // Who gets what for the turn on screen: [[index, points], …]. The points are counted when the
   // turn is left, so until then a wrong tap can be corrected.
   function turPluss(sp) {
     const m = mimer(sp);
     if (hurtig(sp)) {
       const n = sp.runde ? sp.runde.ord.filter((w) => w.s === 1).length : 0;
-      return n ? [[m, n]] : [];
+      if (!n) return [];
+      return sp.modus === "alle" && sp.gjetter != null ? [[m, n], [sp.gjetter, BESTE_GJETTER]] : [[m, n]];
     }
     if (sp.resultat !== "riktig") return [];
     const verdi = sp.verdi === 2 ? 2 : 1;
@@ -661,7 +664,7 @@
       steg: [
         [R.t("Ta mobilen"), R.t("Mimeren holder mobilen som et kort, så ingen andre ser oppgaven. Trykk start – da går klokka.")],
         [R.t("Mim så mange du rekker"), R.t("Hurtigmim: Trykk «Riktig» hver gang de andre gjetter oppgaven, eller «Pass» for å hoppe over. Neste oppgave kommer med en gang.")],
-        [R.t("Sjekk og tell"), R.t("Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir ett poeng.")],
+        [R.t("Sjekk og tell"), R.t("Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir mimeren ett poeng. Spiller dere alle mot alle, får den som gjettet flest, to poeng.")],
       ],
       tips: [
         R.t("Én om gangen: én oppgave per tur. Mimeren holder fingeren på kortet for å se den, og den som gjetter først, får like mange poeng som mimeren."),
@@ -1009,6 +1012,14 @@
                 )
                 .join("")}</ul>
             </section>
+            ${
+              sp.modus === "alle" && n > 0
+                ? `<section class="seksjon mi-hvem">
+                    <div class="seksjon-hode"><h2>${esc(R.t("Hvem gjettet flest?"))}</h2><span class="tall">${esc(R.t("+2 poeng"))}</span></div>
+                    ${R.ui.velgere("gjetter", Array.from({ length: sp.antall }, (_, i) => i).filter((i) => i !== m), sp.gjetter)}
+                  </section>`
+                : ""
+            }
             ${stilling(sp)}
             ${R.ui.dokk(
               R.ui.knapp(sisteTur(sp) ? R.t("Til kåringen") : R.t("Neste: {navn}", { navn: navn(sp, nesteMimer(sp)) }), "neste"),
@@ -1270,7 +1281,15 @@
       gjetter(el, e, S) {
         const sp = S.spill;
         const i = Number(el.dataset.v);
-        if (!sp || hurtig(sp) || sp.modus !== "alle" || sp.resultat !== "riktig" || !(i >= 0 && i < sp.antall) || i === mimer(sp)) return;
+        // Hurtigmim: the best guesser of the turn; a second tap takes it back.
+        if (sp && hurtig(sp)) {
+          if (sp.modus !== "alle" || !sp.runde || !sp.runde.ute || sp.talt === sp.tur || !(i >= 0 && i < sp.antall) || i === mimer(sp)) return;
+          sp.gjetter = sp.gjetter === i ? null : i;
+          R.lyd.pop();
+          R.vis();
+          return;
+        }
+        if (!sp || sp.modus !== "alle" || sp.resultat !== "riktig" || !(i >= 0 && i < sp.antall) || i === mimer(sp)) return;
         const forste = sp.gjetter == null;
         sp.gjetter = i;
         R.lyd.pop();

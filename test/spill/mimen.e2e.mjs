@@ -145,6 +145,13 @@ export default async function (t) {
   t.sjekk(/^\+4/.test(await h1()) && (await t.tilstand()).spill.runde.ord[2].s === 1, "Et trykk på en oppgave i sjekklista skal rette den");
   await t.klikk('.mi-ord[data-v="2"]');
   t.sjekk(/^\+3/.test(await h1()), "Et nytt trykk skal rette tilbake");
+  // The turn's best guesser gets two points; a second tap takes them back, and nobody has to be chosen
+  t.sjekk((await t.antall('.mi-hvem [data-h="gjetter"]')) === 2 && !(await t.finnes('.mi-hvem [data-h="gjetter"][data-v="0"]')), "«Hvem gjettet flest?» skal vise de to som ikke mimet");
+  await t.klikk('[data-h="gjetter"][data-v="2"]');
+  t.sjekk((await t.antall(".poengliste .pluss")) === 2 && (await t.tilstand()).spill.gjetter === 2, "Den beste gjetteren fikk ikke poeng");
+  await t.bilde("sjekk-gjetter", true);
+  await t.klikk('[data-h="gjetter"][data-v="2"]');
+  t.sjekk((await t.antall(".poengliste .pluss")) === 1 && (await t.tilstand()).spill.gjetter === null, "Et nytt trykk skal ta valget tilbake");
   t.sjekk((await t.tekst('[data-h="neste"]')).trim().endsWith("Testspiller B"), `Hovedknappen skal sende mobilen videre: «${await t.tekst('[data-h="neste"]')}»`);
   await t.klikk('[data-h="neste"]');
   await t.vent("document.querySelector('.gi-til')");

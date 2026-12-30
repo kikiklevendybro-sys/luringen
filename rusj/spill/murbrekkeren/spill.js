@@ -764,9 +764,11 @@
     if (sp.ferdig) return;
     sp.ferdig = true;
     const st = sp.st;
-    const gml = S.rekord || 0;
+    // One record per starting level: a late start gives more points per level.
+    const gml = S.rekorder[st.start] || 0;
     sp.resultat = { poeng: st.poeng, brett: st.brett, start: st.start, knust: st.knust, gml, nyRekord: st.poeng > gml && gml > 0, forste: !gml && st.poeng > 0 };
-    if (st.poeng > gml) S.rekord = st.poeng;
+    if (st.poeng > gml) S.rekorder[st.start] = st.poeng;
+    S.rekord = Math.max(S.rekord || 0, st.poeng); // the best of all (pages from before 30 December 2026 read it)
     S.lengst = Math.max(S.lengst || 1, st.brett);
     S.sist = { poeng: st.poeng, brett: st.brett };
     S.spilt = (S.spilt || 0) + 1;
@@ -984,10 +986,15 @@
     versjon: 1,
     pagar,
 
-    tilstand: () => ({ rekord: 0, lengst: 1, naadd: 1, valgt: 1, sist: null, spilt: 0, spill: null }),
+    tilstand: () => ({ rekord: 0, rekorder: {}, lengst: 1, naadd: 1, valgt: 1, sist: null, spilt: 0, spill: null }),
 
     lastet(S) {
       S.rekord = Number.isFinite(S.rekord) && S.rekord > 0 ? Math.floor(S.rekord) : 0;
+      // Until 30 December 2026 there was one record for every starting level. It is kept for level 1, where most start.
+      const r = S.rekorder && typeof S.rekorder === "object" && !Array.isArray(S.rekorder) ? S.rekorder : {};
+      S.rekorder = {};
+      for (let n = 1; n <= ANTALL; n++) if (Number.isFinite(r[n]) && r[n] > 0) S.rekorder[n] = Math.floor(r[n]);
+      if (S.rekord && !Object.keys(S.rekorder).length) S.rekorder[1] = S.rekord;
       S.lengst = Number.isInteger(S.lengst) && S.lengst > 0 && S.lengst < 1000 ? S.lengst : 1;
       S.naadd = Number.isInteger(S.naadd) ? Math.max(1, Math.min(ANTALL, S.naadd)) : 1;
       // Before December 2026 there were 12 levels, and clearing the last left naadd at 12. Such a
@@ -1037,7 +1044,9 @@
           const sp = S.spill;
           const aktiv = pagar(S);
           const linjer = [];
-          if (S.rekord) linjer.push(`<li><b>${esc(R.t("Rekord"))}</b> ${esc(R.tall(S.rekord))}</li>`);
+          // The record of the chosen level; a level without one shows the best there is, with its level.
+          const fra = S.rekorder[S.valgt] ? S.valgt : Number(Object.keys(S.rekorder).sort((a, b) => S.rekorder[b] - S.rekorder[a])[0]) || 0;
+          if (fra) linjer.push(`<li><b>${esc(fra > 1 || S.valgt > 1 ? R.t("Rekord fra brett {n}", { n: fra }) : R.t("Rekord"))}</b> ${esc(R.tall(S.rekorder[fra]))}</li>`);
           if (S.spilt) linjer.push(`<li><b>${esc(R.t("Lengst"))}</b> ${esc(brettTekst(S.lengst).toLowerCase())}</li>`);
           if (S.sist) linjer.push(`<li><b>${esc(R.t("Sist"))}</b> ${esc(R.flertall(S.sist.poeng, "poeng", "poeng"))}</li>`);
           const lenker = [S.naadd > 1 ? R.ui.lenke(R.t("Velg brett"), "velg") : "", R.ui.lenke(R.t("Slik spiller du"), "regler")].filter(Boolean);
@@ -1134,9 +1143,13 @@
           const linje = r.nyRekord
             ? R.t("Ny personlig rekord! Forrige: {n}.", { n: R.tall(r.gml) })
             : r.forste
-              ? R.t("Første runde – nå har du en rekord å slå!")
+              ? r.start > 1
+                ? R.t("Nå har du en rekord fra brett {n} å slå!", { n: r.start })
+                : R.t("Første runde – nå har du en rekord å slå!")
               : r.gml
-                ? R.t("Rekorden din er {n}.", { n: R.tall(Math.max(r.gml, r.poeng)) })
+                ? r.start > 1
+                  ? R.t("Rekorden din fra brett {brett} er {n}.", { brett: r.start, n: R.tall(Math.max(r.gml, r.poeng)) })
+                  : R.t("Rekorden din er {n}.", { n: R.tall(Math.max(r.gml, r.poeng)) })
                 : R.t("Prøv igjen – muren står der fortsatt.");
           const stor = r.nyRekord || klarte >= 3;
           return `

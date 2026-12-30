@@ -157,4 +157,34 @@ export default async function (t) {
   t.sjekk(kveld && kveld.spill.some((x) => x.id === "kassetten"), "Resultatet ble ikke lagt i «Kveldens gjeng»");
   stat = await hendelser();
   t.sjekk(!stat.includes("ferdig") && stat.filter((x) => x === "slutt").length === 1, `«Kåringen» skal melde «slutt» én gang, og ikke «ferdig» (${stat.join(", ")})`);
+
+  // ---------- Two players: together, against their own record ----------
+  await t.start({ navn: ["Testspiller A", "Testspiller B"] });
+  await t.klikk('[data-h="nytt"]');
+  await t.klikk('[data-h="runder"][data-v="1"]');
+  await t.klikk('[data-h="start"]');
+  for (const [tur, dom] of [[0, "likt"], [1, "nesten"]]) {
+    await t.vent("document.querySelector('[data-h=\"se-ord\"]')");
+    await t.klikk('[data-h="se-ord"]');
+    await taOpp(t, "ta-a");
+    await t.vent("document.querySelector('[data-h=\"til-hermer\"]')", 6000);
+    await t.klikk('[data-h="til-hermer"]');
+    await t.vent("document.querySelector('[data-h=\"ta-b\"]')");
+    await taOpp(t, "ta-b");
+    await t.vent("document.querySelector('[data-h=\"vis-ord\"]')", 6000);
+    await t.klikk('[data-h="vis-ord"]');
+    await t.klikk(`[data-h="dom"][data-v="${dom}"]`);
+    await t.vent("document.querySelector('.ka-resultat')");
+    t.sjekk((await t.finnes(".ka-sum")) && !(await t.finnes(".poengliste")), `To spillere, tur ${tur + 1}: skal vise felles sum, ikke to like poenglinjer`);
+    if (tur === 0) await t.bilde("to-poeng", true);
+    await t.klikk('[data-h="neste-tur"]');
+  }
+  await t.vent("document.querySelector('.skjerm-slutt .banner')");
+  await t.sov(400);
+  await t.bilde("to-slutt", true);
+  s = await t.tilstand();
+  t.sjekk(s.spill.parRekord && s.spill.parRekord.ny && s.spill.parRekord.forrige === 0, `Første spill for to ga ikke rekord: ${JSON.stringify(s.spill.parRekord)}`);
+  t.sjekk(!(await t.finnes(".pall")) && !(await t.finnes(".poengliste")) && (await t.tekst("#skjerm h1")).includes("3"), "Kåringen for to skal vise summen 3 uten pall");
+  const par = await t.js(`JSON.parse(localStorage.getItem("${t.nokkel("kassetten.par")}") || "null")`);
+  t.sjekk(par && Object.values(par)[0] === 3, `Rekorden for to ble ikke lagret: ${JSON.stringify(par)}`);
 }

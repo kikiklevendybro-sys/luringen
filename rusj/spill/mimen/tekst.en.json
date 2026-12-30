@@ -12,7 +12,7 @@
   "{turer} · ca. {n} min": "{turer} · about {n} min",
   "Dere er mange – da går det raskest med lag.": "There are lots of you – teams are quickest.",
   "Bare laget til mimeren gjetter, og poengene går til laget.": "Only the actor's team guesses, and the points go to the team.",
-  "Mimeren får ett poeng for hver oppgave de andre gjetter.": "The actor gets a point for every card the others guess.",
+  "Mimeren får ett poeng for hver oppgave de andre gjetter. Den som gjettet flest, får to.": "The actor gets a point for every card the others guess. Whoever guessed the most gets two.",
   "Den som gjetter først, får ett poeng – og mimeren får ett.": "Whoever guesses first gets a point – and so does the actor.",
   "{n} s": "{n} s",
   "raskeste gjetning": "fastest guess",
@@ -54,7 +54,7 @@
   "Mim så mange du rekker": "Act out as many as you can",
   "Hurtigmim: Trykk «Riktig» hver gang de andre gjetter oppgaven, eller «Pass» for å hoppe over. Neste oppgave kommer med en gang.": "Speed charades: tap ‘Got it’ every time the others guess the card, or ‘Pass’ to skip it. The next card comes straight away.",
   "Sjekk og tell": "Check and count",
-  "Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir ett poeng.": "When time's up, you see the list. Tap a card to correct it. Every card guessed scores a point.",
+  "Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir mimeren ett poeng. Spiller dere alle mot alle, får den som gjettet flest, to poeng.": "When time's up, you see the list. Tap a card to correct it. Every card guessed scores a point for the actor. If you're not playing in teams, whoever guessed the most gets two points.",
   "Én om gangen: én oppgave per tur. Mimeren holder fingeren på kortet for å se den, og den som gjetter først, får like mange poeng som mimeren.": "One at a time: one card per turn. The actor holds a finger on the card to see it, and whoever guesses first scores as many points as the actor.",
   "På middels og vanskelig får mimeren to oppgaver å velge mellom i «Én om gangen». Den vanskeligste gir to poeng.": "On medium and hard, the actor gets two cards to choose from in ‘One at a time’. The harder one is worth two points.",
   "Vis hvor mange ord det er med fingrene. Klapp på armen for å vise hvilket ord du er på.": "Show how many words it is with your fingers. Tap your arm to show which word you're on.",
@@ -170,5 +170,7 @@
   "tur|turer": { "one": "turn", "other": "turns" },
   "oppgave|oppgaver": { "one": "card", "other": "cards" },
   "riktig gjetning|riktige gjetninger": { "one": "correct guess", "other": "correct guesses" },
-  "riktig|riktige": { "one": "correct", "other": "correct" }
+  "riktig|riktige": { "one": "correct", "other": "correct" },
+  "Hvem gjettet flest?": "Who guessed the most?",
+  "+2 poeng": "+2 points"
 }

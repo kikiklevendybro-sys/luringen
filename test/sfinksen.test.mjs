@@ -116,3 +116,17 @@ test("hver gåte: et spørsmål, et kort svar og kanskje en forklaring; ingen do
       }
   }
 });
+
+test("på nett: svar som er feil, står ikke i lista over svar som teller", () => {
+  const FEIL = {
+    nb: { "En hare": "kanin", "En kylling": "høne", "Et trafikklys": "gangfelt", "En bie": "humle", "En trapp": "rulletrapp", Blad: "rygg", Lys: "luft" },
+    en: { "A mountain hare": "rabbit", "An octopus": "squid", "You can't": "last", Light: "air" },
+    da: { "En snehare": "kanin", "En kylling": "høne", "En trappe": "rulletrappe", Lys: "luft" },
+  };
+  for (const [sprak, par] of Object.entries(FEIL))
+    for (const [svar, feil] of Object.entries(par)) {
+      const kort = DATA[sprak].pakker.flatMap((p) => p.kort).filter((k) => k.a === svar);
+      assert.ok(kort.length, `${sprak}: fant ikke «${svar}»`);
+      for (const k of kort) assert.ok(!(k.x || []).includes(feil), `${sprak}: «${feil}» godtas for «${svar}»`);
+    }
+});

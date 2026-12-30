@@ -32,7 +32,7 @@
     "tittel": "Nisseværkstedet",
     "kos": { "tittel": "Tegnestafet", "min": 10, "tekst": "Alle tegner på det samme papir. Den første tegner hovedet på en nisse, folder papiret, så tegningen er skjult, og sender det videre. Den næste tegner kroppen, den sidste benene. Fold det ud – sikken en nisse! Lav én til, så alle får lov at starte.", "smaa": "De mindste farvelægger den færdige nisse." },
     "prat": { "t": "Hvad er den fineste gave, du har fået, som nogen har lavet selv?", "f": "Hvad gjorde den så fin?" },
-    "bonus": { "type": "quiz", "tekst": "Hvad sætter mange op på loftet til nissen juleaften?", "valg": ["Mælk og småkager", "En skål risengrød", "En gulerod"], "riktig": 1, "fakta": "Risengrød med en klat smør! Ellers bliver nissen sur – og laver ballade resten af året." },
+    "bonus": { "type": "quiz", "tekst": "Hvad sætter mange op på loftet til nissen juleaften?", "valg": ["En skål risengrød", "Mælk og småkager", "En gulerod"], "riktig": 0, "fakta": "Risengrød med en klat smør! Ellers bliver nissen sur – og laver ballade resten af året." },
     "spill": { "id": "kunstneren", "tekst": "Mere tegning: Kunstneren. Én tegner, resten gætter i kor – eller send tegningerne rundt om bordet i Hviskelegen. Skæve rensdyr er de bedste.", "figur": "Hej, jeg er Kunstneren! Jeg tegner aldrig forkert – kun kunst. Tegn med fingeren, så gætter de andre. Jo skævere nisse, jo bedre!" },
     "klasse": {
       "prat": { "t": "Hvis du var nisse på julemandens værksted, hvad ville du så opfinde?", "f": "Hvem skulle have den første?" }
@@ -44,7 +44,7 @@
     "kos": { "tittel": "Flet julehjerter", "min": 15, "tekst": "Klip glanspapir i to farver, og flet julehjerter sammen. Hjælp hinanden – det er lettere med fire hænder, og det er helt okay, hvis det første bliver skævt. Hæng dem på træet eller i vinduet, og flet ét ekstra til nogen, I holder af.", "smaa": "De mindste vælger farver og pynter hjertet med klistermærker." },
     "snill": { "tittel": "Send et hjerte", "tekst": "Send hjertet eller en tegning til bedsteforældre, en moster eller en nabo – med posten, eller tag et billede og send det. Skriv én sætning: hvorfor I tænkte på netop dem." },
     "prat": { "t": "Hvem tænker du på, når du tænker på jul?", "f": "Hvad ville du sige til den person lige nu?" },
-    "bonus": { "type": "quiz", "tekst": "Hvem flettede et af de ældste julehjerter, vi kender?", "valg": ["H.C. Andersen", "Christian 4.", "Karen Blixen"], "riktig": 0, "fakta": "Eventyrdigteren flettede hjerter i papir – et af dem kan stadig ses i Odense." },
+    "bonus": { "type": "quiz", "tekst": "Hvem flettede et af de ældste julehjerter, vi kender?", "valg": ["Christian 4.", "Karen Blixen", "H.C. Andersen"], "riktig": 2, "fakta": "Eventyrdigteren flettede hjerter i papir – et af dem kan stadig ses i Odense." },
     "spill": { "id": "elefanten", "tekst": "Elefanten med julebilleder: Vend to og to kort, og find ens par. Spil på hold – de mindste og de største sammen. Vælg temaet »Jul«.", "figur": "Hej, jeg er Elefanten, og jeg glemmer aldrig noget! Næsten aldrig. Vend to kort, og find to ens julekugler – jeg hepper på de mindste." },
     "venner": {
       "snill": { "tittel": "Send et hjerte", "tekst": "Send en julehilsen til en ven, I ikke har talt med længe – et billede af hjertet og én sætning om et minde, I har sammen." },
@@ -61,7 +61,7 @@
     "tittel": "Pebernøddedagen",
     "kos": { "tittel": "Pebernødder", "min": 15, "tekst": "Rør en pebernøddedej – eller køb en færdig – og rul små kugler sammen. Alle ruller mindst ti. Mens de bager, dufter hele huset af jul. Spis de første lune, og gem en pose til nogen andre.", "smaa": "De mindste ruller kugler og tæller dem." },
     "prat": { "t": "Hvilken duft minder dig mest om jul?", "f": "Hvor var du, første gang du lagde mærke til den?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken af disse er IKKE en klassisk dansk julesmåkage?", "valg": ["Vaniljekranse", "Brunkager", "Kanelsnegle"], "riktig": 2, "fakta": "Vaniljekranse, brunkager og pebernødder hører julen til – kanelsnegle spiser vi hele året!" },
+    "bonus": { "type": "quiz", "tekst": "Hvilken af disse er IKKE en klassisk dansk julesmåkage?", "valg": ["Kanelsnegle", "Vaniljekranse", "Brunkager"], "riktig": 0, "fakta": "Vaniljekranse, brunkager og pebernødder hører julen til – kanelsnegle spiser vi hele året!" },
     "spill": { "id": "vinglepetter", "hash": "jul", "tekst": "Mens pebernødderne bager: Vingleren med julebunken. »Hvad vil du helst?« – alle vælger på samme tid og fortæller hvorfor.", "figur": "Hmm … skal jeg … eller skal jeg …? Hej, jeg er Vingleren, og jeg kan aldrig bestemme mig. Hjælp mig: Hvad vil I helst?" },
     "klasse": {
       "kos": { "tittel": "Småkageudstilling", "min": 15, "tekst": "Har I et køkken, pynter I færdige småkager sammen. Ellers: Tegn den mærkeligste peberkagemand, I kan forestille jer, på brunt papir, klip den ud, og hæng dem alle op som en udstilling." },
@@ -100,7 +100,7 @@
     "kos": { "tittel": "Et takkebrev til julemanden", "min": 10, "tekst": "Skriv et brev til julemanden sammen – men ikke en ønskeseddel. Skriv, hvad I er glade for i år, og hvad I ønsker for andre. Alle siger mindst én sætning.", "smaa": "De mindste tegner noget, de er glade for." },
     "snill": { "tittel": "Ring til en, I savner", "tekst": "Ring eller videoring til nogen, I savner – bedsteforældre, en ven, der er flyttet, en gammel nabo. Alle siger hej og fortæller én ting fra december indtil nu." },
     "prat": { "t": "Hvem har betydet meget for dig i år?", "f": "Har du fortalt dem det?" },
-    "bonus": { "type": "quiz", "tekst": "Hvor bor julemanden ifølge mange danske børn?", "valg": ["I Grønland", "I Spanien", "På Bornholm"], "riktig": 0, "fakta": "Mange danske børn sender breve til julemanden i Grønland – og nogle får endda svar." },
+    "bonus": { "type": "quiz", "tekst": "Hvor bor julemanden ifølge mange danske børn?", "valg": ["I Spanien", "I Grønland", "På Bornholm"], "riktig": 1, "fakta": "Mange danske børn sender breve til julemanden i Grønland – og nogle får endda svar." },
     "spill": { "id": "tankeleseren", "tekst": "Tankelæseren i juleudgaven: Er I på bølgelængde? Fra »dårlig julegave« til »perfekt julegave« – hvor rammer hintet? Vælg »Jul«.", "figur": "Jeg ved, hvad du tænker … næsten. Hej, jeg er Tankelæseren! Giv ét hint, så prøver de andre at læse dine tanker. Er I på julebølgelængde?" },
     "klasse": {
       "snill": { "tittel": "Et tak til nogen", "tekst": "Skriv et kort sammen til en, der arbejder på skolen, eller til et plejehjem i nærheden. Alle skriver eller tegner én ting på kortet." },
@@ -112,7 +112,7 @@
     "tittel": "Stjerneaften",
     "kos": { "tittel": "Stjernehimmel i stuen", "min": 10, "tekst": "Klip en stor papirstjerne til vinduet. Sluk så lyset, læg jer på gulvet, og lav en stjernehimmel i loftet med lommelygter. Find på navne til jeres egne stjernebilleder!", "smaa": "De mindste styrer lommelygten og bestemmer, hvor stjernerne skal være." },
     "prat": { "t": "Hvis du kunne ønske én ting for hele verden i julen, hvad skulle det så være?", "f": "Hvad kan vi gøre for at komme lidt tættere på det?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken stjerne er den klareste på nattehimlen?", "valg": ["Sirius", "Nordstjernen", "Vega"], "riktig": 0, "fakta": "Sirius er klarest. Nordstjernen er det ikke – men den står næsten helt stille over Nordpolen." },
+    "bonus": { "type": "quiz", "tekst": "Hvilken stjerne er den klareste på nattehimlen?", "valg": ["Nordstjernen", "Vega", "Sirius"], "riktig": 2, "fakta": "Sirius er klarest. Nordstjernen er det ikke – men den står næsten helt stille over Nordpolen." },
     "spill": { "id": "lognhalsen", "tekst": "Løgnhalsen med julehistorier: Fortæl tre ting fra en jul – to sande og én opdigtet. Kan de andre afsløre dig? Vælg temaet »Jul«.", "figur": "Jeg har aldrig løjet i hele mit liv! … Det var løgn. Hej, jeg er Løgnhalsen! Fortæl to sande julehistorier og én opdigtet – så ser vi, hvem der afslører dig." },
     "klasse": {
       "spill": { "id": "hviskeren", "tekst": "Hviskeren i grupper: Én gætter ordet, de andre giver ét hint hver – men ens hints bliver streget ud! Samarbejd, og tæl, hvor mange I klarer.", "figur": "Psst … hej, jeg er Hviskeren. Ét hint hver – men aldrig det samme som sidemanden! Hvisk klogt, så klarer I det sammen." }
@@ -134,7 +134,7 @@
     "tittel": "Køkkenkoncert",
     "kos": { "tittel": "Julekoncert med grydelåg", "min": 10, "tekst": "Lav instrumenter af det, I kan finde: grydelåg, ris i en dåse, skeer mod et glas. Vælg en julesang, alle kan, og spil og syng sammen. Jo mere falsk, jo bedre!", "smaa": "De mindste er dirigenter og bestemmer, hvornår alle spiller hurtigt og langsomt." },
     "prat": { "t": "Hvilken julesang får dig i godt humør?", "f": "Hvad er det ved lige den sang?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken sang synger mange, når kæden løber gennem hele huset juleaften?", "valg": ["Nu er det jul igen", "Højt fra træets grønne top", "Et barn er født i Betlehem"], "riktig": 0, "fakta": "Først går man stille rundt om juletræet – så tager »Nu er det jul igen« fart, og kæden løber gennem stuer, køkken og gang!" },
+    "bonus": { "type": "quiz", "tekst": "Hvilken sang synger mange, når kæden løber gennem hele huset juleaften?", "valg": ["Højt fra træets grønne top", "Et barn er født i Betlehem", "Nu er det jul igen"], "riktig": 2, "fakta": "Først går man stille rundt om juletræet – så tager »Nu er det jul igen« fart, og kæden løber gennem stuer, køkken og gang!" },
     "spill": { "id": "sauen", "tekst": "Fåret i juleudgaven: Svar det samme som flokken. »Noget, man spiser juleaften« – hvad skriver de fleste? Vælg »Jul«.", "figur": "Mææææ! Hej, jeg er Fåret. Jeg tænker præcis som flokken – og det skal I også. Svar det samme som de andre, så står ingen alene ude i sneen." },
     "klasse": {
       "kos": { "tittel": "Klasseorkester", "min": 10, "tekst": "Lav instrumenter af det, der er i lokalet: blyanter mod bordet, papir, der rasler, klap. Vælg en julesang, alle kan, og spil den sammen – først langsomt, så hurtigt." },
@@ -146,7 +146,7 @@
     "tittel": "Peberkagebyen",
     "kos": { "tittel": "Vores egen peberkageby", "min": 15, "tekst": "Byg et peberkagehus – eller en hel lille by af kagestykker, kiks og glasur. Alle bygger deres egen del: et hus, en butik, et træ, en kirke. Sæt byen sammen til sidst.", "smaa": "De mindste pynter tagene med krymmel og slik." },
     "prat": { "t": "Hvad er noget sødt, du har set nogen her gøre for nylig?", "f": "Hvordan var det at se?" },
-    "bonus": { "type": "quiz", "tekst": "Hvad er en kravlenisse?", "valg": ["En papnisse, der kravler på gardiner og lamper", "En nisse, der kravler i sneen", "En slags småkage"], "riktig": 0, "fakta": "Kravlenisser klippes ud af pap og hænger og kravler overalt i danske hjem i hele december." },
+    "bonus": { "type": "quiz", "tekst": "Hvad er en kravlenisse?", "valg": ["En nisse, der kravler i sneen", "En papnisse, der kravler på gardiner og lamper", "En slags småkage"], "riktig": 1, "fakta": "Kravlenisser klippes ud af pap og hænger og kravler overalt i danske hjem i hele december." },
     "spill": { "id": "pekefingeren", "hash": "jul", "tekst": "Pegefingeren med julebunken: »Hvem er mest tilbøjelig til at …« – tæl ned, og alle peger på samme tid. Søde svar og masser af grin!", "figur": "Der! Og der! Hej, jeg er Pegefingeren. Jeg peger altid – men aldrig ondt. Hvem spiser mest af peberkagebyen inden jul? Tæl ned … og peg!" },
     "klasse": {
       "kos": { "tittel": "Klassens peberkageby", "min": 15, "tekst": "Alle klipper et hus ud af brunt papir og pynter det med hvidt kridt eller tusch. Sæt husene sammen til en by på væggen – med gader, træer og et tog." },
@@ -219,7 +219,7 @@
     "kos": { "tittel": "Julekortværksted", "min": 15, "tekst": "Lav julekort sammen: fold, tegn, klip og lim. Skriv en hilsen indeni. Lav mindst ét kort ekstra – til en, der måske er alene i julen.", "smaa": "De mindste tegner, de største skriver." },
     "snill": { "tittel": "Et kort til en, der er alene", "tekst": "Giv kortet til en nabo, der bor alene, eller send det til et plejehjem i nærheden. Mange får næsten ingen post i december – ét kort kan lyse en hel uge op." },
     "prat": { "t": "Hvordan kan vi gøre julen lidt bedre for nogen andre i år?", "f": "Hvem kunne have mest brug for det?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilket rensdyr har rød næse i den kendte sang?", "valg": ["Rudolf", "Komet", "Lynet"], "riktig": 0, "fakta": "Rudolf blev fundet på i en børnebog i 1939. Sangen kom ti år senere." },
+    "bonus": { "type": "quiz", "tekst": "Hvilket rensdyr har rød næse i den kendte sang?", "valg": ["Komet", "Rudolf", "Lynet"], "riktig": 1, "fakta": "Rudolf blev fundet på i en børnebog i 1939. Sangen kom ti år senere." },
     "spill": { "id": "spionen", "tekst": "Spionen med julesteder: Alle ved, at I er på julemarkedet – undtagen spionen. Stil snedige spørgsmål, og find spionen! Vælg »Jul«.", "figur": "… jeg er her ikke. Du har ikke set mig. Hej, jeg er Spionen. Alle ved, hvor vi er – undtagen én. Stil snedige spørgsmål, og lad ikke spionen gætte stedet!" },
     "klasse": {
       "snill": { "tittel": "Kort til et plejehjem", "tekst": "Lav julekort til et plejehjem eller en børnehave i nærheden. Alle laver ét. Spørg læreren, om I kan aflevere dem samlet – måske kan I synge en sang også?" }
@@ -230,7 +230,7 @@
     "tittel": "Juleduft",
     "kos": { "tittel": "Appelsiner med nelliker", "min": 15, "tekst": "Stik nelliker i appelsiner eller klementiner i mønstre – hjerter, stjerner, spiraler. Læg dem i en skål, eller hæng dem op med bånd. Huset dufter af jul i ugevis.", "smaa": "De mindste laver huller med en tandstik først, så går det lettere." },
     "prat": { "t": "Hvad er det bedste, du har oplevet i år?", "f": "Hvem var med dig?" },
-    "bonus": { "type": "quiz", "tekst": "Hvad gemmer man i risalamanden juleaften?", "valg": ["En hel mandel", "En mønt", "En rosin"], "riktig": 0, "fakta": "Den, der finder mandlen, får mandelgaven – og det gælder om at skjule den længe!" },
+    "bonus": { "type": "quiz", "tekst": "Hvad gemmer man i risalamanden juleaften?", "valg": ["En mønt", "En rosin", "En hel mandel"], "riktig": 2, "fakta": "Den, der finder mandlen, får mandelgaven – og det gælder om at skjule den længe!" },
     "spill": { "id": "skravla", "hash": "jul", "tekst": "Snakketøjet med juleord: Hold mod hold – forklar »kalenderlys« uden at sige ordet. Først i mål vinder.", "figur": "Bla, bla, bla – hej, jeg er Snakketøjet! Jeg kan snakke om alt i hele verden. Forklar juleordet uden at sige det, så kommer jeres hold først i mål!" },
     "klasse": {
       "prat": { "t": "Hvad er det bedste, der er sket i klassen i år?", "f": "Hvad vil du gerne, at vi gør igen?" }
@@ -269,7 +269,7 @@
     "kos": { "tittel": "Lygter til årets korteste dag", "min": 15, "tekst": "Lav lygter af syltetøjsglas med silkepapir eller tegninger udenom. Sæt et fyrfadslys i, sluk loftslyset, og hold en lille lysfest. Fra i morgen bliver dagene længere igen!", "smaa": "De mindste limer silkepapir på – brug batterilys hos de allermindste." },
     "snill": { "tittel": "En julegave til fuglene", "tekst": "Hæng en mejsebolle op, eller sæt et juleneg ud til fuglene. Se, hvem der kommer på besøg i morgen – og giv dem navne." },
     "prat": { "t": "Hvad gør dig glad, når det er mørkt og koldt udenfor?", "f": "Hvordan kan vi få mere af det i vinter?" },
-    "bonus": { "type": "quiz", "tekst": "Omkring den 21. december har vi årets korteste dag. Hvad hedder den?", "valg": ["Jævndøgn", "Vintersolhverv", "Sankthans"], "riktig": 1, "fakta": "Efter vintersolhverv bliver dagene lidt længere igen. Solen er på vej tilbage!" },
+    "bonus": { "type": "quiz", "tekst": "Omkring den 21. december har vi årets korteste dag. Hvad hedder den?", "valg": ["Jævndøgn", "Sankthans", "Vintersolhverv"], "riktig": 2, "fakta": "Efter vintersolhverv bliver dagene lidt længere igen. Solen er på vej tilbage!" },
     "spill": { "id": "smilefjeset", "tekst": "Smilefjæset: Nogle få emojier gemmer en ting, et sted eller en sang. Gæt sammen – bunken med sange har også julesange!", "figur": "😄! Hej, jeg er Smilefjæset. Jeg taler kun emoji. 🎄 + 🧦 – hvad står der? Gæt sammen, så smiler jeg endnu bredere!" }
   },
   {

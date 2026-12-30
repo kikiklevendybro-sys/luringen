@@ -88,5 +88,21 @@
   "{n} poeng!|{n} poeng!": {
     "one": "{n} point!",
     "other": "{n} point!"
-  }
+  },
+  "{n} av {av} poeng": "{n} af {av} point",
+  "Er dere bare to, spiller dere sammen og prøver å slå deres egen rekord.": "Er I kun to, spiller I sammen og prøver at slå jeres egen rekord.",
+  "Helt likt! Dere får 2 poeng.": "Helt ens! I får 2 point.",
+  "Nesten! Dere får 1 poeng.": "Næsten! I får 1 point.",
+  "Sammen har dere {sum}.": "Sammen har I {sum}.",
+  "Se hvordan det gikk": "Se, hvordan det gik",
+  "Ny rekord!": "Ny rekord!",
+  "Dere to sammen": "Jer to sammen",
+  "Alt satt!": "Alt sad lige i skabet!",
+  "Sterkt samarbeid!": "Stærkt samarbejde!",
+  "Baklengs er vanskelig. Prøv igjen!": "Baglæns er svært. Prøv igen!",
+  "Den gamle rekorden var {n}.": "Den gamle rekord var {n}.",
+  "Rekorden deres er {n}.": "Jeres rekord er {n}.",
+  "Nå har dere en rekord å slå!": "Nu har I en rekord at slå!",
+  "Bare fullførte spill teller som rekord.": "Kun færdige spil tæller som rekord.",
+  "Dere to spiller sammen mot deres egen rekord.": "I to spiller sammen mod jeres egen rekord."
 }

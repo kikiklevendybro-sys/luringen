@@ -156,6 +156,9 @@
     const best = Math.max(...sp.poeng);
     return best > 0 ? sp.poeng.map((p, i) => (p === best ? i : -1)).filter((i) => i >= 0) : [];
   };
+  // Two players in «alle mot alle» always score alike, so they play together: one sum, against the
+  // pair's own record on this phone (one per number of rounds).
+  const sammen = (sp) => sp.modus === "par" && sp.n === 2;
   const besteTur = (sp) => sp.logg.reduce((a, l) => (l.riktige > 0 && (!a || l.riktige > a.riktige) ? l : a), null);
 
   // ---------- The music: patterns (pure) ----------
@@ -612,6 +615,11 @@
     if (n > lesRekord()) R.skriv("leppeleseren.rekord", { beste: n });
   }
 
+  const parRekorder = () => {
+    const r = R.les("leppeleseren.par", {});
+    return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+  };
+
   // ---------- Music on/off ----------
   const musikkPa = (S) => S.musikk !== false;
   function startMusikk(S) {
@@ -698,7 +706,15 @@
     feire = true;
     R.slippVaken();
     R.statistikk("ferdig", { modus: sp.modus, deltakere: sp.n, turer: sp.logg.length, riktige: sp.logg.reduce((s, l) => s + l.riktige, 0) });
-    if (sp.logg.length) R.kveld.registrer(rader(sp).map((r) => (sp.modus === "lag" ? { lag: r.lag, poeng: r.poeng } : { i: r.i, poeng: r.poeng })));
+    if (sammen(sp)) {
+      // Only a game played to its last turn sets the pair's record; no evening score for playing together.
+      if (sp.logg.length >= sp.turer && sp.poeng[0] > 0) {
+        const alle = parRekorder();
+        const forrige = Math.floor(Number(alle[sp.runder])) || 0;
+        sp.parRekord = { forrige, ny: sp.poeng[0] > forrige };
+        if (sp.parRekord.ny) R.skriv("leppeleseren.par", Object.assign({}, alle, { [sp.runder]: sp.poeng[0] }));
+      }
+    } else if (sp.logg.length) R.kveld.registrer(rader(sp).map((r) => (sp.modus === "lag" ? { lag: r.lag, poeng: r.poeng } : { i: r.i, poeng: r.poeng })));
   }
 
   // ---------- Pieces ----------
@@ -794,6 +810,7 @@
         [R.t("Bytt roller"), R.t("Alle mot alle: Leseren og lytteren får ett poeng hver for hver frase. Så blir lytteren leser for nestemann. Lag mot lag: laget får poengene, og dere bytter selv på hvem som leser.")],
       ],
       tips: [
+        R.t("Er dere bare to, spiller dere sammen og prøver å slå deres egen rekord."),
         R.t("Start med lav lyd og skru opp til lytteren ikke hører stemmen din – ikke mer."),
         R.t("Legg mobilen mellom dere med skjermen mot leseren."),
         R.t("Sa noen nesten riktig? Dere bestemmer selv hva som er godt nok."),
@@ -861,7 +878,7 @@
                 S.modus,
               )}
             </section>
-            ${S.modus === "par" ? R.ui.spillere({ min: MIN, max: MAKS, hjelp: R.t("Hver leser leser for nestemann på lista.") }) : lag}
+            ${S.modus === "par" ? R.ui.spillere({ min: MIN, max: MAKS, hjelp: S.antall === 2 ? R.t("Dere to spiller sammen mot deres egen rekord.") : R.t("Hver leser leser for nestemann på lista.") }) : lag}
             <section class="seksjon">
               <h2>${esc(R.t("Runder"))}</h2>
               ${R.ui.seg("runder", RUNDER[S.modus].map((r) => [r, String(r)]), runderNa(S), { etikett: R.t("Antall runder") })}
@@ -987,6 +1004,7 @@
           const n = riktige(sp);
           const hvem = sp.modus === "lag" ? R.t("{lag} fikk", { lag: R.lagNavn(lagNa(sp)) }) : R.t("{leser} og {lytter} fikk", { leser: R.navn(leser(sp)), lytter: R.navn(lytter(sp)) });
           const rekord = lesRekord();
+          const sumNa = rader(sp, true)[0].poeng; // (two players: their sum so far)
           const nesteTekst = sisteTur(sp)
             ? R.t("Til kåringen")
             : sp.modus === "lag"
@@ -997,7 +1015,7 @@
               <div class="stempel-sted"><p class="stempel rosa" aria-hidden="true">${esc(R.t("Tiden er ute!"))}</p></div>
               <p class="etikett">${esc(hvem)}</p>
               <h1 id="skjerm-tittel"><b>${n > 0 ? "+" : ""}${n}</b> ${esc(R.t("poeng|poeng", { n }))}</h1>
-              ${sp.modus === "par" && n ? `<p class="lp-dom">${esc(R.t("Til hver av dere."))}</p>` : ""}
+              ${sp.modus === "par" && n && !sammen(sp) ? `<p class="lp-dom">${esc(R.t("Til hver av dere."))}</p>` : ""}
               ${rekord > 0 && n > rekord ? `<p class="lp-dom rekord">${esc(R.t("Ny rekord! Den gamle var {n}.", { n: rekord }))}</p>` : ""}
             </div>
             <section class="seksjon">
@@ -1010,7 +1028,9 @@
                 )
                 .join("")}</ul>
             </section>
-            <section class="seksjon"><div class="seksjon-hode"><h2>${esc(R.t("Stillingen"))}</h2></div>${R.ui.poengliste(rader(sp, true))}</section>
+            <section class="seksjon"><div class="seksjon-hode"><h2>${esc(R.t("Stillingen"))}</h2></div>${
+              sammen(sp) ? `<p class="lp-sum">${esc(R.t("Sammen har dere {poeng}.", { poeng: R.flertall(sumNa, "poeng", "poeng") }))}</p>` : R.ui.poengliste(rader(sp, true))
+            }</section>
             ${R.ui.dokk(R.ui.knapp(nesteTekst, "neste"), R.ui.lenkerad(sisteTur(sp) ? "" : R.ui.lenke(R.t("Avslutt"), "avslutt")))}`;
         },
         inn(S) {
@@ -1034,7 +1054,11 @@
           const best = besteTur(sp);
           const banner = topp.length
             ? R.ui.banner({
-                tittel: R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(topp.map((i) => navn(sp, i))), n: topp.length }),
+                tittel: sammen(sp)
+                  ? sp.parRekord && sp.parRekord.ny && sp.parRekord.forrige
+                    ? R.t("Ny rekord!")
+                    : R.t("Bra jobba sammen!")
+                  : R.t("{navn} vinner!|{navn} vinner!", { navn: R.ramsOpp(topp.map((i) => navn(sp, i))), n: topp.length }),
                 tekst: R.t("{poeng} etter {turer}", { poeng: R.flertall(sp.poeng[topp[0]], "poeng", "poeng"), turer: R.flertall(sp.logg.length, "tur", "turer") }),
                 klasse: "aksent",
               })
@@ -1044,10 +1068,13 @@
               ? R.t("Beste tur: {lag} med {n}.", { lag: R.lagNavn(best.lag), n: R.flertall(best.riktige, "riktig", "riktige") })
               : R.t("Beste par: {leser} og {lytter} med {n}.", { leser: R.navn(best.leser), lytter: R.navn(best.lytter), n: R.flertall(best.riktige, "riktig", "riktige") })
             : "";
+          const pr = sammen(sp) ? sp.parRekord : null;
+          const rekordLinje = !pr ? "" : pr.forrige ? (pr.ny ? R.t("Den gamle rekorden var {n}.", { n: pr.forrige }) : R.t("Rekorden deres er {n}.", { n: pr.forrige })) : R.t("Nå har dere en rekord å slå!");
           return `
             ${banner}
-            ${topp.length ? R.ui.pall(rader(sp)) : ""}
-            ${sp.logg.length ? R.ui.poengliste(rader(sp)) : ""}
+            ${rekordLinje ? `<p class="lp-sum">${esc(rekordLinje)}</p>` : ""}
+            ${topp.length && !sammen(sp) ? R.ui.pall(rader(sp)) : ""}
+            ${sp.logg.length && !sammen(sp) ? R.ui.poengliste(rader(sp)) : ""}
             ${bestLinje ? `<p class="papirboks lp-best">👄 ${esc(bestLinje)}</p>` : ""}
             ${R.ui.flereSpill({ antall: sp.modus === "lag" ? sp.n * 2 : sp.n })}
             ${R.ui.dokk(R.ui.knapp(R.t("Spill igjen"), "igjen"), R.ui.lenkerad(R.ui.lenke(R.t("Endre oppsett"), "endre"), `<a class="lenke" href="${R.forside}">${esc(R.t("Alle spill"))}</a>`))}`;

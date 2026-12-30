@@ -270,3 +270,15 @@ test("the new stickers are in the catalogue", () => {
   const kilde = readFileSync(join(MAPPE, "spill.js"), "utf8");
   for (const id of ["luke-10", "luke-tre", "luke-nisse"]) assert.ok(kilde.includes(`"${id}"`), `${id} gis aldri`);
 });
+
+test("the quiz: the right answer is spread over 1, 2 and 3, and never the same number three doors running", () => {
+  for (const s of SPRAK) {
+    const alle = DATA[s].luker || DATA[s];
+    const riktig = alle.filter((l) => l.bonus && l.bonus.type === "quiz").map((l) => l.bonus.riktig);
+    for (const n of [0, 1, 2]) {
+      const antall = riktig.filter((r) => r === n).length;
+      assert.ok(antall >= riktig.length * 0.2 && antall <= riktig.length * 0.5, `${s}: svar nr. ${n + 1} er riktig ${antall} av ${riktig.length} ganger`);
+    }
+    riktig.forEach((r, i) => assert.ok(i < 2 || r !== riktig[i - 1] || r !== riktig[i - 2], `${s}: samme svarnummer tre ganger på rad`));
+  }
+});

@@ -107,5 +107,8 @@
   "Del resultatet": "Share your score",
   "Spill igjen": "Play again",
   "Kom til brett {n}": "Reached level {n}",
-  "ball igjen|baller igjen": { "one": "ball left", "other": "balls left" }
+  "ball igjen|baller igjen": { "one": "ball left", "other": "balls left" },
+  "Rekord fra brett {n}": "Best from level {n}",
+  "Nå har du en rekord fra brett {n} å slå!": "Now you have a score from level {n} to beat!",
+  "Rekorden din fra brett {brett} er {n}.": "Your best from level {brett} is {n}."
 }

@@ -1961,9 +1961,11 @@
       merk[Sjakk.rute(op.feil.slice(0, 2))] = ["feil", R.t("feil trekk")];
       merk[Sjakk.rute(op.feil.slice(2, 4))] = ["feil", R.t("feil trekk")];
     }
+    // A square that belongs to both moves (the right piece to the wrong square) shows both: half red, half mint.
+    const riktigMerke = (s, tekst) => (merk[s] = merk[s] ? ["feil hint", merk[s][1] + ", " + tekst] : ["hint", tekst]);
     if (riktig) {
-      merk[Sjakk.fra(riktig)] = ["hint", R.t("riktig trekk: flytt denne")];
-      merk[Sjakk.til(riktig)] = ["hint", R.t("riktig trekk: hit")];
+      riktigMerke(Sjakk.fra(riktig), R.t("riktig trekk: flytt denne"));
+      riktigMerke(Sjakk.til(riktig), R.t("riktig trekk: hit"));
     }
     return merk;
   }
@@ -2390,13 +2392,17 @@
           const hode = o.side === SVART ? R.t("Svart trekker – {matt}", { matt: matt(o.n) }) : R.t("Hvit trekker – {matt}", { matt: matt(o.n) });
           // One slot per move of the player: ✓ found, ✗ the wrong one, empty still to come.
           const plass = Array.from({ length: o.n }, (_, i) => (i < riktige ? ["ok", "✓"] : i === riktige && op.ferdig && !op.lost ? ["feil", "✗"] : ["", ""]));
+          const feilSan = () => {
+            const m = Sjakk.fraUci(p, op.feil);
+            return m ? visSan(Sjakk.san(p.pos, m, p.lovlige)) : "";
+          };
           const riktigSan = () => {
             const m = Sjakk.fraUci(p, o.trekk[op.trekk.length]);
             return m ? visSan(Sjakk.san(p.pos, m, p.lovlige)) : "";
           };
           let status;
           if (op.ferdig && op.lost) status = `<b>${esc(R.t("Sjakkmatt!"))}</b> ${esc(R.t("Godt jobba!"))}`;
-          else if (op.ferdig && op.feil) status = `<b class="feil">${esc(R.t("Ikke det beste trekket."))}</b> ${esc(R.t("Riktig var {trekk}.", { trekk: riktigSan() }))}`;
+          else if (op.ferdig && op.feil) status = `<b class="feil">${esc(R.t("Ikke det beste trekket."))}</b> ${esc(R.t("Du spilte {feil}. Riktig var {trekk}.", { feil: feilSan(), trekk: riktigSan() }))}`;
           else if (op.ferdig) status = esc(R.t("Riktig var {trekk}.", { trekk: riktigSan() }));
           else if (svarer) status = `<b>${esc(R.t("Riktig!"))}</b> <span class="sh-tenker">${esc(o.side === SVART ? R.t("Hvit svarer") : R.t("Svart svarer"))}<i>.</i><i>.</i><i>.</i></span>`;
           else if (op.trekk.length) status = esc(`${o.side === SVART ? R.t("Hvit svarte {trekk}.", { trekk: visSan(p.san[p.san.length - 1]) }) : R.t("Svart svarte {trekk}.", { trekk: visSan(p.san[p.san.length - 1]) })} ${R.t("Finn neste trekk!")}`);

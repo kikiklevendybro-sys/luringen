@@ -32,7 +32,7 @@
     "tittel": "Nisseverkstedet",
     "kos": { "tittel": "Tegnestafett", "min": 10, "tekst": "Alle tegner på samme ark. Den første tegner hodet til en nisse, bretter arket så tegningen skjules og sender videre. Neste tegner kroppen, den siste beina. Brett ut – for en nisse! Lag én til, så alle får begynne en gang.", "smaa": "De minste fargelegger den ferdige nissen." },
     "prat": { "t": "Hva er den fineste gaven du har fått som noen har laget selv?", "f": "Hva var det som gjorde den så fin?" },
-    "bonus": { "type": "quiz", "tekst": "Hva setter mange ut til fjøsnissen på julaften?", "valg": ["Melk og kjeks", "En skål grøt", "En gulrot"], "riktig": 1, "fakta": "Grøt med en smørklatt! Fjøsnissen passet på dyra på gården – og ble sur hvis han ikke fikk smør i grøten." },
+    "bonus": { "type": "quiz", "tekst": "Hva setter mange ut til fjøsnissen på julaften?", "valg": ["En skål grøt", "Melk og kjeks", "En gulrot"], "riktig": 0, "fakta": "Grøt med en smørklatt! Fjøsnissen passet på dyra på gården – og ble sur hvis han ikke fikk smør i grøten." },
     "spill": { "id": "kunstneren", "tekst": "Mer tegning: Kunstneren. Én tegner, resten gjetter i kor – eller send tegningene rundt bordet i Hviskeleken. Skjeve reinsdyr er de beste.", "figur": "Hei, jeg er Kunstneren! Jeg tegner aldri feil – bare kunst. Ta fram pekefingeren og tegn, så gjetter de andre. Jo skjevere nisse, jo bedre!" },
     "klasse": {
       "prat": { "t": "Hvis du var nisse på verkstedet, hva ville du funnet opp?", "f": "Hvem skulle fått den første?" }
@@ -61,7 +61,7 @@
     "tittel": "Pepperkakedagen",
     "kos": { "tittel": "Pepperkaker", "min": 15, "tekst": "Kjevle ut pepperkakedeig – kjøpt deig er helt i orden – og stikk ut figurer. Alle lager minst én helt egen figur. Pynt med melisglasur når kakene er kalde, og gi den fineste til noen andre.", "smaa": "De minste stikker ut, pynter – og smaker." },
     "prat": { "t": "Hvilken lukt minner deg mest om jul?", "f": "Hvor var du første gang du kjente den?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilke krydder gir pepperkaker den typiske smaken?", "valg": ["Ingefær, kanel og nellik", "Oregano og basilikum", "Vanilje og salt"], "riktig": 0, "fakta": "Navnet kommer fra at pepperkaker før i tida ofte hadde pepper i seg – og noen oppskrifter har det fortsatt." },
+    "bonus": { "type": "quiz", "tekst": "Hvilke krydder gir pepperkaker den typiske smaken?", "valg": ["Oregano og basilikum", "Vanilje og salt", "Ingefær, kanel og nellik"], "riktig": 2, "fakta": "Navnet kommer fra at pepperkaker før i tida ofte hadde pepper i seg – og noen oppskrifter har det fortsatt." },
     "spill": { "id": "vinglepetter", "hash": "jul", "tekst": "Mens kakene steker: Vinglepetter med julepakken. «Hva vil du helst?» – alle velger samtidig og forteller hvorfor.", "figur": "Hmm … skal jeg … eller skal jeg …? Hei, jeg er Vinglepetter, og jeg klarer aldri å bestemme meg. Hjelp meg: Hva vil dere helst?" },
     "klasse": {
       "kos": { "tittel": "Pepperkakeutstilling", "min": 15, "tekst": "Har dere kjøkken, pynter dere ferdige pepperkaker sammen. Ellers: Tegn den rareste pepperkakefiguren dere kan tenke dere på brunt papir, klipp den ut og heng alle opp som en utstilling." },
@@ -74,7 +74,7 @@
     "tittel": "Mimekveld",
     "kos": { "tittel": "Julekurver og papirlenker", "min": 15, "tekst": "Klipp strimler i to farger og flett julekurver – eller lag ei lang papirlenke til treet. Hjelp hverandre: Det er lettere med fire hender. Heng alt opp med en gang.", "smaa": "De minste lager papirlenke: lim ringer inni hverandre." },
     "prat": { "t": "Hvilken juletradisjon vil du aldri at vi slutter med?", "f": "Hvordan tror du den begynte?" },
-    "bonus": { "type": "quiz", "tekst": "Hvor kommer de flettede julehjertene fra, så vidt vi vet?", "valg": ["Danmark", "Spania", "Japan"], "riktig": 0, "fakta": "Det eldste kjente flettede hjertet ble laget i Danmark – av eventyrdikteren H.C. Andersen." },
+    "bonus": { "type": "quiz", "tekst": "Hvor kommer de flettede julehjertene fra, så vidt vi vet?", "valg": ["Spania", "Danmark", "Japan"], "riktig": 1, "fakta": "Det eldste kjente flettede hjertet ble laget i Danmark – av eventyrdikteren H.C. Andersen." },
     "spill": { "id": "mimen", "hash": "jul", "tekst": "Mimen med julekategorien: «Pynte juletreet», «bake pepperkaker» – uten et eneste ord. De andre gjetter.", "figur": "… ! (Mimen sier ingenting. Mimen later som han pynter et tre, peker på dere og bukker dypt.)" },
     "venner": {
       "prat": { "t": "Hvilken juletradisjon har du som andre kanskje synes er rar?", "f": "Hvem begynte med den?" }
@@ -100,7 +100,7 @@
     "kos": { "tittel": "Et takkebrev til nissen", "min": 10, "tekst": "Skriv et brev til nissen sammen – men ikke en ønskeliste. Skriv det dere er glade for i år, og hva dere ønsker for andre. Alle får diktere minst én setning.", "smaa": "De minste tegner noe de er glade for." },
     "snill": { "tittel": "Ring en dere savner", "tekst": "Ring eller videoring noen dere savner – besteforeldre, en venn som har flyttet, en gammel nabo. Alle sier hei og forteller én ting fra desember så langt." },
     "prat": { "t": "Hvem har betydd mye for deg i år?", "f": "Har du fortalt dem det?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken norsk by er kjent for julenissens eget postkontor?", "valg": ["Drøbak", "Hammerfest", "Lillehammer"], "riktig": 0, "fakta": "I Drøbak ligger Julehuset med julenissens postkontor. Brev fra hele verden havner der." },
+    "bonus": { "type": "quiz", "tekst": "Hvilken norsk by er kjent for julenissens eget postkontor?", "valg": ["Hammerfest", "Lillehammer", "Drøbak"], "riktig": 2, "fakta": "I Drøbak ligger Julehuset med julenissens postkontor. Brev fra hele verden havner der." },
     "spill": { "id": "tankeleseren", "tekst": "Tankeleseren i juleutgaven: Er dere på bølgelengde? Fra «dårlig julegave» til «perfekt julegave» – hvor treffer hintet? Velg pakken «Jul».", "figur": "Jeg vet hva du tenker … nesten. Hei, jeg er Tankeleseren! Gi ett hint, så prøver de andre å lese tankene dine. Er dere på julebølgelengde?" },
     "klasse": {
       "snill": { "tittel": "Takk til noen", "tekst": "Skriv et kort sammen til noen som jobber på skolen, eller til et sykehjem i nærheten. Alle skriver eller tegner én ting på kortet." },
@@ -123,7 +123,7 @@
     "tittel": "Lydkveld",
     "kos": { "tittel": "Gjett julelyden", "min": 10, "tekst": "Alle lukker øynene. Én lager en julelyd: en bjelle, papir som rives, en skje i en kopp, et «ho, ho, ho». De andre gjetter. Bytt på – hvem finner den rareste lyden?", "smaa": "De minste får lage lyden først." },
     "prat": { "t": "Hva har du lært i år som du er stolt av?", "f": "Hvem hjalp deg med å lære det?" },
-    "bonus": { "type": "quiz", "tekst": "Hva betyr ordet «advent»?", "valg": ["Ankomst – noe som kommer", "Snø", "Fire lys"], "riktig": 0, "fakta": "Advent kommer fra latin og betyr «ankomst». Det er ventetida før jul." },
+    "bonus": { "type": "quiz", "tekst": "Hva betyr ordet «advent»?", "valg": ["Snø", "Ankomst – noe som kommer", "Fire lys"], "riktig": 1, "fakta": "Advent kommer fra latin og betyr «ankomst». Det er ventetida før jul." },
     "spill": { "id": "papegoyen", "tekst": "Papegøyen med julespørsmål: Én sitter i papegøyestolen og svarer – uten å si ja eller nei. Spør gjerne: «Gleder du deg til jul?»", "figur": "Ja! Nei! Ja! Pip! Hei, jeg er Papegøyen, og jeg hører ALT. Si ja eller nei, så roper jeg det ut. Klarer du å svare på julespørsmål uten?" },
     "klasse": {
       "prat": { "t": "Hva har klassen vår blitt flinkere til i år?", "f": "Hva vil vi bli flinkere til etter jul?" }
@@ -134,7 +134,7 @@
     "tittel": "Kjøkkenkonsert",
     "kos": { "tittel": "Julekonsert med grytelokk", "min": 10, "tekst": "Lag instrumenter av det dere finner: grytelokk, ris i en boks, skjeer mot et glass. Velg en julesang alle kan og spill og syng sammen. Jo falskere, jo bedre!", "smaa": "De minste er dirigenter og bestemmer når alle skal spille fort og sakte." },
     "prat": { "t": "Hvilken julesang får deg i godt humør?", "f": "Hva er det med akkurat den sangen?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken julesang handler om en nisse som spiser grøt, mens rottene kommer for å smake?", "valg": ["På låven sitter nissen", "Glade jul", "Jingle Bells"], "riktig": 0, "fakta": "Teksten ble skrevet av Margrethe Munthe for over hundre år siden." },
+    "bonus": { "type": "quiz", "tekst": "Hvilken julesang handler om en nisse som spiser grøt, mens rottene kommer for å smake?", "valg": ["Glade jul", "Jingle Bells", "På låven sitter nissen"], "riktig": 2, "fakta": "Teksten ble skrevet av Margrethe Munthe for over hundre år siden." },
     "spill": { "id": "sauen", "tekst": "Sauen i juleutgaven: Svar det samme som flokken. «Noe du spiser på julaften» – hva skriver de fleste? Velg pakken «Jul».", "figur": "Bææææ! Hei, jeg er Sauen. Jeg tenker akkurat som flokken – og det skal dere også. Svar det samme som de andre, så står ingen alene i snøen." },
     "klasse": {
       "kos": { "tittel": "Klasseorkester", "min": 10, "tekst": "Lag instrumenter av det som finnes i rommet: blyanter mot pulten, papir som rasler, klapping. Velg en julesang alle kan, og spill den sammen – først sakte, så fort." },
@@ -160,7 +160,7 @@
     "kos": { "tittel": "Lussekatter og luciatog", "min": 15, "tekst": "Bak lussekatter – eller kjøp noen og varm dem i ovnen. Slukk taklyset, tenn lys og gå et lite luciatog gjennom huset mens dere synger «Sankta Lucia».", "smaa": "De minste går først med et batterilys." },
     "snill": { "tittel": "God lucia til naboen", "tekst": "Gi noen lussekatter til en nabo eller noen som bor alene. Ring på, si «God lucia!» – og gå før de rekker å takke for mye." },
     "prat": { "t": "Hvem ville du gitt en lussekatt for å si takk?", "f": "Hva vil du takke dem for?" },
-    "bonus": { "type": "quiz", "tekst": "Hva har Lucia på hodet når hun går først i luciatoget?", "valg": ["En krans med lys", "En nisselue", "En krone av is"], "riktig": 0, "fakta": "Lucia har lys i håret, og de andre i toget bærer lys i hendene." },
+    "bonus": { "type": "quiz", "tekst": "Hva har Lucia på hodet når hun går først i luciatoget?", "valg": ["En nisselue", "En krone av is", "En krans med lys"], "riktig": 2, "fakta": "Lucia har lys i håret, og de andre i toget bærer lys i hendene." },
     "spill": { "id": "panna", "hash": "jul", "tekst": "Panna med julekortstokken: Hold mobilen på panna – de andre forklarer juleordet du ikke ser.", "figur": "Hei, jeg er Panna! Jeg sitter alltid litt høyt oppe – på panna di. Du ser ikke ordet, men alle andre gjør det. Lytt godt og gjett!" },
     "klasse": {
       "kos": { "tittel": "Luciatog", "min": 15, "tekst": "Alle får et batterilys. Øv på «Sankta Lucia» og gå i tog gjennom gangen – en blir Lucia, resten er følge. Lussekatter etterpå hvis dere har." },
@@ -219,7 +219,7 @@
     "kos": { "tittel": "Julekortverksted", "min": 15, "tekst": "Lag julekort sammen: brett ark, tegn, klipp og lim. Skriv en hilsen innvendig. Lag minst ett kort ekstra – til noen som kanskje er alene i jula.", "smaa": "De minste tegner, de største skriver." },
     "snill": { "tittel": "Et kort til noen som er alene", "tekst": "Gi kortet til en nabo som bor alene, eller send det til et sykehjem i nærheten. Mange får lite post i desember – et kort kan lyse opp en hel uke." },
     "prat": { "t": "Hvordan kan vi gjøre jula litt finere for noen andre i år?", "f": "Hvem kunne trengt det mest?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilket reinsdyr har rød nese i den kjente sangen?", "valg": ["Rudolf", "Komet", "Lynet"], "riktig": 0, "fakta": "Rudolf ble funnet på i en barnebok i 1939. Sangen kom ti år senere." },
+    "bonus": { "type": "quiz", "tekst": "Hvilket reinsdyr har rød nese i den kjente sangen?", "valg": ["Komet", "Rudolf", "Lynet"], "riktig": 1, "fakta": "Rudolf ble funnet på i en barnebok i 1939. Sangen kom ti år senere." },
     "spill": { "id": "spionen", "tekst": "Spionen med julesteder: Alle vet at dere er på julemarkedet – bortsett fra spionen. Still lure spørsmål og finn spionen! Velg pakken «Jul».", "figur": "… jeg er ikke her. Du har ikke sett meg. Hei, jeg er Spionen. Alle vet hvor vi er – bortsett fra én. Still lure spørsmål, og pass på at spionen ikke gjetter stedet!" },
     "klasse": {
       "snill": { "tittel": "Kort til et sykehjem", "tekst": "Lag julekort til et sykehjem eller en barnehage i nærheten. Alle lager ett. Spør læreren om å levere dem samlet – kanskje dere kan synge en sang også?" }
@@ -230,7 +230,7 @@
     "tittel": "Julelukt",
     "kos": { "tittel": "Nellikappelsiner", "min": 15, "tekst": "Stikk nellikspiker inn i appelsiner eller klementiner i mønstre – hjerter, stjerner, spiraler. Legg dem i en skål eller heng dem opp med bånd. Huset lukter jul i ukevis.", "smaa": "De minste lager hull med en tannpirker først, så går det lettere." },
     "prat": { "t": "Hva er det beste du har opplevd i år?", "f": "Hvem var med deg da?" },
-    "bonus": { "type": "quiz", "tekst": "Hvor kommer skikken med pyntet juletre i stua fra?", "valg": ["Tyskland", "Italia", "Island"], "riktig": 0, "fakta": "Pyntede juletrær inne ble vanlig i Tyskland først. Til Norge kom skikken på 1800-tallet." },
+    "bonus": { "type": "quiz", "tekst": "Hvor kommer skikken med pyntet juletre i stua fra?", "valg": ["Italia", "Island", "Tyskland"], "riktig": 2, "fakta": "Pyntede juletrær inne ble vanlig i Tyskland først. Til Norge kom skikken på 1800-tallet." },
     "spill": { "id": "skravla", "hash": "jul", "tekst": "Skravla med juleord: Lag mot lag – forklar «adventskalender» uten å si ordet. Først i mål vinner.", "figur": "Bla, bla, bla – hei, jeg er Skravla! Jeg kan snakke om alt i hele verden. Forklar juleordet uten å si det, så kommer laget ditt først i mål!" },
     "klasse": {
       "prat": { "t": "Hva er det beste som har skjedd i klassen i år?", "f": "Hva vil du at vi skal gjøre igjen?" }
@@ -254,7 +254,7 @@
     "kos": { "tittel": "Julekonfekt", "min": 15, "tekst": "Lag enkel julekonfekt sammen: smelt sjokolade og dypp nøtter, rosiner eller kjeks – eller form marsipangriser. Alle lager en ekstra fin bit til noen andre her.", "smaa": "De minste ruller marsipankuler og pynter med strøssel." },
     "snill": { "tittel": "Gi bort noe", "tekst": "Gå gjennom leker, bøker eller klær. Finn én ting hver som kan få en ny eier, og gi det til en innsamling, en bruktbutikk eller noen som trenger det." },
     "prat": { "t": "Hva er du mest takknemlig for i år?", "f": "Hvem bør få høre det?" },
-    "bonus": { "type": "quiz", "tekst": "Hva gjemmes i grøten på julaften i mange norske hjem?", "valg": ["En mandel", "En mynt", "En rosin"], "riktig": 0, "fakta": "Den som finner mandelen, får mandelgaven – ofte en marsipangris!" },
+    "bonus": { "type": "quiz", "tekst": "Hva gjemmes i grøten på julaften i mange norske hjem?", "valg": ["En mynt", "En rosin", "En mandel"], "riktig": 2, "fakta": "Den som finner mandelen, får mandelgaven – ofte en marsipangris!" },
     "spill": { "id": "vaghalsen", "hash": "jul", "tekst": "Våghalsen med julepakken: Sannhet eller konsekvens – trygt for stua. «Syng Glade jul som en operasanger!» Det er alltid lov å si pass.", "figur": "Tør du? Selvfølgelig tør du! Hei, jeg er Våghalsen. Velg sannhet eller konsekvens – og husk: Det er alltid lov å si pass." },
     "klasse": {
       "kos": { "tittel": "Gi bort-bordet", "min": 15, "tekst": "Ta med en ting dere ikke bruker lenger – en bok, et spill, et puslespill – og lag et gi bort-bord i klasserommet. Alle kan ta én ting med hjem før jul." },
@@ -277,7 +277,7 @@
     "tittel": "Eventyrkveld",
     "kos": { "tittel": "En historie i mørket", "min": 10, "tekst": "Slukk lysene og tenn ett lys. Den eldste begynner å fortelle et juleeventyr – eller en historie fra sin egen barndom. Så fortsetter de andre, én setning hver, til historien har en slutt.", "smaa": "De minste bestemmer hva som skal skje med nissen i historien." },
     "prat": { "t": "Hva håper du vi husker fra denne jula om mange år?", "f": "Hva kan vi gjøre for at det blir sånn?" },
-    "bonus": { "type": "quiz", "tekst": "Hvilken sang synger man når man går rundt juletreet og viser hva man gjør hver dag i uka?", "valg": ["Glade jul", "Så går vi rundt om en enebærbusk", "Musevisa"], "riktig": 1, "fakta": "Man vasker klær, skurer gulv og går til kirken – med armer og bein!" },
+    "bonus": { "type": "quiz", "tekst": "Hvilken sang synger man når man går rundt juletreet og viser hva man gjør hver dag i uka?", "valg": ["Så går vi rundt om en enebærbusk", "Glade jul", "Musevisa"], "riktig": 0, "fakta": "Man vasker klær, skurer gulv og går til kirken – med armer og bein!" },
     "spill": { "id": "nynneren", "hash": "jul", "tekst": "Nynneren med julesanger: Nynn – uten ord – og la de andre gjette. «Jeg er så glad hver julekveld» er lettere enn du tror!", "figur": "Mmm-mm-mmmm! Hei, jeg er Nynneren. Jeg har glemt alle ordene, men melodien sitter! Nynn en julesang, så gjetter de andre." },
     "klasse": {
       "kos": { "tittel": "Fortellerstafett", "min": 10, "tekst": "Slukk taklyset og sett dere i ring. Læreren begynner et juleeventyr. Så fortsetter elevene, én setning hver, rundt hele ringen. Den siste finner på slutten." },

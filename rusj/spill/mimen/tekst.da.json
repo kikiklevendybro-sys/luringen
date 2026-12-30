@@ -12,7 +12,7 @@
   "{turer} · ca. {n} min": "{turer} · ca. {n} min.",
   "Dere er mange – da går det raskest med lag.": "I er mange – så går det hurtigst på hold.",
   "Bare laget til mimeren gjetter, og poengene går til laget.": "Kun mimerens hold gætter, og pointene går til holdet.",
-  "Mimeren får ett poeng for hver oppgave de andre gjetter.": "Mimeren får ét point for hver opgave, de andre gætter.",
+  "Mimeren får ett poeng for hver oppgave de andre gjetter. Den som gjettet flest, får to.": "Mimeren får ét point for hver opgave, de andre gætter. Den, der gættede flest, får to.",
   "Den som gjetter først, får ett poeng – og mimeren får ett.": "Den, der gætter først, får ét point – og mimeren får ét.",
   "{n} s": "{n} sek.",
   "raskeste gjetning": "hurtigste gæt",
@@ -54,7 +54,7 @@
   "Mim så mange du rekker": "Mim så mange, du kan nå",
   "Hurtigmim: Trykk «Riktig» hver gang de andre gjetter oppgaven, eller «Pass» for å hoppe over. Neste oppgave kommer med en gang.": "Lynmim: Tryk »Rigtigt« hver gang, de andre gætter opgaven, eller »Pas« for at springe over. Næste opgave kommer med det samme.",
   "Sjekk og tell": "Tjek og tæl",
-  "Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir ett poeng.": "Når tiden er gået, ser I listen. Tryk på en opgave for at rette. Hver gættet opgave giver ét point.",
+  "Når tiden er ute, ser dere lista. Trykk på en oppgave for å rette. Hver gjettet oppgave gir mimeren ett poeng. Spiller dere alle mot alle, får den som gjettet flest, to poeng.": "Når tiden er gået, ser I listen. Tryk på en opgave for at rette. Hver gættet opgave giver mimeren ét point. Spiller I alle mod alle, får den, der gættede flest, to point.",
   "Én om gangen: én oppgave per tur. Mimeren holder fingeren på kortet for å se den, og den som gjetter først, får like mange poeng som mimeren.": "Én ad gangen: én opgave pr. tur. Mimeren holder fingeren på kortet for at se den, og den, der gætter først, får lige så mange point som mimeren.",
   "På middels og vanskelig får mimeren to oppgaver å velge mellom i «Én om gangen». Den vanskeligste gir to poeng.": "På middel og svær får mimeren to opgaver at vælge imellem i »Én ad gangen«. Den sværeste giver to point.",
   "Vis hvor mange ord det er med fingrene. Klapp på armen for å vise hvilket ord du er på.": "Vis, hvor mange ord det er, med fingrene. Klap på armen for at vise, hvilket ord du er ved.",
@@ -170,5 +170,7 @@
   "tur|turer": { "one": "tur", "other": "ture" },
   "oppgave|oppgaver": { "one": "opgave", "other": "opgaver" },
   "riktig gjetning|riktige gjetninger": { "one": "rigtigt gæt", "other": "rigtige gæt" },
-  "riktig|riktige": { "one": "rigtig", "other": "rigtige" }
+  "riktig|riktige": { "one": "rigtig", "other": "rigtige" },
+  "Hvem gjettet flest?": "Hvem gættede flest?",
+  "+2 poeng": "+2 point"
 }

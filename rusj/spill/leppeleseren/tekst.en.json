@@ -100,5 +100,13 @@
   "Dere kan alltid starte et nytt.": "You can always start a new one.",
   "Dere går rett til kåringen.": "You'll go straight to the results.",
   "tur|turer": { "one": "turn", "other": "turns" },
-  "riktig|riktige": { "one": "correct", "other": "correct" }
+  "riktig|riktige": { "one": "correct", "other": "correct" },
+  "Er dere bare to, spiller dere sammen og prøver å slå deres egen rekord.": "If there are only two of you, you play together and try to beat your own record.",
+  "Dere to spiller sammen mot deres egen rekord.": "The two of you play together against your own record.",
+  "Sammen har dere {poeng}.": "Together you have {poeng}.",
+  "Ny rekord!": "New record!",
+  "Bra jobba sammen!": "Great teamwork!",
+  "Den gamle rekorden var {n}.": "The old record was {n}.",
+  "Rekorden deres er {n}.": "Your record is {n}.",
+  "Nå har dere en rekord å slå!": "Now you have a record to beat!"
 }

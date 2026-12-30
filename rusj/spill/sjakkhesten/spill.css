@@ -907,6 +907,12 @@
   background: rgba(232, 51, 64, 0.5);
   box-shadow: inset 0 0 0 4px rgba(232, 51, 64, 0.9);
 }
+/* A square in both moves: red and mint, each its own half */
+.sh-rute.feil.hint::before {
+  background: linear-gradient(135deg, rgba(232, 51, 64, 0.6) 50%, rgba(61, 227, 176, 0.55) 50%);
+  box-shadow: inset 4px 4px 0 rgba(232, 51, 64, 0.9), inset -4px -4px 0 var(--mynte);
+  animation: none;
+}
 
 /* Home: the puzzle's button with today's date as a little calendar page */
 .sh-dagknapp {

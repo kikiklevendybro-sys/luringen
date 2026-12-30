@@ -223,5 +223,6 @@
   "Gi opp dagens oppgave?": "Opgiv dagens opgave?",
   "Du får se løsningen, og oppgaven teller som ikke løst i dag.": "Du får løsningen at se, og opgaven tæller som ikke løst i dag.",
   "dag|dager": { "one": "dag", "other": "dage" },
-  "Dagens oppgave": "Dagens opgave"
+  "Dagens oppgave": "Dagens opgave",
+  "Du spilte {feil}. Riktig var {trekk}.": "Du spillede {feil}. Det rigtige træk var {trekk}."
 }

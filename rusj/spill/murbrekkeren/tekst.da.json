@@ -107,5 +107,8 @@
   "Del resultatet": "Del resultatet",
   "Spill igjen": "Spil igen",
   "Kom til brett {n}": "Nåede bane {n}",
-  "ball igjen|baller igjen": { "one": "bold tilbage", "other": "bolde tilbage" }
+  "ball igjen|baller igjen": { "one": "bold tilbage", "other": "bolde tilbage" },
+  "Rekord fra brett {n}": "Rekord fra bane {n}",
+  "Nå har du en rekord fra brett {n} å slå!": "Nu har du en rekord fra bane {n} at slå!",
+  "Rekorden din fra brett {brett} er {n}.": "Din rekord fra bane {brett} er {n}."
 }

@@ -4,7 +4,7 @@
     "tittel": "A light in the dark",
     "kos": { "tittel": "The December list", "min": 10, "tekst": "Light a candle and sit down together. Make a list of things you'd love to do together before Christmas – not presents, but moments: a frosty walk, making paper chains, a Christmas film under a blanket, going to see the lights. Everyone suggests at least one. Stick it on the fridge and tick things off as December goes by.", "smaa": "Little ones draw their idea, and a grown-up writes it next to the picture." },
     "prat": { "t": "What are you most looking forward to this December?", "f": "What could we do to make it happen?" },
-    "bonus": { "type": "quiz", "tekst": "On an Advent candle, how much do you burn each day?", "valg": ["One numbered section", "Half the candle", "The whole candle"], "riktig": 0, "fakta": "An Advent candle is marked from 1 to 24. You burn it down one number a day until Christmas Eve." },
+    "bonus": { "type": "quiz", "tekst": "On an Advent candle, how much do you burn each day?", "valg": ["Half the candle", "The whole candle", "One numbered section"], "riktig": 2, "fakta": "An Advent candle is marked from 1 to 24. You burn it down one number a day until Christmas Eve." },
     "spill": { "id": "fortelleren", "tekst": "Keep the chat going by candlelight with Chinwag: draw a card, tell your story, and let the others ask more. Choose ‘Family’ – or the children's cards when little ones are joining in.", "figur": "Psst… come a bit closer to the candle. I'm Chinwag, and I collect stories. Tonight I'd love to hear yours! Draw a card and I'll listen." },
     "venner": {
       "spill": { "id": "fortelleren", "tekst": "Keep the chat going by candlelight with Chinwag: draw a card, tell your story, and let the others ask more. Choose the ‘Friends’ deck.", "figur": "Psst… come a bit closer to the candle. I'm Chinwag, and I collect stories. Tonight I'd love to hear yours! Draw a card and I'll listen." }
@@ -32,7 +32,7 @@
     "tittel": "The elves' workshop",
     "kos": { "tittel": "Picture consequences", "min": 10, "tekst": "Everyone draws on the same sheet. The first person draws an elf's head, folds the paper over to hide it and passes it on. The next draws the body, the last draws the legs. Unfold it – what an elf! Do another so everyone gets to start one.", "smaa": "Little ones colour in the finished elf." },
     "prat": { "t": "What's the loveliest present you've been given that someone made themselves?", "f": "What made it so special?" },
-    "bonus": { "type": "quiz", "tekst": "What do many children leave out for Father Christmas on Christmas Eve?", "valg": ["A mince pie – and a carrot for the reindeer", "A bowl of porridge", "A cup of soup"], "riktig": 0, "fakta": "Often with a glass of milk too. In the morning there are crumbs, and the carrot has a bite out of it!" },
+    "bonus": { "type": "quiz", "tekst": "What do many children leave out for Father Christmas on Christmas Eve?", "valg": ["A bowl of porridge", "A mince pie – and a carrot for the reindeer", "A cup of soup"], "riktig": 1, "fakta": "Often with a glass of milk too. In the morning there are crumbs, and the carrot has a bite out of it!" },
     "spill": { "id": "kunstneren", "tekst": "More drawing: Doodler. One draws, everyone else shouts out guesses – or pass the drawings round the table in Pass the Picture. Wonky reindeer are the best kind.", "figur": "Hi, I'm Doodler! I never draw anything wrong – it's all art. Use your finger to draw and let the others guess. The wonkier the elf, the better!" },
     "klasse": {
       "prat": { "t": "If you worked in Father Christmas's workshop, what would you invent?", "f": "Who would get the very first one?" }
@@ -61,7 +61,7 @@
     "tittel": "Mince pie day",
     "kos": { "tittel": "Mince pies", "min": 15, "tekst": "Make mince pies together – shop-bought pastry is absolutely fine. Everyone cuts out a star for the lid of their own pie. While they bake, the kitchen smells like Christmas. Give the best-looking one to someone else.", "smaa": "Little ones cut out the stars and spoon in the mincemeat." },
     "prat": { "t": "Which smell reminds you most of Christmas?", "f": "Where were you the first time you remember smelling it?" },
-    "bonus": { "type": "quiz", "tekst": "What's inside a mince pie today?", "valg": ["Dried fruit and spices", "Minced beef", "Mashed potato"], "riktig": 0, "fakta": "Mince pies really did have meat in them a long time ago. Today it's raisins, currants, peel and spices." },
+    "bonus": { "type": "quiz", "tekst": "What's inside a mince pie today?", "valg": ["Minced beef", "Mashed potato", "Dried fruit and spices"], "riktig": 2, "fakta": "Mince pies really did have meat in them a long time ago. Today it's raisins, currants, peel and spices." },
     "spill": { "id": "vinglepetter", "hash": "jul", "tekst": "While the pies bake: Dithers with the Christmas pack. ‘Would you rather…?’ – everyone chooses at the same time and says why.", "figur": "Hmm… should I… or should I…? Hi, I'm Dithers, and I can never make up my mind. Help me out: what would you rather?" },
     "klasse": {
       "kos": { "tittel": "A biscuit gallery", "min": 15, "tekst": "If you have a kitchen, decorate ready-made biscuits together. If not: draw the strangest gingerbread person you can imagine on brown paper, cut it out, and put them all up as a gallery." },
@@ -74,7 +74,7 @@
     "tittel": "Panto night",
     "kos": { "tittel": "A paper chain for the room", "min": 15, "tekst": "Cut strips of coloured paper and make a paper chain long enough to go across the room. Before you glue each loop, write a wish or a happy memory on it. Hang it up straight away.", "smaa": "Little ones glue the loops together and choose the colours." },
     "prat": { "t": "Which Christmas tradition should we never, ever stop doing?", "f": "How do you think it started?" },
-    "bonus": { "type": "quiz", "tekst": "At a pantomime, what does the audience shout when the baddie creeps up?", "valg": ["‘He's behind you!’", "‘Look out below!’", "‘Bless you!’"], "riktig": 0, "fakta": "Panto has been a British Christmas treat for about 300 years – and the Dame is traditionally played by a man." },
+    "bonus": { "type": "quiz", "tekst": "At a pantomime, what does the audience shout when the baddie creeps up?", "valg": ["‘Look out below!’", "‘He's behind you!’", "‘Bless you!’"], "riktig": 1, "fakta": "Panto has been a British Christmas treat for about 300 years – and the Dame is traditionally played by a man." },
     "spill": { "id": "mimen", "hash": "jul", "tekst": "Charades with the Christmas category: ‘decorating the tree’, ‘pulling a cracker’ – without a single word. The others guess.", "figur": "… ! (Charades says nothing at all. It pretends to hang a bauble, points at you, and takes a very deep bow.)" },
     "venner": {
       "prat": { "t": "Which of your Christmas traditions might other people find a bit odd?", "f": "Who started it?" }
@@ -112,7 +112,7 @@
     "tittel": "Starry night",
     "kos": { "tittel": "Stars on the ceiling", "min": 10, "tekst": "Cut out a big paper star for the window. Then switch off the lights, lie on the floor and make a starry sky on the ceiling with torches. Invent names for your own constellations!", "smaa": "Little ones hold the torch and decide where the stars go." },
     "prat": { "t": "If you could wish for one thing for the whole world this Christmas, what would it be?", "f": "What could we do to help it come a bit closer?" },
-    "bonus": { "type": "quiz", "tekst": "Which is the brightest star in the night sky?", "valg": ["Sirius", "The Pole Star", "Vega"], "riktig": 0, "fakta": "Sirius is the brightest. The Pole Star isn't – but it hardly moves, as it sits almost right above the North Pole." },
+    "bonus": { "type": "quiz", "tekst": "Which is the brightest star in the night sky?", "valg": ["The Pole Star", "Vega", "Sirius"], "riktig": 2, "fakta": "Sirius is the brightest. The Pole Star isn't – but it hardly moves, as it sits almost right above the North Pole." },
     "spill": { "id": "lognhalsen", "tekst": "Fibber with Christmas stories: tell three things about a Christmas – two true and one made up. Can the others catch you out? Choose ‘Christmas’.", "figur": "I have never told a fib in my whole life! … That was a fib. Hi, I'm Fibber! Tell two true Christmas stories and one made-up one – let's see who catches you." },
     "klasse": {
       "spill": { "id": "hviskeren", "tekst": "Whisperer in groups: one guesses the word, the others give one clue each – but matching clues are crossed out! Work together and count how many you get.", "figur": "Psst… hi, I'm Whisperer. One clue each – but never the same as your neighbour! Whisper wisely and you'll crack it together." }
@@ -134,7 +134,7 @@
     "tittel": "Kitchen carols",
     "kos": { "tittel": "A saucepan-lid carol concert", "min": 10, "tekst": "Make instruments from whatever you can find: saucepan lids, rice in a tub, spoons on a glass. Choose a carol everyone knows and play and sing it together. The more out of tune, the better!", "smaa": "Little ones conduct and decide when everyone plays fast or slow." },
     "prat": { "t": "Which Christmas song always puts you in a good mood?", "f": "What is it about that song?" },
-    "bonus": { "type": "quiz", "tekst": "Which carol is about a king who looks out on the Feast of Stephen?", "valg": ["Good King Wenceslas", "The Holly and the Ivy", "Jingle Bells"], "riktig": 0, "fakta": "The Feast of Stephen is 26 December – Boxing Day. In the song, the king goes out in the snow to help a poor man." },
+    "bonus": { "type": "quiz", "tekst": "Which carol is about a king who looks out on the Feast of Stephen?", "valg": ["The Holly and the Ivy", "Jingle Bells", "Good King Wenceslas"], "riktig": 2, "fakta": "The Feast of Stephen is 26 December – Boxing Day. In the song, the king goes out in the snow to help a poor man." },
     "spill": { "id": "sauen", "tekst": "Sheepish, Christmas edition: give the same answer as the flock. ‘Something you eat on Christmas Day’ – what will most people write? Choose ‘Christmas’.", "figur": "Baaaa! Hi, I'm Sheepish. I think just like the flock – and so should you. Give the same answer as everyone else, and nobody ends up out in the cold." },
     "klasse": {
       "kos": { "tittel": "Classroom orchestra", "min": 10, "tekst": "Make instruments from what's in the room: pencils on desks, rustling paper, clapping. Choose a carol everyone knows and play it together – first slowly, then fast." },
@@ -146,7 +146,7 @@
     "tittel": "Gingerbread village",
     "kos": { "tittel": "Our own gingerbread village", "min": 15, "tekst": "Build a gingerbread house – or a whole little village from gingerbread pieces, biscuits and icing. Everyone builds their own part: a house, a shop, a tree, a church. Put the village together at the end.", "smaa": "Little ones decorate the roofs with sprinkles and sweets." },
     "prat": { "t": "What's something kind you've seen someone here do lately?", "f": "How did it feel to see it?" },
-    "bonus": { "type": "quiz", "tekst": "What happens when you pull a Christmas cracker?", "valg": ["Bang! Out fall a paper crown, a joke and a little toy", "It plays a carol", "It lights up the table"], "riktig": 0, "fakta": "Crackers were invented in London in the 1840s by a sweet-maker called Tom Smith." },
+    "bonus": { "type": "quiz", "tekst": "What happens when you pull a Christmas cracker?", "valg": ["It plays a carol", "Bang! Out fall a paper crown, a joke and a little toy", "It lights up the table"], "riktig": 1, "fakta": "Crackers were invented in London in the 1840s by a sweet-maker called Tom Smith." },
     "spill": { "id": "pekefingeren", "hash": "jul", "tekst": "Pointy with the Christmas pack: ‘Who's most likely to…’ – count down, and everyone points at the same time. Kind answers and lots of laughs!", "figur": "There! And there! Hi, I'm Pointy. I'm always pointing – but never meanly. Who's most likely to nibble the gingerbread village before Christmas? Count down… and point!" },
     "klasse": {
       "kos": { "tittel": "Our class gingerbread village", "min": 15, "tekst": "Everyone cuts a house out of brown paper and decorates it with white chalk or pens. Put the houses together as a village on the wall – with streets, trees and a train." },
@@ -219,7 +219,7 @@
     "kos": { "tittel": "A Christmas card workshop", "min": 15, "tekst": "Make Christmas cards together: fold, draw, cut and stick. Write a message inside. Make at least one extra card – for someone who might be on their own this Christmas.", "smaa": "Little ones draw, older ones write." },
     "snill": { "tittel": "A card for someone on their own", "tekst": "Give the card to a neighbour who lives alone, or post it to a care home nearby. Lots of people get very little post in December – one card can brighten a whole week." },
     "prat": { "t": "How could we make Christmas a bit nicer for someone else this year?", "f": "Who might need it most?" },
-    "bonus": { "type": "quiz", "tekst": "Which reindeer has a red nose in the famous song?", "valg": ["Rudolph", "Comet", "Blitzen"], "riktig": 0, "fakta": "Rudolph was made up for a children's booklet in 1939. The song came ten years later." },
+    "bonus": { "type": "quiz", "tekst": "Which reindeer has a red nose in the famous song?", "valg": ["Comet", "Blitzen", "Rudolph"], "riktig": 2, "fakta": "Rudolph was made up for a children's booklet in 1939. The song came ten years later." },
     "spill": { "id": "spionen", "tekst": "Spy with Christmas places: everyone knows you're at the Christmas market – except the spy. Ask sneaky questions and find the spy! Choose ‘Christmas’.", "figur": "… I'm not here. You haven't seen me. Hello, I'm Spy. Everyone knows where we are – except one of you. Ask sneaky questions, and don't let the spy guess the place!" },
     "klasse": {
       "snill": { "tittel": "Cards for a care home", "tekst": "Make Christmas cards for a care home or a nursery nearby. Everyone makes one. Ask your teacher to deliver them together – maybe you could sing a carol too?" }
@@ -230,7 +230,7 @@
     "tittel": "Smells like Christmas",
     "kos": { "tittel": "Orange pomanders", "min": 15, "tekst": "Push cloves into oranges or clementines in patterns – hearts, stars, spirals. Pile them in a bowl or hang them up with ribbon. The house will smell of Christmas for weeks.", "smaa": "Little ones make holes with a cocktail stick first, so it's easier." },
     "prat": { "t": "What's the best thing that's happened to you this year?", "f": "Who was with you?" },
-    "bonus": { "type": "quiz", "tekst": "Who made the Christmas tree popular in Britain?", "valg": ["Queen Victoria and Prince Albert", "King Henry VIII", "King Arthur"], "riktig": 0, "fakta": "A drawing of Victoria and Albert's family round a decorated tree in 1848 made everyone want one." },
+    "bonus": { "type": "quiz", "tekst": "Who made the Christmas tree popular in Britain?", "valg": ["King Henry VIII", "Queen Victoria and Prince Albert", "King Arthur"], "riktig": 1, "fakta": "A drawing of Victoria and Albert's family round a decorated tree in 1848 made everyone want one." },
     "spill": { "id": "skravla", "hash": "jul", "tekst": "Chatterbox with Christmas words: team against team – describe ‘Advent calendar’ without saying the word. First to the finish wins.", "figur": "Blah, blah, blah – hi, I'm Chatterbox! I can talk about absolutely anything. Describe the Christmas word without saying it, and your team gets to the finish first!" },
     "klasse": {
       "prat": { "t": "What's the best thing that's happened in our class this year?", "f": "What would you like us to do again?" }
@@ -254,7 +254,7 @@
     "kos": { "tittel": "Peppermint creams", "min": 15, "tekst": "Make peppermint creams together: icing sugar, a little milk and a drop of peppermint. Roll them into balls and squash them flat. Everyone makes an extra-special one for someone else here.", "smaa": "Little ones roll the balls and press them with a fork." },
     "snill": { "tittel": "Give something away", "tekst": "Go through toys, books or clothes. Everyone finds one thing that could have a new owner, and gives it to a toy appeal, a charity shop or someone who needs it." },
     "prat": { "t": "What are you most grateful for this year?", "f": "Who ought to hear that?" },
-    "bonus": { "type": "quiz", "tekst": "What's traditionally hidden in a Christmas pudding for luck?", "valg": ["A silver coin", "An almond", "A button"], "riktig": 0, "fakta": "Everyone in the family takes a turn to stir the pudding mix and make a wish – traditionally on ‘Stir-up Sunday’ in late November." },
+    "bonus": { "type": "quiz", "tekst": "What's traditionally hidden in a Christmas pudding for luck?", "valg": ["An almond", "A button", "A silver coin"], "riktig": 2, "fakta": "Everyone in the family takes a turn to stir the pudding mix and make a wish – traditionally on ‘Stir-up Sunday’ in late November." },
     "spill": { "id": "vaghalsen", "hash": "jul", "tekst": "Plucky with the Christmas pack: truth or dare – safe for the living room. ‘Sing a carol like an opera singer!’ It's always fine to pass.", "figur": "Dare you? Of course you dare! Hi, I'm Plucky. Choose truth or dare – and remember: it's always fine to say pass." },
     "klasse": {
       "kos": { "tittel": "A swap table", "min": 15, "tekst": "Bring in something you don't use any more – a book, a game, a puzzle – and set up a swap table in the classroom. Everyone can take one thing home before the holidays." },

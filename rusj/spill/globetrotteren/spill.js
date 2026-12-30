@@ -914,9 +914,14 @@
     return `<div class="gt-kort gt-nett gt-m-${k.m}${vist ? " vant" : ""}">
       <span class="gt-etikett">${esc(k.m === "flagg" ? R.t("Hvilket land har dette flagget?") : R.t("Hvilket land er dette?"))}</span>
       ${!M.IDER.includes(k.id) ? "" : k.m === "flagg" ? flaggSvg(k.id, "gt-flagg") : omrissSvg(k.id, "gt-omriss")}
-      ${vist ? `<p class="gt-fasit">${esc(k.s)}</p>` : hint ? `<p class="gt-netthint">💡 ${esc(nettHint(k))}</p>` : ""}
+      ${vist ? `<p class="gt-fasit">${esc(k.s)}</p>${tvillingTeller(k) ? `<p class="gt-netthint">${esc(R.t("{land} har nesten likt flagg og teller også.", { land: navn(tvilling(k)) }))}</p>` : ""}` : hint ? `<p class="gt-netthint">💡 ${esc(nettHint(k))}</p>` : ""}
     </div>`;
   }
+  // Flags that nobody can tell apart on a phone: online the other country counts too, and the answer says so.
+  const TVILLING = { TCD: "ROU", ROU: "TCD", IDN: "MCO", MCO: "IDN", NLD: "LUX", LUX: "NLD" };
+  const tvilling = (k) => (k.m === "flagg" && NAVNE[TVILLING[k.id]] ? TVILLING[k.id] : null);
+  // (A card dealt by an older page comes without the twin's name: then it does not count, and nothing is said.)
+  const tvillingTeller = (k) => !!tvilling(k) && k.x.includes(navn(tvilling(k)));
   const nettHint = (k) => (!M.IDER.includes(k.id) ? k.s.charAt(0) + " …" : R.t("Landet ligger i {del}.", { del: VERDENSDEL[M.verdensdel(k.id)] }));
   const NS =
     R.nett && R.nettSvar
@@ -930,7 +935,10 @@
             const nye = mulige.filter((id) => !sett(navn(id)));
             const liste = nye.length ? nye : mulige;
             const id = liste[Math.floor(Math.random() * liste.length)];
-            return id ? { id, m: sp.m, s: NAVNE[id][0], x: NAVNE[id].slice(1, 5) } : null;
+            if (!id) return null;
+            // (At most four other names travel with a card: the twin's come first.)
+            const tv = tvilling({ id, m: sp.m });
+            return { id, m: sp.m, s: NAVNE[id][0], x: [...(tv ? NAVNE[tv] : []), ...NAVNE[id].slice(1)].slice(0, 4) };
           },
           // (From another phone: names as text, and the shape of an id. Never «is it in my list»: a phone
           // with an older page must follow the match too; it then has no picture for a new country.)

@@ -170,7 +170,11 @@
       sp.brukt.push(k);
       return k;
     }
-    let i = stokk.neste((x) => !brukt.has(x) && passer(sp.filter, ALLE[x]));
+    // «Blandet»: every other card or so is well known, though two of three in the deck are hard.
+    // (Online the deck is shuffled whole: phones with an older page must draw the same cards.)
+    const kjent = R.heltall(0, 1) === 1;
+    let i = sp.filter.niva === "blandet" ? stokk.neste((x) => !brukt.has(x) && passer(sp.filter, ALLE[x]) && ALLE[x].n <= 2 === kjent) : -1;
+    if (i < 0 || brukt.has(i)) i = stokk.neste((x) => !brukt.has(x) && passer(sp.filter, ALLE[x]));
     if (i < 0 || brukt.has(i)) i = stokk.neste((x) => !brukt.has(x) && sp.filter.kategorier.includes(ALLE[x].k));
     if (i < 0 || brukt.has(i)) return -1;
     sp.brukt.push(i);
